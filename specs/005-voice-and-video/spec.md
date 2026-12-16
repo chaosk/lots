@@ -221,10 +221,13 @@ Spectators and storytellers follow a player from conversation to conversation.
 
 - Remote rooms (003) come first. Night communication (004) is separate and can be used during a night chat.
 - The owner confirmed on 2026-12-16 that everyone returns to the main circle when night begins, that players cannot chat privately with each other at night, that the call-back signal moves nobody, and that a nomination moves everyone back.
-- People stay in the main circle until the nomination is finished or cancelled. The owner has not confirmed this.
+- People stay in the main circle until the nomination is finished or cancelled, as the owner confirmed.
 - One person in a private chat is enough to let someone in.
 - A followed player is not told who follows them. They see visitors as usual.
 - Spectators with access to the board cannot listen to night chats either.
 - Muting by a storyteller is meant for accidents and noise. For lasting trouble, they can remove the person.
-- Voice goes through LiveKit, run beside LOTS, as the project principles say. A working trial must come before the plan. It must show that a night chat leaves no trace for others, that moving is fast enough, and that the app can drive it from Rust.
+- Voice goes through LiveKit, run beside LOTS, as the project principles say. A trial on 2026-12-16 showed that a
+  night chat can leave no trace for others, that moving is fast enough, and that the app can drive it from Rust. See
+  [research.md](./research.md).
+- During a night chat, the two people do not hear the main circle, as the owner confirmed.
 - Neighbour text is feature 006. Screen sharing, recording and background effects are not planned.
