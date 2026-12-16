@@ -1,15 +1,4 @@
-import type { Page } from "@playwright/test";
-import { chooseName, expect, expectAccessible, linkSentTo, signIn, test } from "./support";
-
-/** Presses Tab until something called `name` has the keyboard's focus. */
-async function tabTo(page: Page, role: "button" | "link" | "textbox", name: string) {
-  const wanted = page.getByRole(role, { name, exact: true });
-  for (let i = 0; i < 30; i++) {
-    if (await wanted.evaluate((element) => element === document.activeElement)) return;
-    await page.keyboard.press("Tab");
-  }
-  throw new Error(`Tab never reached ${name}`);
-}
+import { chooseName, expect, expectAccessible, linkSentTo, signIn, tabTo, test } from "./support";
 
 test("every page passes automated checks", async ({ page, address }) => {
   for (const path of ["/", "/?problem=discord_cancelled", "/sign-in/link", "/goodbye", "/nowhere"]) {

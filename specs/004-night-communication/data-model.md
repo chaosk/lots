@@ -32,13 +32,13 @@ Extends the [room](../003-remote-rooms/data-model.md). IDs are random.
 | Acknowledgement | None | Yes | Yes |
 | Number | 0 to 99 | Yes | No |
 | Players | 1 to 20 seats, with their names at the time | Yes | Yes |
-| Roles | 1 to 20 roles on the script | Yes | Yes |
+| Characters | 1 to 20 characters on the script | Yes | Yes |
 | Text | 1 to 500 characters | Yes | Yes |
 | Board copy | See below | At most one | No |
 
 ### Board copy
 
-A list of seats in circle order. Each has a name and, if shown, a role, side, living or dead, final
+A list of seats in circle order. Each has a name and, if shown, a character, side, living or dead, final
 vote and markers. Mutators are listed if shown. It has no IDs from the board. A part left out is simply
 absent, and the player sees a plain seat.
 

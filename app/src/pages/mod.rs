@@ -1,7 +1,10 @@
 pub mod account;
 pub mod admin;
+pub mod file;
 pub mod home;
+pub mod library;
 pub mod open_link;
+pub mod room;
 pub mod sign_in;
 pub mod welcome;
 
@@ -113,6 +116,7 @@ impl Task {
             code: ErrorCode::InvalidRequest,
             message: message.into(),
             retry_after_seconds: None,
+            errors: Vec::new(),
         }));
     }
 }

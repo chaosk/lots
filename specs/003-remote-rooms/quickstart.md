@@ -6,11 +6,11 @@ These steps describe the finished feature. Nothing is built yet. Set up LOTS as 
 Use separate browser profiles: a storyteller (S), players (P1 to P5) and a spectator (W). P5 starts
 without an account. Use the files in `content/example/`.
 
-1. **Share the link.** P5 opens it signed out, learns nothing about the game, signs up by email and
+1. **Share the room's address.** P5 opens it signed out, learns nothing about the game, signs up by email and
    arrives in the room.
 2. **Sit down.** P1 to P5 take seats. P1 and W choose the same empty seat at once: one gets it.
-3. **Deal.** No player's screen changes. **Send out the roles.** Each player sees only their own.
-4. **Change P1's role on the board.** With the browser's network tools open, P1 receives nothing.
+3. **Assign characters.** No player's screen changes. **Send out the characters.** Each player sees only their own.
+4. **Change P1's character on the board.** With the browser's network tools open, P1 receives nothing.
 5. **Mark P2 dead at night.** Nobody else receives anything. Announce it by day: everyone sees it.
 6. **Run a vote** on P3. It starts with P4 and ends with P3. Change a choice before and after the
    pointer passes. Pause, resume and restart it.
@@ -23,13 +23,13 @@ without an account. Use the files in `content/example/`.
 11. **Invite P5** to be a storyteller. Both boards stay in step. S steps down and sees only public
     information. P5 cannot step down.
 12. **Restart the server during a vote.** Everyone reconnects, and the vote is paused where it was.
-13. **Reveal** two roles, cancel, then reveal everyone and the winner. Nobody receives the winner early.
+13. **Reveal** two characters, cancel, then reveal everyone and the winner. Nobody receives the winner early.
 14. **Start another game.** Everyone keeps their place, and all notes are gone.
-15. **Remove P3**, who cannot return until let back in. **Replace the link** and **lock the room**: the
-    old link looks like a wrong one, and the new one says that the room is locked.
+15. **Remove P3**, who cannot return until let back in. **Change the code** and **lock the room**: the
+    old code looks like a wrong one, and the new one says that the room is locked.
 16. **Close every storyteller's page.** The others see how long is left. Return within 15 minutes: the
     game carries on. Stay away longer: the others are taken out and told that no storyteller came back,
-    and the link looks like a wrong one.
+    and the code looks like a wrong one.
 17. **Ask to see the board** as W. S agrees: W sees the board live, can change nothing and cannot sit
     down. S withdraws it: W sees only public information.
 18. **Wait 5 minutes** after a spectator message. It disappears for spectators, and S can still read it.

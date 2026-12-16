@@ -72,7 +72,7 @@
   fields and report them.
 - **Rationale**: The documented format has a fixed list of seven teams. Other games need their
   own.
-- **Finding**: Night order lists can name steps that are not roles, such as dusk or a team
+- **Finding**: Night order lists can name steps that are not characters, such as dusk or a team
   learning its members. The rules pack therefore needs its own named night steps.
 
 ## Images
@@ -80,4 +80,4 @@
 - **Decision**: Load HTTPS image links directly, without sending a referrer. Show a plain token
   if one fails.
 - **For remote play**: Every player must load the same set of images. Loading only your own
-  role's image would reveal it to the image's server and to anyone watching the traffic.
+  character's image would reveal it to the image's server and to anyone watching the traffic.

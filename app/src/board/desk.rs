@@ -1,0 +1,341 @@
+//! What every part of the board shares.
+
+use std::sync::Arc;
+
+use leptos::prelude::*;
+use lots_types::rooms::command::Command;
+use lots_types::rooms::content::{Character, Content, Side, TeamKind};
+use lots_types::rooms::game::{Nomination, Phase, Seat, VoteState};
+use lots_types::rooms::view::Board;
+use uuid::Uuid;
+
+use super::link::{Link, State};
+use super::sheets::Sheets;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tab {
+    Circle,
+    Game,
+    Mutators,
+    /// Choosing and assigning them, which is only possible while setting up.
+    Characters,
+}
+
+/// What is being chosen in place of the circle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Picking {
+    /// Everyone's characters, while setting up.
+    Characters,
+    /// At any time, as long as this game has bluffs.
+    Bluffs,
+}
+
+/// Who takes part in the nomination being made. The next seat selected is the other.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Nominating {
+    By(Uuid),
+    Whom(Uuid),
+}
+
+#[derive(Clone, Copy)]
+pub struct Desk {
+    pub link: Link,
+    /// The open part of the controls, or nothing while they are hidden.
+    pub tab: RwSignal<Option<Tab>>,
+    /// The seat being looked at.
+    pub chosen: RwSignal<Option<Uuid>>,
+    /// What the storyteller last started to choose. `picks` has what is on the screen.
+    pub picking: RwSignal<Option<Picking>>,
+    /// Someone just marked dead, whose cause may be worth a marker.
+    pub cause: RwSignal<Option<Uuid>>,
+    /// What was last started. `nominates` has what still counts.
+    pub nominating: RwSignal<Option<Nominating>>,
+    /// Whether keyboard shortcuts work, and whether their list is open.
+    pub shortcuts: RwSignal<bool>,
+    pub help: RwSignal<bool>,
+    pub leaving: RwSignal<bool>,
+    /// Whether the room's code and link are shown.
+    pub about: RwSignal<bool>,
+    /// Whether the list of every nomination is open.
+    pub history: RwSignal<bool>,
+    /// Whether the question of who won is open.
+    pub ending: RwSignal<bool>,
+    pub sheets: Sheets,
+}
+
+impl Desk {
+    pub fn new(link: Link) -> Self {
+        Self {
+            link,
+            tab: RwSignal::new(None),
+            chosen: RwSignal::new(None),
+            picking: RwSignal::new(None),
+            cause: RwSignal::new(None),
+            nominating: RwSignal::new(None),
+            shortcuts: RwSignal::new(super::keys::wanted()),
+            help: RwSignal::new(false),
+            leaving: RwSignal::new(false),
+            about: RwSignal::new(false),
+            history: RwSignal::new(false),
+            ending: RwSignal::new(false),
+            sheets: Sheets::new(),
+        }
+    }
+
+    pub fn send(self, command: Command) {
+        self.link.send(command);
+    }
+
+    /// Opens a tab, and closes what was in front of it or of the circle.
+    pub fn show(self, tab: Tab) {
+        self.hide();
+        self.tab.set(Some(tab));
+    }
+
+    /// Puts the controls away, with whatever was in front of them or of the circle.
+    pub fn hide(self) {
+        self.chosen.set(None);
+        self.picking.set(None);
+        self.nominating.set(None);
+        self.tab.set(None);
+    }
+
+    /// Opens a tab, or puts it away if it is what the controls show.
+    pub fn toggle(self, tab: Tab) {
+        if self.tab.get_untracked() == Some(tab) && self.chosen.get_untracked().is_none() {
+            self.hide();
+        } else {
+            self.show(tab);
+        }
+    }
+
+    /// Opens the controls where there is something to do: files come first, then
+    /// people, then their characters.
+    pub fn show_controls(self) {
+        let board = untrack(|| self.board());
+        self.show(if self.content().is_none() {
+            Tab::Game
+        } else if board.seats.is_empty() || board.phase != Phase::Setup {
+            Tab::Circle
+        } else {
+            Tab::Characters
+        });
+    }
+
+    /// The nomination being made, if any.
+    pub fn nominates(self) -> Option<Nominating> {
+        let board = self.board();
+        let possible =
+            matches!(board.phase, Phase::Day { .. }) && !voting(&board) && !self.arranges();
+        self.nominating.get().filter(|_| possible)
+    }
+
+    /// Whether the seats can be moved, named and removed.
+    pub fn arranges(self) -> bool {
+        self.tab.get() == Some(Tab::Circle)
+    }
+
+    /// What is being chosen on the screen, if anything.
+    pub fn picks(self) -> Option<Picking> {
+        let picking = self.picking.get()?;
+        if self.chosen.get().is_some() || self.content().is_none() {
+            return None;
+        }
+        let board = self.board();
+        let fits = match picking {
+            Picking::Characters => {
+                self.tab.get() == Some(Tab::Characters) && board.phase == Phase::Setup
+            }
+            Picking::Bluffs => has_bluffs(&board),
+        };
+        fits.then_some(picking)
+    }
+
+    pub fn live(self) -> bool {
+        self.link.state.get() == State::Open
+    }
+
+    /// The newest board. Only used once there is one.
+    pub fn board(self) -> Arc<Board> {
+        self.link.board.get().expect("a board")
+    }
+
+    /// Stays the same for as long as the board is there.
+    pub fn content(self) -> Arc<Content> {
+        self.link.content.get_untracked().expect("the game's files")
+    }
+
+    /// One thing about the board, which only counts as changed when it is.
+    pub fn part<T: Clone + PartialEq + Send + Sync + 'static>(
+        self,
+        of: impl Fn(&Board) -> T + Send + Sync + 'static,
+    ) -> Memo<T> {
+        Memo::new(move |_| of(&self.board()))
+    }
+
+    pub fn phase(self) -> Memo<Phase> {
+        self.part(|board| board.phase)
+    }
+
+    /// A seat, or nothing once it has left.
+    pub fn seat(self, id: Uuid) -> Memo<Option<Seat>> {
+        self.part(move |board| find(board, id).cloned())
+    }
+
+    /// A player's name, also after they have left.
+    pub fn name(self, id: Uuid) -> String {
+        name(&self.board(), id)
+    }
+
+    /// Everyone in the circle, with their names.
+    pub fn people(self) -> Memo<Vec<(Uuid, String)>> {
+        self.part(|board| {
+            board
+                .seats
+                .iter()
+                .map(|seat| (seat.id, seat.name.clone()))
+                .collect()
+        })
+    }
+
+    pub fn character_name(self, character: &str) -> String {
+        self.content()
+            .character(character)
+            .map_or_else(|| character.to_string(), |character| character.name.clone())
+    }
+
+    /// Characters of a kind, a team at a time.
+    pub fn teams(self, kind: TeamKind) -> Vec<(String, Vec<Character>)> {
+        let content = self.content();
+        content
+            .teams
+            .iter()
+            .filter(|team| team.kind == kind)
+            .map(|team| {
+                let characters = content
+                    .characters
+                    .iter()
+                    .filter(|character| character.team == team.id);
+                (team.name.clone(), characters.cloned().collect())
+            })
+            .filter(|(_, characters): &(String, Vec<Character>)| !characters.is_empty())
+            .collect()
+    }
+}
+
+/// A list that is sent whole. Quick changes build on the last one sent, even
+/// before the server has answered.
+#[derive(Clone, Copy)]
+pub struct Draft {
+    link: Link,
+    confirmed: Memo<Vec<String>>,
+    sent: StoredValue<Option<Vec<String>>>,
+}
+
+impl Draft {
+    pub fn of(desk: Desk, confirmed: Memo<Vec<String>>) -> Self {
+        let sent = StoredValue::new(None);
+        let link = desk.link;
+        Effect::new(move |_| {
+            link.refusals.track();
+            sent.set_value(None);
+        });
+        Self {
+            link,
+            confirmed,
+            sent,
+        }
+    }
+
+    pub fn change(self, with: impl FnOnce(&mut Vec<String>)) -> Vec<String> {
+        let sent = self.sent.get_value().filter(|_| !self.link.settled());
+        let mut list = sent.unwrap_or_else(|| self.confirmed.get_untracked());
+        with(&mut list);
+        self.sent.set_value(Some(list.clone()));
+        list
+    }
+}
+
+pub fn find(board: &Board, id: Uuid) -> Option<&Seat> {
+    board.seats.iter().find(|seat| seat.id == id)
+}
+
+pub fn name(board: &Board, id: Uuid) -> String {
+    find(board, id)
+        .map(|seat| seat.name.clone())
+        .or_else(|| board.gone.get(&id).cloned())
+        .unwrap_or_else(|| "Someone".into())
+}
+
+pub fn phase_name(phase: Phase) -> String {
+    match phase {
+        Phase::Setup => "Setting up".into(),
+        Phase::Night { number } => format!("Night {number}"),
+        Phase::Day { number } => format!("Day {number}"),
+        Phase::Ended => "The game has ended".into(),
+    }
+}
+
+/// Such as 15:49, where this browser is.
+pub fn time(at: i64) -> String {
+    let date = js_sys::Date::new(&(at as f64).into());
+    format!("{:02}:{:02}", date.get_hours(), date.get_minutes())
+}
+
+pub fn side_name(side: Side) -> &'static str {
+    match side {
+        Side::Good => "Good",
+        Side::Evil => "Evil",
+    }
+}
+
+/// Reads a side from a form.
+pub fn side(value: &str) -> Option<Side> {
+    match value {
+        "good" => Some(Side::Good),
+        "evil" => Some(Side::Evil),
+        _ => None,
+    }
+}
+
+pub fn side_value(side: Option<Side>) -> &'static str {
+    match side {
+        None => "",
+        Some(Side::Good) => "good",
+        Some(Side::Evil) => "evil",
+    }
+}
+
+/// Whether there are bluffs to choose: only at some sizes, and only once it is
+/// known who has which character.
+pub fn has_bluffs(board: &Board) -> bool {
+    let mut players = board.seats.iter().filter(|seat| !seat.traveller);
+    board.bluffs_wanted > 0 && players.any(|seat| seat.character.is_some())
+}
+
+/// Whether a vote is open, which holds the phase and the circle as they are.
+pub fn voting(board: &Board) -> bool {
+    open_vote(board).is_some()
+}
+
+pub fn open_vote(board: &Board) -> Option<&Nomination> {
+    board
+        .votes
+        .iter()
+        .find(|vote| vote.state == VoteState::Open)
+}
+
+/// The sides as options, with nothing chosen first.
+pub fn sides() -> Vec<(String, String)> {
+    let named = |side| {
+        (
+            side_value(Some(side)).to_string(),
+            side_name(side).to_string(),
+        )
+    };
+    vec![
+        (String::new(), "Not set".into()),
+        named(Side::Good),
+        named(Side::Evil),
+    ]
+}

@@ -1,0 +1,392 @@
+{
+  "format": "lots-rules-pack",
+  "formatVersion": 1,
+  "name": "Lighthouse",
+  "author": "LOTS contributors",
+  "version": "1.0",
+  "teams": [
+    {
+      "id": "crew",
+      "name": "Crew",
+      "color": "#2f6fb3",
+      "kind": "player",
+      "side": "good"
+    },
+    {
+      "id": "wrecker",
+      "name": "Wreckers",
+      "color": "#b3402f",
+      "kind": "player",
+      "side": "evil",
+      "seesBluffs": true
+    },
+    {
+      "id": "castaway",
+      "name": "Castaways",
+      "color": "#7a5fa8",
+      "kind": "traveller"
+    },
+    {
+      "id": "weather",
+      "name": "Weather",
+      "color": "#4f7f6a",
+      "kind": "mutator"
+    },
+    {
+      "id": "tide",
+      "name": "Tides",
+      "color": "#3d7c91",
+      "kind": "mutator"
+    }
+  ],
+  "setup": {
+    "5": {
+      "crew": 4,
+      "wrecker": 1
+    },
+    "6": {
+      "crew": 5,
+      "wrecker": 1
+    },
+    "7": {
+      "crew": 5,
+      "wrecker": 2
+    },
+    "8": {
+      "crew": 6,
+      "wrecker": 2
+    },
+    "9": {
+      "crew": 7,
+      "wrecker": 2
+    },
+    "10": {
+      "crew": 7,
+      "wrecker": 3
+    },
+    "11": {
+      "crew": 8,
+      "wrecker": 3
+    },
+    "12": {
+      "crew": 9,
+      "wrecker": 3
+    }
+  },
+  "sizes": [
+    {
+      "name": "Skeleton crew",
+      "min": 5,
+      "max": 6,
+      "bluffs": 0
+    },
+    {
+      "name": "Full crew",
+      "min": 7,
+      "max": 15,
+      "bluffs": 2
+    }
+  ],
+  "votes": {
+    "execution": {
+      "share": [
+        1,
+        2
+      ],
+      "of": "living"
+    },
+    "exile": {
+      "share": [
+        1,
+        2
+      ],
+      "of": "everyone"
+    }
+  },
+  "deathReminders": [
+    "Lost"
+  ],
+  "nightSteps": [
+    {
+      "id": "lampsout",
+      "name": "Lamps out",
+      "reminder": "Ask everyone to close their eyes.",
+      "firstNight": 1,
+      "otherNight": 1
+    },
+    {
+      "id": "wreckersmeet",
+      "name": "Wreckers meet",
+      "reminder": "Wake the Wreckers together and let them look around.",
+      "firstNight": 5
+    },
+    {
+      "id": "sunrise",
+      "name": "Sunrise",
+      "reminder": "Wait a moment, then ask everyone to open their eyes.",
+      "firstNight": 90,
+      "otherNight": 90
+    }
+  ],
+  "characters": [
+    {
+      "id": "lampkeeper",
+      "name": "Lampkeeper",
+      "team": "crew",
+      "ability": "Each night, pick a player. Learn whether they left their cabin.",
+      "firstNight": 20,
+      "firstNightReminder": "The Lampkeeper picks a player. Show yes or no.",
+      "otherNight": 20,
+      "otherNightReminder": "The Lampkeeper picks a player. Show yes or no.",
+      "reminders": [
+        "Watched"
+      ]
+    },
+    {
+      "id": "cook",
+      "name": "Cook",
+      "team": "crew",
+      "ability": "Once per game, at night, choose a player. They cannot die tonight.",
+      "firstNight": 10,
+      "firstNightReminder": "Ask whether the Cook wants to use their galley tonight.",
+      "otherNight": 10,
+      "otherNightReminder": "Ask whether the Cook wants to use their galley tonight.",
+      "reminders": [
+        "Well fed",
+        "Used"
+      ]
+    },
+    {
+      "id": "mapmaker",
+      "name": "Mapmaker",
+      "team": "crew",
+      "ability": "On the first night, learn how many seats apart two Wreckers are.",
+      "firstNight": 30,
+      "firstNightReminder": "Hold up fingers for the number of seats."
+    },
+    {
+      "id": "bellringer",
+      "name": "Bellringer",
+      "team": "crew",
+      "ability": "Once per game, ring the bell by day. The next vote is taken with eyes closed.",
+      "reminders": [
+        "Bell rung"
+      ]
+    },
+    {
+      "id": "ferrier",
+      "name": "Ferrier",
+      "team": "crew",
+      "ability": "Each night, choose two players to share a boat. Learn if they are on the same side.",
+      "firstNight": 25,
+      "firstNightReminder": "The Ferrier picks two players. Nod or shake your head.",
+      "otherNight": 25,
+      "otherNightReminder": "The Ferrier picks two players. Nod or shake your head.",
+      "reminders": [
+        "In the boat"
+      ]
+    },
+    {
+      "id": "netmender",
+      "name": "Netmender",
+      "team": "crew",
+      "ability": "If you are lost at sea, learn the character of one living player.",
+      "otherNight": 40,
+      "otherNightReminder": "If the Netmender was lost tonight, show them a character.",
+      "reminders": [
+        "Told"
+      ]
+    },
+    {
+      "id": "signaller",
+      "name": "Signaller",
+      "team": "crew",
+      "ability": "On the first night, learn one true and one false thing about a neighbour.",
+      "firstNight": 35,
+      "firstNightReminder": "Tell the Signaller two things about a neighbour."
+    },
+    {
+      "id": "diver",
+      "name": "Diver",
+      "team": "crew",
+      "ability": "Once per game, at night, look for someone lost at sea. They may come back.",
+      "otherNight": 45,
+      "otherNightReminder": "Ask whether the Diver wants to go down tonight.",
+      "reminders": [
+        "Dived",
+        "Found"
+      ],
+      "jinxes": [
+        {
+          "id": "falselight",
+          "reason": "The Diver can't find someone the False Light chose."
+        }
+      ]
+    },
+    {
+      "id": "logkeeper",
+      "name": "Logbook Keeper",
+      "team": "crew",
+      "ability": "Each dawn, learn how many players were chosen during the night.",
+      "otherNight": 80,
+      "otherNightReminder": "Show the number of players who were chosen tonight."
+    },
+    {
+      "id": "bosun",
+      "name": "Bosun",
+      "team": "crew",
+      "ability": "While you live, your neighbours know that you are Crew.",
+      "firstNight": 15,
+      "firstNightReminder": "Wake the neighbours and point at the Bosun.",
+      "jinxes": [
+        {
+          "id": "fogsinger",
+          "reason": "The Bosun's neighbours can be in the fog on the first night."
+        }
+      ]
+    },
+    {
+      "id": "deckhand",
+      "name": "Deckhand",
+      "team": "crew",
+      "ability": "Several players can be Deckhands. On the first night, Deckhands see each other.",
+      "firstNight": 12,
+      "firstNightReminder": "Wake the Deckhands together.",
+      "special": [
+        {
+          "type": "selection",
+          "name": "bag-duplicate"
+        }
+      ]
+    },
+    {
+      "id": "understudy",
+      "name": "Understudy",
+      "team": "crew",
+      "ability": "You think you have another Crew character, but its ability does nothing.",
+      "reminders": [
+        "Understudy"
+      ],
+      "special": [
+        {
+          "type": "selection",
+          "name": "bag-disabled"
+        }
+      ]
+    },
+    {
+      "id": "saboteur",
+      "name": "Saboteur",
+      "team": "wrecker",
+      "ability": "Each night except the first, choose a player. They are lost at sea.",
+      "otherNight": 30,
+      "otherNightReminder": "The Saboteur picks a player.",
+      "reminders": [
+        "Lost"
+      ]
+    },
+    {
+      "id": "fogsinger",
+      "name": "Fogsinger",
+      "team": "wrecker",
+      "ability": "Each night, choose a player. What they learn tonight may be wrong.",
+      "firstNight": 12,
+      "firstNightReminder": "The Fogsinger picks a player.",
+      "otherNight": 12,
+      "otherNightReminder": "The Fogsinger picks a player.",
+      "reminders": [
+        "In the fog"
+      ]
+    },
+    {
+      "id": "smuggler",
+      "name": "Smuggler",
+      "team": "wrecker",
+      "ability": "Once per game, swap the characters of two players at night.",
+      "otherNight": 14,
+      "otherNightReminder": "Ask whether the Smuggler wants to move cargo.",
+      "reminders": [
+        "Swapped"
+      ],
+      "jinxes": [
+        {
+          "id": "understudy",
+          "reason": "If the Smuggler swaps the Understudy's character, the Understudy learns what they really were."
+        }
+      ]
+    },
+    {
+      "id": "falselight",
+      "name": "False Light",
+      "team": "wrecker",
+      "ability": "If you are executed, choose a player. They are lost at sea.",
+      "reminders": [
+        "Lost"
+      ]
+    },
+    {
+      "id": "recruiter",
+      "name": "Recruiter",
+      "team": "wrecker",
+      "ability": "There is one Wrecker more than usual, and one Crew less.",
+      "setup": true
+    },
+    {
+      "id": "stowaway",
+      "name": "Stowaway",
+      "team": "castaway",
+      "ability": "Once per day, you may publicly guess another player's team."
+    },
+    {
+      "id": "drifter",
+      "name": "Drifter",
+      "team": "castaway",
+      "ability": "Each night, move one player's marker to another player.",
+      "firstNight": 50,
+      "firstNightReminder": "The Drifter points at a marker, then at a player.",
+      "otherNight": 50,
+      "otherNightReminder": "The Drifter points at a marker, then at a player.",
+      "reminders": [
+        "Drifted"
+      ]
+    },
+    {
+      "id": "calmseas",
+      "name": "Calm Seas",
+      "team": "weather",
+      "ability": "The storyteller may choose who gets which character.",
+      "special": [
+        {
+          "type": "ability",
+          "name": "distribute-roles"
+        }
+      ]
+    },
+    {
+      "id": "heavyfog",
+      "name": "Heavy Fog",
+      "team": "weather",
+      "ability": "Nobody may whisper until the first vote of the day."
+    },
+    {
+      "id": "crowdedberths",
+      "name": "Crowded Berths",
+      "team": "weather",
+      "ability": "Several players can have the same Crew character.",
+      "special": [
+        {
+          "type": "selection",
+          "name": "good-duplicate"
+        }
+      ]
+    },
+    {
+      "id": "springtide",
+      "name": "Spring Tide",
+      "team": "tide",
+      "ability": "Every second night, two players are lost instead of one.",
+      "otherNight": 8,
+      "otherNightReminder": "Remember whether tonight is a spring tide."
+    }
+  ]
+}

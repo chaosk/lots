@@ -70,7 +70,53 @@ diesel::table! {
     }
 }
 
+diesel::table! {
+    content (hash) {
+        hash -> Bytea,
+        kind -> Text,
+        body -> Text,
+    }
+}
+
+diesel::table! {
+    library (id) {
+        id -> Uuid,
+        owner_id -> Uuid,
+        content_hash -> Bytea,
+        pack_id -> Nullable<Uuid>,
+        name -> Text,
+        added_at -> Timestamptz,
+    }
+}
+
+diesel::table! {
+    rooms (id) {
+        id -> Uuid,
+        code -> Text,
+        owner_id -> Uuid,
+        pack_hash -> Nullable<Bytea>,
+        script_hash -> Nullable<Bytea>,
+        script_name -> Nullable<Text>,
+        created_at -> Timestamptz,
+        version -> Int8,
+        format_version -> Int4,
+        state -> Text,
+        recent_commands -> Array<Uuid>,
+        storyteller_gone_since -> Nullable<Timestamptz>,
+    }
+}
+
+diesel::table! {
+    last_choices (owner_id) {
+        owner_id -> Uuid,
+        pack_id -> Uuid,
+        script_id -> Uuid,
+    }
+}
+
 diesel::joinable!(sign_in_methods -> accounts (account_id));
 diesel::joinable!(sessions -> accounts (account_id));
 diesel::allow_tables_to_appear_in_same_query!(accounts, sign_in_methods, sessions);
 diesel::allow_tables_to_appear_in_same_query!(email_links, sign_in_methods);
+diesel::joinable!(library -> content (content_hash));
+diesel::allow_tables_to_appear_in_same_query!(content, library, rooms);

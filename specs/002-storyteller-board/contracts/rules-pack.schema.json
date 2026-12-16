@@ -69,6 +69,9 @@
               "good",
               "evil"
             ]
+          },
+          "seesBluffs": {
+            "type": "boolean"
           }
         },
         "if": {
@@ -230,7 +233,7 @@
         }
       }
     },
-    "roles": {
+    "characters": {
       "type": "array",
       "maxItems": 500,
       "items": {
@@ -315,6 +318,30 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 60
+            }
+          },
+          "setup": { "type": "boolean" },
+          "jinxes": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "reason"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 50
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000
+                }
+              }
             }
           },
           "special": {

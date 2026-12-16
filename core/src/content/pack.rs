@@ -1,0 +1,413 @@
+//! Rules packs.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde_json::{Value, json};
+
+use super::character::{self, Entry};
+use super::fields::{self, Fields, Problems, check_whole};
+use super::{About, Counted, PACK_BYTES, Problem, Side, Size, Team, TeamKind, Votes};
+
+/// A rules pack that passed every check.
+#[derive(Debug)]
+pub struct Pack {
+    pub(super) about: About,
+    pub(super) teams: Vec<Team>,
+    pub(super) setup: BTreeMap<u32, BTreeMap<String, u32>>,
+    pub(super) sizes: Vec<Size>,
+    pub(super) votes: Votes,
+    pub(super) steps: Vec<Step>,
+    pub(super) death_reminders: Vec<String>,
+    pub(super) characters: Vec<Entry>,
+    /// Fields of the pack itself that LOTS doesn't know.
+    pub(super) unsupported: Vec<String>,
+}
+
+/// A night step that isn't a character's.
+#[derive(Debug)]
+pub(super) struct Step {
+    pub id: String,
+    pub name: String,
+    pub reminder: Option<String>,
+    pub first: Option<f64>,
+    pub other: Option<f64>,
+}
+
+const KNOWN: [&str; 11] = [
+    "format",
+    "formatVersion",
+    "name",
+    "author",
+    "version",
+    "teams",
+    "setup",
+    "sizes",
+    "votes",
+    "nightSteps",
+    "deathReminders",
+];
+
+impl Pack {
+    /// Reads a file, or lists everything wrong with it.
+    pub fn read(text: &str) -> Result<Self, Vec<Problem>> {
+        let file = fields::parse(text, PACK_BYTES)?;
+        let mut problems = Problems::default();
+        let Some(file) = fields::fields(&file, String::new(), &mut problems) else {
+            return Err(problems.0);
+        };
+        // The rest of another format would only confuse.
+        if file.get("format") != Some(&json!("lots-rules-pack")) {
+            problems.add(
+                "format",
+                "This isn't a LOTS rules pack: its format must be \"lots-rules-pack\".",
+            );
+            return Err(problems.0);
+        }
+        if file.get("formatVersion") != Some(&json!(1)) {
+            problems.add(
+                "formatVersion",
+                "This version of LOTS reads only format version 1.",
+            );
+            return Err(problems.0);
+        }
+        let name = file.name("name", 100, &mut problems);
+        let author = file.text("author", 100, &mut problems);
+        let version = file.text("version", 50, &mut problems);
+        let teams = teams(&file, &mut problems);
+        let setup = setup(&file, &teams, &mut problems);
+        let sizes = sizes(&file, &mut problems);
+        let votes = votes(&file, &mut problems);
+        let steps = steps(&file, &mut problems);
+        let death_reminders = file.texts("deathReminders", 20, 60, &mut problems);
+        let characters = characters(&file, &teams, &steps, &mut problems);
+        let known: Vec<&str> = KNOWN.into_iter().chain(["characters"]).collect();
+        let unsupported = file
+            .unknown(&known)
+            .into_iter()
+            .map(|field| format!("The field \"{field}\" in the rules pack"))
+            .collect();
+        match name {
+            Some(name) if problems.0.is_empty() => Ok(Self {
+                about: About {
+                    name,
+                    author,
+                    version,
+                },
+                teams,
+                setup,
+                sizes,
+                votes,
+                steps,
+                death_reminders,
+                characters,
+                unsupported,
+            }),
+            _ => Err(problems.0),
+        }
+    }
+
+    pub fn name(&self) -> &str {
+        &self.about.name
+    }
+
+    /// What it asks for that LOTS can't do yet.
+    pub fn unsupported(&self) -> Vec<String> {
+        let mut all = self.unsupported.clone();
+        all.extend(character::describe(self.characters.iter()));
+        all
+    }
+}
+
+/// Every object in a list, with its place.
+fn each<'a>(
+    file: &Fields<'a>,
+    field: &str,
+    max: usize,
+    problems: &mut Problems,
+) -> Vec<Fields<'a>> {
+    file.list(field, max, problems)
+        .iter()
+        .enumerate()
+        .filter_map(|(at, value)| fields::fields(value, format!("{field}[{at}]"), problems))
+        .collect()
+}
+
+/// An ID that nothing in `taken` has.
+fn new_id(from: &Fields, taken: &mut BTreeSet<String>, problems: &mut Problems) -> Option<String> {
+    let id = from.id("id", problems)?;
+    if taken.insert(id.clone()) {
+        return Some(id);
+    }
+    problems.add(
+        from.path("id"),
+        format!("The ID \"{id}\" is used more than once."),
+    );
+    None
+}
+
+fn teams(file: &Fields, problems: &mut Problems) -> Vec<Team> {
+    let before = problems.0.len();
+    let mut taken = BTreeSet::new();
+    let mut teams = Vec::new();
+    for team in each(file, "teams", 20, problems) {
+        let id = new_id(&team, &mut taken, problems);
+        let name = team.name("name", 60, problems);
+        let color = team.name("color", 7, problems).filter(|color| {
+            let good = color.strip_prefix('#').is_some_and(|digits| {
+                digits.len() == 6 && digits.bytes().all(|digit| digit.is_ascii_hexdigit())
+            });
+            if !good {
+                problems.add(
+                    team.path("color"),
+                    "Write a colour as # and six digits, such as #2f6fb3.",
+                );
+            }
+            good
+        });
+        let kind = match team.get("kind").and_then(Value::as_str) {
+            Some("player") => Some(TeamKind::Player),
+            Some("traveller") => Some(TeamKind::Traveller),
+            Some("mutator") => Some(TeamKind::Mutator),
+            _ => {
+                problems.add(
+                    team.path("kind"),
+                    "This must be player, traveller or mutator.",
+                );
+                None
+            }
+        };
+        let side = match (kind, team.get("side").and_then(Value::as_str)) {
+            (Some(TeamKind::Player), Some("good")) => Some(Side::Good),
+            (Some(TeamKind::Player), Some("evil")) => Some(Side::Evil),
+            (Some(TeamKind::Player), _) => {
+                problems.add(
+                    team.path("side"),
+                    "A team of players needs a side: good or evil.",
+                );
+                None
+            }
+            _ if team.get("side").is_some() => {
+                problems.add(team.path("side"), "Only teams of players have a side.");
+                None
+            }
+            _ => None,
+        };
+        let sees_bluffs = match team.get("seesBluffs") {
+            None => false,
+            Some(Value::Bool(sees)) if !sees || kind != Some(TeamKind::Player) => {
+                if *sees && kind.is_some() {
+                    problems.add(team.path("seesBluffs"), "Only teams of players see bluffs.");
+                }
+                false
+            }
+            Some(Value::Bool(_)) => true,
+            Some(_) => {
+                problems.add(team.path("seesBluffs"), "This must be true or false.");
+                false
+            }
+        };
+        if let (Some(id), Some(name), Some(kind)) = (id, name, kind) {
+            teams.push(Team {
+                id,
+                name,
+                color: color.unwrap_or_default(),
+                kind,
+                side,
+                sees_bluffs,
+            });
+        }
+    }
+    if teams.is_empty() && problems.0.len() == before {
+        problems.add("teams", "A rules pack needs at least one team.");
+    }
+    teams
+}
+
+fn setup(
+    file: &Fields,
+    teams: &[Team],
+    problems: &mut Problems,
+) -> BTreeMap<u32, BTreeMap<String, u32>> {
+    let mut setup = BTreeMap::new();
+    let Some(value) = file.get("setup") else {
+        return setup;
+    };
+    let Some(counts) = fields::fields(value, "setup".into(), problems) else {
+        return setup;
+    };
+    for (key, value) in counts.object {
+        let path = counts.path(key);
+        let players = key
+            .parse::<u32>()
+            .ok()
+            .filter(|players| (1..=99).contains(players) && players.to_string() == *key);
+        let Some(players) = players else {
+            problems.add(
+                path,
+                "Name each entry with a number of players, from 1 to 99.",
+            );
+            continue;
+        };
+        let Some(per_team) = fields::fields(value, path.clone(), problems) else {
+            continue;
+        };
+        let before = problems.0.len();
+        let mut numbers = BTreeMap::new();
+        for (team, number) in per_team.object {
+            let path = per_team.path(team);
+            match teams.iter().find(|defined| defined.id == *team) {
+                None => problems.add(
+                    path,
+                    format!("No team called \"{team}\" in this rules pack."),
+                ),
+                Some(defined) if defined.kind != TeamKind::Player => {
+                    problems.add(path, "Only teams of players have setup numbers.");
+                }
+                Some(_) => {
+                    if let Some(number) = check_whole(number, path, 0..=20, problems) {
+                        numbers.insert(team.clone(), number);
+                    }
+                }
+            }
+        }
+        let sum: u32 = numbers.values().sum();
+        if problems.0.len() == before && sum != players {
+            problems.add(
+                path,
+                format!("These numbers add up to {sum}, not {players}."),
+            );
+        }
+        setup.insert(players, numbers);
+    }
+    setup
+}
+
+fn sizes(file: &Fields, problems: &mut Problems) -> Vec<Size> {
+    let mut sizes: Vec<Size> = Vec::new();
+    for size in each(file, "sizes", 20, problems) {
+        let name = size.name("name", 60, problems);
+        let min = size.whole("min", 1..=99, problems);
+        let max = size.whole("max", 1..=99, problems);
+        let bluffs = size.whole("bluffs", 0..=20, problems);
+        let (Some(name), Some(min), Some(max), Some(bluffs)) = (name, min, max, bluffs) else {
+            continue;
+        };
+        if min > max {
+            problems.add(size.path, "Its min is above its max.");
+            continue;
+        }
+        if let Some(other) = sizes
+            .iter()
+            .find(|other| min <= other.max && other.min <= max)
+        {
+            problems.add(
+                size.path,
+                format!(
+                    "This overlaps \"{}\". A player count can have only one size.",
+                    other.name
+                ),
+            );
+            continue;
+        }
+        sizes.push(Size {
+            name,
+            min,
+            max,
+            bluffs,
+        });
+    }
+    sizes
+}
+
+fn votes(file: &Fields, problems: &mut Problems) -> Votes {
+    let mut votes = Votes::default();
+    let Some(value) = file.get("votes") else {
+        return votes;
+    };
+    let Some(from) = fields::fields(value, "votes".into(), problems) else {
+        return votes;
+    };
+    for (field, requirement) in [
+        ("execution", &mut votes.execution),
+        ("exile", &mut votes.exile),
+    ] {
+        let Some(value) = from.get(field) else {
+            continue;
+        };
+        let Some(from) = fields::fields(value, from.path(field), problems) else {
+            continue;
+        };
+        let share = from
+            .get("share")
+            .and_then(Value::as_array)
+            .and_then(|share| {
+                let number = |at: usize| {
+                    let number = u32::try_from(share.get(at)?.as_u64()?).ok()?;
+                    (1..=100).contains(&number).then_some(number)
+                };
+                (share.len() == 2).then_some([number(0)?, number(1)?])
+            });
+        match share {
+            Some(share) => requirement.share = share,
+            None => problems.add(
+                from.path("share"),
+                "Write a share as two whole numbers from 1 to 100, such as [1, 2] for half.",
+            ),
+        }
+        match from.get("of").and_then(Value::as_str) {
+            Some("living") => requirement.of = Counted::Living,
+            Some("everyone") => requirement.of = Counted::Everyone,
+            _ => problems.add(from.path("of"), "This must be living or everyone."),
+        }
+    }
+    votes
+}
+
+fn steps(file: &Fields, problems: &mut Problems) -> Vec<Step> {
+    let mut taken = BTreeSet::new();
+    let mut steps = Vec::new();
+    for step in each(file, "nightSteps", 50, problems) {
+        let id = new_id(&step, &mut taken, problems);
+        let name = step.name("name", 60, problems);
+        let reminder = step.text("reminder", 1000, problems);
+        let first = step.night("firstNight", problems);
+        let other = step.night("otherNight", problems);
+        if let (Some(id), Some(name)) = (id, name) {
+            steps.push(Step {
+                id,
+                name,
+                reminder: reminder.filter(|text| !text.is_empty()),
+                first,
+                other,
+            });
+        }
+    }
+    steps
+}
+
+fn characters(
+    file: &Fields,
+    teams: &[Team],
+    steps: &[Step],
+    problems: &mut Problems,
+) -> Vec<Entry> {
+    let mut taken = BTreeSet::new();
+    let mut characters = Vec::new();
+    for from in each(file, "characters", 500, problems) {
+        let id = new_id(&from, &mut taken, problems);
+        if let Some(id) = &id
+            && steps.iter().any(|step| step.id == *id)
+        {
+            problems.add(
+                from.path("id"),
+                format!("\"{id}\" is already a night step."),
+            );
+        }
+        // The other fields are checked even without a usable ID.
+        let character = character::read(id.clone().unwrap_or_default(), &from, teams, problems);
+        if id.is_some() {
+            characters.extend(character);
+        }
+    }
+    characters
+}

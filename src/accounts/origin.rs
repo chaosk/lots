@@ -2,11 +2,12 @@
 //! in the `Origin` header of every such request.
 
 use axum::extract::{Request, State};
-use axum::http::{Method, header};
+use axum::http::{HeaderMap, Method, header};
 use axum::middleware::Next;
 use axum::response::Response;
 use lots_types::ErrorCode;
 
+use crate::config::Config;
 use crate::error::Result;
 use crate::serve::Web;
 
@@ -19,11 +20,17 @@ pub async fn own_site_only(
         *request.method(),
         Method::GET | Method::HEAD | Method::OPTIONS
     );
-    let own = web.config.public_url.origin().ascii_serialization();
-    let named = request.headers().get(header::ORIGIN);
-    if reads || named.is_some_and(|origin| origin.as_bytes() == own.as_bytes()) {
+    if reads || is_own(&web.config, request.headers()) {
         Ok(next.run(request).await)
     } else {
         Err(ErrorCode::WrongOrigin.into())
     }
+}
+
+/// Whether the page that asks says it is one of ours.
+pub fn is_own(config: &Config, headers: &HeaderMap) -> bool {
+    let own = config.public_url.origin().ascii_serialization();
+    headers
+        .get(header::ORIGIN)
+        .is_some_and(|origin| origin.as_bytes() == own.as_bytes())
 }

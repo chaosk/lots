@@ -41,7 +41,7 @@ Checked against constitution 1.0.0.
 | I. No third-party content | Pass | Pass. LOTS has no built-in phrases. The example pack's are original |
 | II. Hidden information | Pass | Pass. Messages exist only in the views allowed to show them. Recipients have separate IDs. Notifications are silent and stay on the page |
 | III. The storyteller decides | Pass | Pass. Presets are starting points, replies are never interpreted, and warnings can be overridden |
-| IV. Games are data | Pass | Pass. Presets come from the pack or role |
+| IV. Games are data | Pass | Pass. Presets come from the pack or character |
 | V. Rooms are independent | Pass | Pass. The room's task handles its messages. History rows belong to one room |
 | VI. Core rules tested first | Pass | Pass. Sending, replying, expiry, presets and copies are in `lots-core` |
 | VII. Start simple | Pass | Pass. One table and one request are new. No new service or dependency |
@@ -65,7 +65,7 @@ specs/004-night-communication/
 ```text
 core/src/
 ├── messages/             # Blocks, deliveries, replies, board copies, filling in presets
-├── content/              # Presets in packs and roles
+├── content/              # Presets in packs and characters
 └── view/                 # Messages in the player and board views
 src/rooms/                # History table and request
 app/src/room/messages/    # Writing, reading, replying, history, board copy editor
@@ -93,7 +93,7 @@ e2e/tests/
 
 | Feature | Change |
 |---|---|
-| 002 | Rules packs and roles accept `messages`. Until this feature is built, packs that have it import with a note that it is unsupported |
+| 002 | Rules packs and characters accept `messages`. Until this feature is built, packs that have it import with a note that it is unsupported |
 | 003 | Player and board views gain messages. Storytellers may send larger commands |
 
 ## Build Order

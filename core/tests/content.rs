@@ -1,0 +1,578 @@
+//! Reading rules packs and scripts. See `contracts/rules-pack.md` and
+//! `contracts/script.md` in `specs/002-storyteller-board`.
+
+use lots_core::content::{Content, Pack, Problem, Side, TeamKind};
+use serde_json::{Value, json};
+
+const PACK: &str = include_str!("../../content/example/lighthouse.pack.json");
+const SCRIPT: &str = include_str!("../../content/example/gull-rock.script.json");
+
+fn pack() -> Value {
+    json!({
+        "format": "lots-rules-pack", "formatVersion": 1, "name": "Orchard",
+        "teams": [
+            { "id": "picker", "name": "Pickers", "color": "#2f6fb3", "kind": "player", "side": "good" },
+            { "id": "crow", "name": "Crows", "color": "#b3402f", "kind": "player", "side": "evil" },
+            { "id": "guest", "name": "Guests", "color": "#7a5fa8", "kind": "traveller" },
+            { "id": "season", "name": "Seasons", "color": "#4f7f6a", "kind": "mutator" }
+        ],
+        "nightSteps": [
+            { "id": "dark", "name": "Dark", "firstNight": 2, "otherNight": 2 },
+            { "id": "owl", "name": "Owl hoots", "reminder": "Hoot.", "firstNight": 1 }
+        ],
+        "characters": [
+            { "id": "beekeeper", "name": "Beekeeper", "team": "picker", "ability": "Bees.", "firstNight": 2, "otherNight": 3, "otherNightReminder": "Wake the Beekeeper." },
+            { "id": "grafter", "name": "Grafter", "team": "picker", "ability": "Grafts.", "firstNight": 1.5 },
+            { "id": "magpie", "name": "Magpie", "team": "crow", "ability": "Steals.", "firstNight": 0, "otherNight": 2, "reminders": ["Stolen"], "remindersGlobal": ["Shiny"] },
+            { "id": "pedlar", "name": "Pedlar", "team": "guest", "ability": "Sells." },
+            { "id": "harvest", "name": "Harvest", "team": "season", "ability": "Choose.", "special": [{ "type": "ability", "name": "distribute-roles" }] }
+        ]
+    })
+}
+
+fn read(pack: &Value, script: &Value) -> Result<Content, Vec<Problem>> {
+    let pack = Pack::read(&pack.to_string())?;
+    Content::read(&pack, &script.to_string())
+}
+
+#[track_caller]
+fn pack_problems(change: impl FnOnce(&mut Value)) -> Vec<(String, String)> {
+    let mut pack = pack();
+    change(&mut pack);
+    listed(Pack::read(&pack.to_string()).expect_err("the pack should be refused"))
+}
+
+#[track_caller]
+fn script_problems(script: Value) -> Vec<(String, String)> {
+    listed(read(&pack(), &script).expect_err("the script should be refused"))
+}
+
+fn listed(problems: Vec<Problem>) -> Vec<(String, String)> {
+    problems.into_iter().map(|p| (p.path, p.message)).collect()
+}
+
+fn paths(problems: &[(String, String)]) -> Vec<&str> {
+    problems.iter().map(|(path, _)| path.as_str()).collect()
+}
+
+fn steps(content: &Content, first: bool) -> Vec<&str> {
+    let steps = if first {
+        &content.first_night
+    } else {
+        &content.other_night
+    };
+    steps.iter().map(|step| step.id.as_str()).collect()
+}
+
+#[test]
+fn the_example_files_are_accepted() {
+    let pack = Pack::read(PACK).unwrap();
+    let content = Content::read(&pack, SCRIPT).unwrap();
+    assert_eq!(content.pack.name, "Lighthouse");
+    assert_eq!(content.script.name, "Night at Gull Rock");
+    assert_eq!(content.extra_rules, ["Nobody may touch the lamp."]);
+    assert!(content.unsupported.is_empty(), "{:?}", content.unsupported);
+    assert!(content.character("gullfeeder").unwrap().on_script);
+    assert_eq!(content.death_reminders, ["Lost"]);
+    assert_eq!(
+        content
+            .teams
+            .iter()
+            .filter(|t| t.kind == TeamKind::Mutator)
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn the_contracts_own_example_is_accepted() {
+    let text = include_str!("../../specs/002-storyteller-board/contracts/rules-pack.example.json");
+    let pack = Pack::read(text).unwrap();
+    assert_eq!(pack.name(), "Lighthouse");
+    assert!(pack.unsupported().is_empty());
+}
+
+#[test]
+fn characters_named_by_id_come_from_the_pack() {
+    let content = read(&pack(), &json!(["beekeeper", { "id": "magpie" }])).unwrap();
+    let bees = content.character("beekeeper").unwrap();
+    assert_eq!(
+        (bees.name.as_str(), bees.ability.as_str()),
+        ("Beekeeper", "Bees.")
+    );
+    assert_eq!(content.side_of("beekeeper"), Some(Side::Good));
+    assert_eq!(content.side_of("magpie"), Some(Side::Evil));
+    assert_eq!(
+        content.character("magpie").unwrap().labels,
+        ["Stolen", "Shiny"]
+    );
+    assert!(content.character("grafter").is_none(), "not on the script");
+}
+
+#[test]
+fn a_complete_character_replaces_the_packs_for_this_script() {
+    let own = json!([{ "id": "beekeeper", "name": "Hive Keeper", "team": "crow", "ability": "Other bees." }]);
+    let content = read(&pack(), &own).unwrap();
+    assert_eq!(content.character("beekeeper").unwrap().name, "Hive Keeper");
+    assert_eq!(content.side_of("beekeeper"), Some(Side::Evil));
+    // Nothing of the pack's is mixed in.
+    assert!(!steps(&content, true).contains(&"beekeeper"));
+}
+
+#[test]
+fn travellers_and_mutators_come_from_the_pack_too() {
+    let content = read(&pack(), &json!(["beekeeper"])).unwrap();
+    assert!(!content.character("pedlar").unwrap().on_script);
+    let harvest = content.character("harvest").unwrap();
+    assert!(harvest.chooses_assignments && !harvest.on_script);
+    assert_eq!(content.side_of("pedlar"), None);
+}
+
+#[test]
+fn a_pack_says_which_teams_see_bluffs() {
+    let mut with = pack();
+    with["teams"][1]["seesBluffs"] = json!(true);
+    let content = read(&with, &json!(["magpie"])).unwrap();
+    let sees = |id: &str| content.team(id).unwrap().sees_bluffs;
+    assert!(sees("crow"));
+    assert!(!sees("picker"));
+    let problems = pack_problems(|pack| {
+        pack["teams"][0]["seesBluffs"] = json!("yes");
+        pack["teams"][2]["seesBluffs"] = json!(true);
+        pack["teams"][3]["seesBluffs"] = json!(false);
+    });
+    assert_eq!(
+        paths(&problems),
+        ["teams[0].seesBluffs", "teams[2].seesBluffs"]
+    );
+}
+
+#[test]
+fn night_steps_are_sorted_by_number_with_the_packs_first() {
+    let content = read(&pack(), &json!(["magpie", "beekeeper", "grafter"])).unwrap();
+    // 1, 1.5, then two at 2: the pack's own step goes first. Zero is no step.
+    assert_eq!(
+        steps(&content, true),
+        ["owl", "grafter", "dark", "beekeeper"]
+    );
+    assert_eq!(steps(&content, false), ["dark", "magpie", "beekeeper"]);
+    let last = content.other_night.last().unwrap();
+    assert_eq!(last.reminder.as_deref(), Some("Wake the Beekeeper."));
+    assert!(last.character);
+}
+
+#[test]
+fn equal_night_numbers_keep_the_files_order() {
+    let character = |id: &str| json!({ "id": id, "name": id, "team": "picker", "ability": "", "firstNight": 7 });
+    let content = read(
+        &pack(),
+        &json!([character("b"), character("c"), character("a")]),
+    )
+    .unwrap();
+    assert_eq!(steps(&content, true), ["owl", "dark", "b", "c", "a"]);
+}
+
+#[test]
+fn a_scripts_own_night_order_wins() {
+    let script = json!([
+        { "id": "_meta", "firstNight": ["beekeeper", "dark", "nobody", "grafter", "dark"] },
+        "beekeeper", "grafter", "magpie"
+    ]);
+    let content = read(&pack(), &script).unwrap();
+    assert_eq!(steps(&content, true), ["beekeeper", "dark", "grafter"]);
+    assert_eq!(
+        steps(&content, false),
+        ["dark", "magpie", "beekeeper"],
+        "still by number"
+    );
+    assert!(
+        content
+            .unsupported
+            .iter()
+            .any(|note| note.contains("nobody"))
+    );
+}
+
+#[test]
+fn every_problem_in_a_script_is_listed() {
+    let problems = script_problems(json!([
+        "beekeeper",
+        "nobody",
+        { "id": "beekeeper" },
+        { "id": "new", "name": "New", "team": "crw", "ability": "" },
+        { "id": "half", "name": "Half" },
+        7
+    ]));
+    assert_eq!(paths(&problems), ["[1]", "[2]", "[3].team", "[4]", "[5]"]);
+    let said = |at: usize, part: &str| assert!(problems[at].1.contains(part), "{:?}", problems[at]);
+    said(0, "nobody");
+    said(1, "beekeeper");
+    said(2, "crw");
+    said(3, "team and ability");
+}
+
+#[test]
+fn scripts_have_one_information_entry_at_most() {
+    let problems = script_problems(json!([{ "id": "_meta" }, "beekeeper", { "id": "_meta" }]));
+    assert_eq!(paths(&problems), ["[2]"]);
+}
+
+#[test]
+fn a_script_needs_a_character() {
+    assert_eq!(script_problems(json!([])).len(), 1);
+    assert_eq!(
+        script_problems(json!([{ "id": "_meta", "name": "Empty" }])).len(),
+        1
+    );
+    assert_eq!(script_problems(json!({ "id": "beekeeper" })).len(), 1);
+}
+
+#[test]
+fn a_character_cannot_share_its_id_with_a_night_step() {
+    let problems =
+        script_problems(json!([{ "id": "dark", "name": "Dark", "team": "crow", "ability": "" }]));
+    assert_eq!(paths(&problems), ["[0].id"]);
+    let problems = pack_problems(|pack| pack["nightSteps"][0]["id"] = json!("magpie"));
+    assert_eq!(paths(&problems), ["characters[2].id"]);
+}
+
+#[test]
+fn unreadable_text_says_where() {
+    let problems = listed(Pack::read("{\n  \"format\": ,\n}").unwrap_err());
+    assert_eq!(problems.len(), 1);
+    assert!(problems[0].1.contains("line 2"), "{problems:?}");
+}
+
+#[test]
+fn files_over_the_limit_are_refused() {
+    let pack = Pack::read(PACK).unwrap();
+    let padded = |size: usize| format!("[\"lampkeeper\"{}]", " ".repeat(size));
+    assert!(Content::read(&pack, &padded(500 * 1024)).is_ok());
+    assert!(Content::read(&pack, &padded(512 * 1024)).is_err());
+    assert!(Pack::read(&format!("{PACK}{}", " ".repeat(2 * 1024 * 1024))).is_err());
+}
+
+#[test]
+fn other_formats_are_refused_before_anything_else() {
+    let problems = pack_problems(|pack| {
+        pack["format"] = json!("something-else");
+        pack["teams"] = json!([]);
+    });
+    assert_eq!(paths(&problems), ["format"]);
+    assert_eq!(
+        paths(&pack_problems(|pack| pack["formatVersion"] = json!(2))),
+        ["formatVersion"]
+    );
+}
+
+#[test]
+fn every_problem_in_a_pack_is_listed() {
+    let problems = pack_problems(|pack| {
+        pack["name"] = json!("");
+        pack["teams"][1]["color"] = json!("red");
+        pack["teams"][2]["side"] = json!("good");
+        pack["teams"][3]["id"] = json!("crow");
+        pack["characters"][0]["team"] = json!("bee");
+        pack["characters"][1]["name"] = json!("x".repeat(61));
+        pack["characters"][2]["id"] = json!("beekeeper");
+        pack["characters"][3]["firstNight"] = json!("early");
+        pack["characters"][3]["image"] = json!("http://images.example/a.png");
+    });
+    assert_eq!(
+        paths(&problems),
+        [
+            "name",
+            "teams[1].color",
+            "teams[2].side",
+            "teams[3].id",
+            "characters[0].team",
+            "characters[1].name",
+            "characters[2].id",
+            "characters[3].image",
+            "characters[3].firstNight",
+            // Its team's ID was taken.
+            "characters[4].team",
+        ]
+    );
+}
+
+#[test]
+fn player_teams_need_a_side() {
+    let problems = pack_problems(|pack| {
+        pack["teams"][0].as_object_mut().unwrap().remove("side");
+    });
+    assert_eq!(paths(&problems), ["teams[0].side"]);
+}
+
+#[test]
+fn setup_numbers_must_add_up() {
+    let problems = pack_problems(|pack| {
+        pack["setup"] = json!({
+            "5": { "picker": 4, "crow": 1 },
+            "6": { "picker": 4, "crow": 1 },
+            "7": { "picker": 5, "guest": 2 },
+            "8": { "picker": 7, "wasp": 1 },
+            "many": { "picker": 1 }
+        });
+    });
+    assert_eq!(
+        paths(&problems),
+        ["setup.6", "setup.7.guest", "setup.8.wasp", "setup.many"]
+    );
+}
+
+#[test]
+fn sizes_must_not_overlap() {
+    let size = |min: u32, max: u32| json!({ "name": "Size", "min": min, "max": max, "bluffs": 1 });
+    let problems = pack_problems(|pack| {
+        pack["sizes"] = json!([size(5, 8), size(9, 12), size(12, 15), size(20, 18)])
+    });
+    assert_eq!(paths(&problems), ["sizes[2]", "sizes[3]"]);
+    let mut good = pack();
+    good["sizes"] = json!([size(9, 12), size(5, 8)]);
+    let content = read(&good, &json!(["beekeeper"])).unwrap();
+    assert!(content.size(8).is_some() && content.size(13).is_none());
+}
+
+#[test]
+fn votes_have_usual_shares_when_left_out() {
+    let content = read(&pack(), &json!(["beekeeper"])).unwrap();
+    // Half of the living, and half of everyone.
+    assert_eq!(content.votes.execution.required(8, 11), 4);
+    assert_eq!(content.votes.execution.required(7, 11), 4);
+    assert_eq!(content.votes.exile.required(7, 11), 6);
+    assert_eq!(content.votes.execution.required(0, 5), 1);
+    let mut own = pack();
+    own["votes"] = json!({ "execution": { "share": [2, 3], "of": "everyone" } });
+    let content = read(&own, &json!(["beekeeper"])).unwrap();
+    assert_eq!(content.votes.execution.required(2, 10), 7);
+    assert_eq!(content.votes.exile.required(2, 10), 5);
+    assert_eq!(
+        paths(&pack_problems(
+            |pack| pack["votes"] = json!({ "exile": { "share": [1, 0], "of": "some" } })
+        )),
+        ["votes.exile.share", "votes.exile.of"]
+    );
+}
+
+#[test]
+fn unknown_fields_are_kept_and_reported() {
+    let mut pack = pack();
+    pack["music"] = json!("loud");
+    pack["characters"][0]["flavour"] = json!("Sweet.");
+    pack["characters"][1]["flavour"] = json!("Green.");
+    pack["characters"][2]["special"] = json!([{ "type": "selection", "name": "later-idea" }]);
+    let read = Pack::read(&pack.to_string()).unwrap();
+    let notes = read.unsupported().join("\n");
+    for part in ["music", "flavour", "2 characters", "later-idea"] {
+        assert!(notes.contains(part), "{part} in {notes}");
+    }
+    // A script mentions only what its own characters use.
+    let content = Content::read(&read, "[\"grafter\"]").unwrap();
+    let notes = content.unsupported.join("\n");
+    assert!(
+        notes.contains("flavour") && !notes.contains("later-idea"),
+        "{notes}"
+    );
+}
+
+#[test]
+fn markup_is_only_text() {
+    let name = "<img src=x onerror=alert(1)>";
+    let script = json!([{ "id": "odd", "name": name, "team": "crow", "ability": "<b>" }]);
+    assert_eq!(
+        read(&pack(), &script)
+            .unwrap()
+            .character("odd")
+            .unwrap()
+            .name,
+        name
+    );
+}
+
+#[test]
+fn unreadable_files_never_crash() {
+    for text in [
+        "",
+        "null",
+        "7",
+        "\"text\"",
+        "[[[]]]",
+        "[null]",
+        "{}",
+        "[{}]",
+        "[{\"id\":7}]",
+    ] {
+        assert!(Pack::read(text).is_err(), "{text}");
+        assert!(
+            Content::read(&Pack::read(PACK).unwrap(), text).is_err(),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn a_pack_can_be_looked_at_without_a_script() {
+    let mut file: Value = serde_json::from_str(PACK).unwrap();
+    file["music"] = json!("loud");
+    let pack = Pack::read(&file.to_string()).unwrap();
+    let content = pack.contents();
+    assert_eq!(content.pack.name, "Lighthouse");
+    assert_eq!(content.script.name, "");
+    // Every character, whatever its team, in the file's order.
+    let ids: Vec<&str> = content
+        .characters
+        .iter()
+        .map(|character| character.id.as_str())
+        .collect();
+    let in_file: Vec<&str> = file["characters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|character| character["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, in_file);
+    assert_eq!(content.teams.len(), file["teams"].as_array().unwrap().len());
+    assert_eq!(content.setup[&5]["crew"], 4);
+    assert_eq!(steps(&content, true)[0], "lampsout");
+    assert_eq!(steps(&content, false).last(), Some(&"sunrise"));
+    assert_eq!(content.unsupported, pack.unsupported());
+    assert!(content.unsupported[0].contains("music"));
+}
+
+#[test]
+fn characters_say_how_they_are_set_up() {
+    let mut file = pack();
+    file["characters"][0]["setup"] = json!(true);
+    file["characters"][1]["setup"] = json!(false);
+    file["characters"][1]["special"] = json!([{ "type": "selection", "name": "bag-disabled" }]);
+    file["characters"][2]["special"] = json!([{ "type": "selection", "name": "bag-duplicate" }]);
+    let content = Pack::read(&file.to_string()).unwrap().contents();
+    let flags = |id: &str| {
+        let character = content.character(id).unwrap();
+        (
+            character.changes_setup,
+            character.never_dealt,
+            character.repeats,
+        )
+    };
+    assert_eq!(flags("beekeeper"), (true, false, false));
+    assert_eq!(flags("grafter"), (false, true, false));
+    assert_eq!(flags("magpie"), (false, false, true));
+    assert_eq!(content.unsupported, Vec::<String>::new());
+    let problems = pack_problems(|pack| pack["characters"][0]["setup"] = json!("yes"));
+    assert_eq!(paths(&problems), ["characters[0].setup"]);
+}
+
+fn pairs(content: &Content) -> Vec<(&str, &str, &str)> {
+    let rules = content.pair_rules.iter();
+    rules
+        .map(|rule| {
+            let [one, other] = &rule.characters;
+            (one.as_str(), other.as_str(), rule.text.as_str())
+        })
+        .collect()
+}
+
+#[test]
+fn pair_rules_count_when_both_characters_are_on_the_script() {
+    let mut file = pack();
+    file["characters"][0]["jinxes"] = json!([
+        { "id": "magpie", "reason": "No honey." },
+        { "id": "pedlar", "reason": "Honey for sale." },
+        { "id": "nobody", "reason": "Never shown." }
+    ]);
+    let content = read(&file, &json!(["grafter", "magpie", "beekeeper"])).unwrap();
+    assert_eq!(pairs(&content), [("beekeeper", "magpie", "No honey.")]);
+    assert_eq!(content.unsupported, Vec::<String>::new());
+    // The pack's travellers can join any game, but this one isn't on the script.
+    assert!(content.character("pedlar").is_some());
+    let content = read(&file, &json!(["beekeeper", "grafter"])).unwrap();
+    assert_eq!(pairs(&content), []);
+    let content = Pack::read(&file.to_string()).unwrap().contents();
+    assert_eq!(pairs(&content).len(), 2, "all that the pack can have");
+}
+
+#[test]
+fn a_scripts_pair_rule_wins_whichever_character_has_it() {
+    let mut file = pack();
+    file["characters"][0]["jinxes"] = json!([
+        { "id": "magpie", "reason": "No honey." },
+        { "id": "grafter", "reason": "Twice the apples." }
+    ]);
+    let script = json!([
+        "beekeeper",
+        "grafter",
+        { "id": "magpie", "name": "Magpie", "team": "crow", "ability": "Steals.",
+          "jinxes": [{ "id": "beekeeper", "reason": "All the honey." }] }
+    ]);
+    let content = read(&file, &script).unwrap();
+    assert_eq!(
+        pairs(&content),
+        [
+            ("magpie", "beekeeper", "All the honey."),
+            ("beekeeper", "grafter", "Twice the apples.")
+        ]
+    );
+    // A character of the script's own still has the pack's rules for its ID.
+    let own = json!(["magpie", { "id": "beekeeper", "name": "Hive Keeper", "team": "picker", "ability": "Bees." }]);
+    let content = read(&file, &own).unwrap();
+    assert_eq!(pairs(&content), [("beekeeper", "magpie", "No honey.")]);
+}
+
+#[test]
+fn the_same_pair_rule_on_both_characters_is_one_rule() {
+    let mut file = pack();
+    file["characters"][0]["jinxes"] = json!([{ "id": "magpie", "reason": "No honey." }]);
+    file["characters"][2]["jinxes"] = json!([
+        { "id": "beekeeper", "reason": "No honey." },
+        { "id": "beekeeper", "reason": "No wax either." }
+    ]);
+    let content = read(&file, &json!(["beekeeper", "magpie"])).unwrap();
+    let texts: Vec<&str> = pairs(&content)
+        .into_iter()
+        .map(|(_, _, text)| text)
+        .collect();
+    assert_eq!(texts, ["No honey.", "No wax either."]);
+}
+
+#[test]
+fn problems_in_pair_rules_are_listed() {
+    let problems = pack_problems(|pack| {
+        pack["characters"][0]["jinxes"] = json!("magpie");
+        pack["characters"][1]["jinxes"] = json!([
+            "magpie",
+            { "reason": "Whose?" },
+            { "id": "magpie" },
+            { "id": "magpie", "reason": "x".repeat(1001) },
+            { "id": "grafter", "reason": "Alone." }
+        ]);
+    });
+    assert_eq!(
+        paths(&problems),
+        [
+            "characters[0].jinxes",
+            "characters[1].jinxes[0]",
+            "characters[1].jinxes[1].id",
+            "characters[1].jinxes[2].reason",
+            "characters[1].jinxes[3].reason",
+            "characters[1].jinxes[4].id"
+        ]
+    );
+}
+
+#[test]
+fn the_example_script_has_pair_rules() {
+    let content = Content::read(&Pack::read(PACK).unwrap(), SCRIPT).unwrap();
+    let pairs: Vec<_> = pairs(&content)
+        .into_iter()
+        .map(|(a, b, _)| (a, b))
+        .collect();
+    // The Bosun isn't on it, so neither is the Bosun's rule.
+    let expected = [
+        ("gullfeeder", "mapmaker"),
+        ("diver", "falselight"),
+        ("smuggler", "understudy"),
+    ];
+    assert_eq!(pairs, expected);
+}

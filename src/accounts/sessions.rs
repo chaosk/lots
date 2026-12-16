@@ -119,6 +119,23 @@ pub async fn find(
     }))
 }
 
+/// Which of these sessions still open the door. Asked again while a connection
+/// stays open, long after its request.
+pub async fn still_good(
+    conn: &mut Connection,
+    asked: &[Uuid],
+    now: DateTime<Utc>,
+) -> Result<Vec<Uuid>> {
+    Ok(sessions::table
+        .inner_join(accounts::table)
+        .filter(sessions::id.eq_any(asked))
+        .filter(sessions::last_used_at.gt(now - LIFETIME))
+        .filter(accounts::status.eq("active"))
+        .select(sessions::id)
+        .load(conn)
+        .await?)
+}
+
 /// Signs this browser in, in place of any session it had. Gives the cookie.
 pub async fn start(
     conn: &mut Connection,

@@ -10,18 +10,19 @@ A JSON object describing a game. See the [schema](rules-pack.schema.json) and a 
 | `name` | yes | Shown to the storyteller |
 | `author`, `version` | no | Shown to the storyteller |
 | `teams` | yes | See below |
-| `setup` | no | Player count to roles per team |
+| `setup` | no | Player count to characters per team |
 | `sizes` | no | Named ranges of player counts |
 | `votes` | no | Vote requirements |
-| `nightSteps` | no | Night steps that are not roles |
+| `nightSteps` | no | Night steps that are not characters |
 | `deathReminders` | no | Reminder labels offered after marking a death, such as `["Lost"]` |
-| `roles` | no | Role library, written as in a [script](script.md) |
+| `characters` | no | Character library, written as in a [script](script.md) |
 
 ## Teams
 
 `id`, `name`, `color` (`#rrggbb`) and `kind`:
 
-- `player`: ordinary players. Also needs `side`: `good` or `evil`.
+- `player`: ordinary players. Also needs `side`: `good` or `evil`. With the optional `"seesBluffs": true`,
+  its players get a place to note bluffs on their own screens ([003](../../003-remote-rooms/spec.md)).
 - `traveller`: can join or leave at any time. Has no side.
 - `mutator`: changes the rules and belongs to no player. Has no side.
 
@@ -29,7 +30,7 @@ There can be several teams of each kind.
 
 ## Setup and sizes
 
-- `setup` maps a player count to roles per team, such as `"5": { "crew": 4, "wrecker": 1 }`. Only
+- `setup` maps a player count to characters per team, such as `"5": { "crew": 4, "wrecker": 1 }`. Only
   `player` teams may appear, and the numbers must add up to the count.
 - `sizes` entries have `name`, `min`, `max` and `bluffs`. Ranges must not overlap.
 - Travellers do not count towards the player count in either.
@@ -47,7 +48,12 @@ least the share.
 ## Night steps
 
 `id`, `name`, optional `reminder`, and optional numbers `firstNight` and `otherNight`. Steps and
-roles share one order. An ID cannot be both a step and a role.
+characters share one order. An ID cannot be both a step and a character.
+
+## Pair rules
+
+A character's `jinxes` hold rules for that character together with another one. They are written and used as in a
+[script](script.md#pair-rules).
 
 ## Validation
 
@@ -55,7 +61,7 @@ All problems are reported together, each with a path such as `teams[2].color`. A
 for:
 
 - an unknown `format` or `formatVersion`
-- duplicate IDs, or a role whose team is not defined
+- duplicate IDs, or a character whose team is not defined
 - setup numbers that do not add up, or overlapping sizes
 - a file over 2 MB, or text longer than the schema allows
 

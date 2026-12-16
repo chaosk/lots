@@ -1,0 +1,49 @@
+[
+  {
+    "id": "_meta",
+    "name": "Night at Gull Rock",
+    "author": "LOTS contributors",
+    "bootlegger": [
+      "Nobody may touch the lamp."
+    ]
+  },
+  "lampkeeper",
+  "cook",
+  "mapmaker",
+  "bellringer",
+  "ferrier",
+  "netmender",
+  "signaller",
+  "diver",
+  "logkeeper",
+  "deckhand",
+  "understudy",
+  {
+    "id": "gullfeeder",
+    "name": "Gull Feeder",
+    "team": "crew",
+    "ability": "On the first night, choose a player. Gulls follow them, and everyone may ask you about it.",
+    "firstNight": 22,
+    "firstNightReminder": "The Gull Feeder picks a player.",
+    "reminders": [
+      "Followed by gulls"
+    ],
+    "jinxes": [
+      {
+        "id": "mapmaker",
+        "reason": "The Mapmaker counts a player followed by gulls as a Wrecker."
+      }
+    ]
+  },
+  "saboteur",
+  "fogsinger",
+  "smuggler",
+  "falselight",
+  "recruiter",
+  "stowaway",
+  "drifter",
+  {
+    "id": "calmseas"
+  },
+  "springtide"
+]

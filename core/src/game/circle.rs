@@ -1,0 +1,103 @@
+//! Who sits where.
+
+use uuid::Uuid;
+
+use super::{MOST_SEATS, Outcome, Phase, Seat, Table};
+use crate::command::{Rejection, Warning};
+
+const NAME_LONGEST: usize = 40;
+
+fn clean_name(name: &str) -> Result<String, Rejection> {
+    let name = name.trim();
+    let good = (1..=NAME_LONGEST).contains(&name.chars().count());
+    if good && !name.chars().any(char::is_control) {
+        Ok(name.into())
+    } else {
+        Err(Rejection::BadName)
+    }
+}
+
+impl Table<'_, '_> {
+    pub(super) fn add_seat(&mut self, name: &str, to: Option<usize>) -> Outcome {
+        let name = clean_name(name)?;
+        if self.game.seats.len() >= MOST_SEATS {
+            return Err(Rejection::CircleFull);
+        }
+        let id = self.new_id();
+        let seats = &mut self.game.seats;
+        let at = to.unwrap_or(seats.len()).min(seats.len());
+        seats.insert(at, Seat::new(id, name));
+        Ok(())
+    }
+
+    pub(super) fn add_empty_seat(&mut self) -> Outcome {
+        let taken = |name: &String| self.game.seats.iter().any(|seat| seat.name == *name);
+        let name = (1..=MOST_SEATS + 1)
+            .map(|number| format!("Seat {number}"))
+            .find(|name| !taken(name));
+        self.add_seat(&name.unwrap_or_default(), None)
+    }
+
+    fn place(&self, seat: Uuid) -> Result<usize, Rejection> {
+        self.game
+            .seats
+            .iter()
+            .position(|one| one.id == seat)
+            .ok_or(Rejection::NoSuchSeat)
+    }
+
+    pub(super) fn remove_seat(&mut self, seat: Uuid) -> Outcome {
+        let at = self.place(seat)?;
+        let seat = self.game.seats.remove(at);
+        self.forget(seat);
+        Ok(())
+    }
+
+    /// Lets go of a seat that has left, and keeps its name for the history.
+    fn forget(&mut self, seat: Seat) {
+        self.game.assigned.remove(&seat.id);
+        if self.game.phase != Phase::Setup {
+            self.game.gone.insert(seat.id, seat.name);
+        }
+    }
+
+    pub(super) fn rename_seat(&mut self, seat: Uuid, name: &str) -> Outcome {
+        let name = clean_name(name)?;
+        self.seat(seat)?.name = name;
+        Ok(())
+    }
+
+    pub(super) fn move_seat(&mut self, seat: Uuid, to: usize) -> Outcome {
+        let from = self.place(seat)?;
+        let seats = &mut self.game.seats;
+        let seat = seats.remove(from);
+        seats.insert(to.min(seats.len()), seat);
+        Ok(())
+    }
+
+    pub(super) fn swap_seats(&mut self, seats: [Uuid; 2]) -> Outcome {
+        let (a, b) = (self.place(seats[0])?, self.place(seats[1])?);
+        self.game.seats.swap(a, b);
+        Ok(())
+    }
+
+    pub(super) fn shuffle_seats(&mut self) -> Outcome {
+        if self.game.phase != Phase::Setup {
+            self.warnings.push(Warning::ShufflesGame);
+        }
+        let mut seats = std::mem::take(&mut self.game.seats);
+        self.shuffle(&mut seats);
+        self.game.seats = seats;
+        Ok(())
+    }
+
+    pub(super) fn clear_seats(&mut self) -> Outcome {
+        if !self.game.seats.is_empty() {
+            self.warnings.push(Warning::ClearsSeats);
+        }
+        for seat in std::mem::take(&mut self.game.seats) {
+            self.forget(seat);
+        }
+        Ok(())
+    }
+}

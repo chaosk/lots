@@ -17,7 +17,7 @@ async fn every_described_column_exists_with_its_type() {
     let app = support::TestApp::start().await;
     let rows: Vec<Column> = diesel::sql_query(
         "SELECT table_name || '.' || column_name || ' ' ||
-                CASE udt_name WHEN 'int4' THEN 'Int4' ELSE initcap(udt_name) END ||
+                CASE udt_name WHEN 'int4' THEN 'Int4' WHEN '_uuid' THEN 'Array<Uuid>' ELSE initcap(udt_name) END ||
                 CASE is_nullable WHEN 'YES' THEN '?' ELSE '' END AS described
            FROM information_schema.columns WHERE table_schema = current_schema()",
     )
@@ -46,5 +46,5 @@ async fn every_described_column_exists_with_its_type() {
             checked += 1;
         }
     }
-    assert!(checked > 20, "read only {checked} columns");
+    assert!(checked > 40, "read only {checked} columns");
 }

@@ -1,0 +1,18 @@
+[package]
+name = "lots-core"
+version = "0.1.0"
+edition = "2024"
+description = "LOTS's game rules, with no network, storage, clock or randomness"
+license = "MIT"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std"] }

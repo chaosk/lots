@@ -1,0 +1,249 @@
+import { readFileSync } from "node:fs";
+import type { Page } from "@playwright/test";
+import { circle, createRoom, deal, member, PACK, roomFor, SCRIPT, seat, showTab } from "./board";
+import { expect, expectAccessible, test } from "./support";
+
+const heading = (page: Page, name: string) => page.getByRole("heading", { name, exact: true });
+
+test("keys open each part of the board, but never while typing", async ({ page, address }) => {
+  await roomFor(page, address);
+  await seat(page, "Cy").click();
+  const field = page.getByRole("textbox", { name: "Name" });
+  await field.fill("");
+  await field.press("2");
+  await expect(field).toHaveValue("2");
+  await field.blur();
+
+  await page.keyboard.press("5");
+  await expect(heading(page, "Characters in play")).toBeVisible();
+  await page.keyboard.press("4");
+  await expect(heading(page, "Weather")).toBeVisible();
+  await expect(heading(page, "Tides")).toBeVisible();
+  await page.keyboard.press("2");
+  await expect(heading(page, "Rules pack and script")).toBeVisible();
+  // With a seat open, 1 still leads to the circle.
+  await seat(page, "Cy").click();
+  await page.keyboard.press("1");
+  await expect(heading(page, "The circle")).toBeVisible();
+  await expect(page.locator(".ring.editing")).toBeVisible();
+  await page.keyboard.press("1");
+  await expect(page.locator(".ring.editing")).toHaveCount(0);
+  await page.keyboard.press("1");
+  await expect(page.locator(".ring.editing")).toBeVisible();
+
+  // The browser's own shortcuts stay its own.
+  await page.keyboard.press("2");
+  await page.keyboard.press("Control+5");
+  await expect(heading(page, "Rules pack and script")).toBeVisible();
+
+  await page.keyboard.press("l");
+  await expect(page.getByRole("dialog", { name: "Leave the room" })).toBeVisible();
+  await page.keyboard.press("5");
+  await page.getByRole("button", { name: "Stay" }).click();
+  await expect(heading(page, "Rules pack and script")).toBeVisible();
+  await page.keyboard.press("l");
+  await page.getByRole("button", { name: "Leave", exact: true }).click();
+  await expect(heading(page, "Create a room")).toBeVisible();
+});
+
+test("the controls make way once the game starts, and whenever they are hidden", async ({ page, address }) => {
+  await roomFor(page, address);
+  const controls = page.locator(".side");
+  const button = page.getByRole("button", { name: "Setup", exact: true });
+  const tabs = page.getByRole("group", { name: "Show" }).getByRole("button");
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  await button.click();
+  await expect(controls).toHaveCount(0);
+  await button.click();
+  await expect(controls).toBeVisible();
+  // So does the open tab, or its key, pressed again.
+  await page.keyboard.press("2");
+  await tabs.filter({ hasText: "Game" }).click();
+  await expect(controls).toHaveCount(0);
+  await expect(button).toBeFocused();
+  await page.keyboard.press("4");
+  await expect(heading(page, "Weather")).toBeVisible();
+  await page.keyboard.press("4");
+  await expect(controls).toHaveCount(0);
+
+  // A doubtful start changes nothing until it happens.
+  await button.click();
+  await page.getByRole("button", { name: "Start the first night" }).click();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(controls).toBeVisible();
+  await deal(page);
+  await page.getByRole("button", { name: "Start the first night" }).click();
+  await expect(controls).toHaveCount(0);
+
+  // A seat's details are there only while it is selected.
+  await seat(page, "Cy").click();
+  await expect(controls).toBeVisible();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(controls).toHaveCount(0);
+  await page.reload();
+  await expect(seat(page, "Cy")).toBeVisible();
+  await expect(controls).toHaveCount(0);
+  await button.click();
+  await expect(tabs).toHaveText([/Circle/, /Game/, /Mutators/]);
+  await page.getByRole("button", { name: /^Back to setting up/ }).click();
+  await expect(tabs).toHaveCount(4);
+});
+
+test("the final reveal has a key once the game is under way", async ({ page, address }) => {
+  await roomFor(page, address);
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("g");
+  await expect(heading(page, "The circle")).toBeVisible();
+  await deal(page);
+  await page.getByRole("button", { name: "Start the first night" }).click();
+  await expect(page.locator(".side")).toHaveCount(0);
+  await page.keyboard.press("5");
+  await expect(page.getByRole("region", { name: "Characters", exact: true })).toBeVisible();
+  await page.keyboard.press("g");
+  const ending = page.getByRole("dialog", { name: "End the game" });
+  await expect(ending.getByRole("button", { name: "Good won" })).toBeVisible();
+  await ending.getByRole("button", { name: "Keep playing" }).click();
+  await expect(ending).toBeHidden();
+  await expect(seat(page, "Cy")).toBeVisible();
+});
+
+test("shortcuts are listed, and can be switched off for good", async ({ page, address }) => {
+  await roomFor(page, address);
+  await showTab(page, "Characters");
+  await page.keyboard.press("?");
+  const list = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await expect(list).toBeVisible();
+  await expectAccessible(page);
+  await list.getByLabel("Use these shortcuts in this browser").uncheck();
+  await list.getByRole("button", { name: "Done" }).click();
+  await page.keyboard.press("2");
+  await expect(heading(page, "Characters in play")).toBeVisible();
+  await page.reload();
+  await expect(heading(page, "Characters in play")).toBeVisible();
+  await page.keyboard.press("2");
+  await expect(heading(page, "Characters in play")).toBeVisible();
+  // The way back is still there.
+  await page.getByRole("button", { name: "Keyboard shortcuts" }).click();
+  await list.getByLabel("Use these shortcuts in this browser").check();
+  await list.getByRole("button", { name: "Done" }).click();
+  await page.keyboard.press("5");
+  await expect(heading(page, "Characters in play")).toBeVisible();
+});
+
+/** What Ctrl+V does, without needing the real clipboard. */
+async function paste(page: Page, text: string) {
+  await page.evaluate((text) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", text);
+    const init = { clipboardData, bubbles: true, cancelable: true };
+    (document.activeElement ?? document.body).dispatchEvent(new ClipboardEvent("paste", init));
+  }, text);
+}
+
+test("files are pasted straight into the room", async ({ page, address }) => {
+  await member(page, address);
+  await createRoom(page);
+  await expect(page.getByRole("button", { name: "Use the example" })).toBeVisible();
+  const script = readFileSync(SCRIPT, "utf8");
+  await paste(page, script);
+  await expect(page.getByText("Import a rules pack first.")).toBeVisible();
+  await paste(page, readFileSync(PACK, "utf8"));
+  await expect(page.getByText("Now choose or paste a script for it.")).toBeVisible();
+  await paste(page, "just some words");
+  await paste(page, '["nobody"]');
+  await expect(page.locator(".problems li")).toContainText("nobody");
+  // A good script is played at once.
+  await paste(page, script);
+  await expect(page.locator(".standing")).toContainText("Night at Gull Rock · Lighthouse");
+
+  // Nothing is lost without asking.
+  await page.getByRole("button", { name: "Add a seat" }).click();
+  await page.getByRole("button", { name: "Add a seat" }).click();
+  await expect.poll(() => circle(page)).toEqual(["Seat 1", "Seat 2"]);
+  await page.keyboard.press("5");
+  await page.getByRole("button", { name: "Cook", exact: true }).click();
+  await expect(page.getByText("1 of 2 characters chosen.")).toBeVisible();
+  await page.keyboard.press("2");
+  await paste(page, script.replace("Night at Gull Rock", "Second night"));
+  await page.getByRole("button", { name: "Clear the game" }).click();
+  await expect(page.locator(".standing")).toContainText("Second night · Lighthouse");
+  await expect.poll(() => circle(page)).toEqual(["Seat 1", "Seat 2"]);
+});
+
+test("characters show how they change the setup", async ({ page, address }) => {
+  await roomFor(page, address);
+  await page.keyboard.press("5");
+  const tally = page.locator(".tally");
+  await expect(tally).toContainText("Crew 0 of 6");
+  await page.getByRole("button", { name: /^Recruiter/ }).click();
+  await expect(tally).toContainText("Wreckers 1 of 2");
+  await expect(page.getByText("Recruiter changes the setup. Adjust the numbers yourself.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Understudy/ })).toBeDisabled();
+  await expectAccessible(page);
+});
+
+test("a character is counted only where several players can have it", async ({ page, address }) => {
+  await roomFor(page, address);
+  await page.keyboard.press("5");
+  const tally = page.locator(".tally");
+  const picker = page.getByRole("region", { name: "Choose characters" });
+  const button = (name: string) => picker.getByRole("button", { name, exact: true });
+  await button("Deckhand").click();
+  await button("One more Deckhand").click();
+  await button("One more Deckhand").click();
+  await expect(tally).toContainText("Crew 3 of 6");
+  await button("One fewer Deckhand").click();
+  await expect(tally).toContainText("Crew 2 of 6");
+
+  await button("Cook").click();
+  await expect(button("Cook")).toHaveAttribute("aria-pressed", "true");
+  await expect(button("One more Cook")).toHaveCount(0);
+
+  // This mutator allows it for the whole crew, but for nobody else.
+  await showTab(page, "Mutators");
+  await page.getByRole("button", { name: /^Crowded Berths/ }).click();
+  await showTab(page, "Characters");
+  await button("Saboteur").click();
+  await expect(button("One more Saboteur")).toHaveCount(0);
+  await button("One more Cook").click();
+  await expect(tally).toContainText("Crew 4 of 6");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expectAccessible(page);
+
+  // Without it, two cooks stay until someone decides.
+  await showTab(page, "Mutators");
+  await page.getByRole("button", { name: /^Crowded Berths/ }).click();
+  await showTab(page, "Characters");
+  await expect(page.getByText("Chosen more than once, which nothing allows now: Cook.")).toBeVisible();
+  await expect(button("One more Cook")).toBeDisabled();
+  await button("One fewer Cook").click();
+  await expect(page.getByText("Chosen more than once")).toHaveCount(0);
+  await expect(button("Cook")).toHaveAttribute("aria-pressed", "true");
+  await expect(button("One fewer Cook")).toHaveCount(0);
+
+  await button("One fewer Deckhand").click();
+  await button("One fewer Deckhand").click();
+  await expect(button("Deckhand")).toHaveAttribute("aria-pressed", "false");
+  await expect(button("Deckhand")).toBeFocused();
+});
+
+test("characters are chosen at a glance, in place of the circle", async ({ page, address }) => {
+  await roomFor(page, address);
+  const picker = page.getByRole("region", { name: "Choose characters" });
+  await page.keyboard.press("5");
+  await expect(picker.getByRole("heading", { name: "Crew 0 of 6" })).toBeVisible();
+  await expect(seat(page, "Ada")).toHaveCount(0);
+  // Names only. The text is there when pointing at one.
+  const cook = picker.getByRole("button", { name: "Cook", exact: true });
+  await expect(cook).toHaveText("Cook");
+  await expect(cook).toHaveAttribute("title", /\w+ \w+/);
+  await page.keyboard.press("5");
+  await expect(picker).toHaveCount(0);
+  await expect(seat(page, "Ada")).toBeVisible();
+  // Assigning brings the circle back.
+  await deal(page);
+  await expect(picker).toHaveCount(0);
+  await expect(seat(page, "Ada")).toBeVisible();
+  await page.getByRole("button", { name: "Choose characters" }).click();
+  await expect(picker.getByRole("button", { name: "Cook", exact: true })).toHaveAttribute("aria-pressed", "true");
+});

@@ -16,7 +16,7 @@ Extends [rooms](../../003-remote-rooms/contracts/rooms.md). Views gain the field
 | `not_night` | Sending, opening or replying outside the night |
 | `no_such_message` | An unknown delivery, or one that is not the sender's |
 | `nobody_there` | A chosen seat is empty. Nothing is sent to anyone |
-| `invalid_message` | Blocks that break the limits, or name unknown roles or seats |
+| `invalid_message` | Blocks that break the limits, or name unknown characters or seats |
 
 A storyteller's messages may be up to 64 KB, to fit a board copy. Others stay at 16 KB.
 
@@ -27,9 +27,9 @@ acknowledge it as in feature 002.
 
 | Request | Who | Purpose |
 |---|---|---|
-| `GET /api/games/{id}/messages` | storytellers, spectators with board access | Earlier nights of this game |
+| `GET /api/rooms/{id}/messages` | storytellers, spectators with board access | Earlier nights of this game |
 
-## Presets in a rules pack or role
+## Presets in a rules pack or character
 
 `messages` is an optional list. An example with invented text:
 
@@ -37,7 +37,7 @@ acknowledge it as in feature 002.
 {
   "messages": [
     { "id": "spare-jobs", "name": "Spare jobs",
-      "blocks": [{ "phrase": "Nobody aboard has these jobs" }, { "roles": "bluffs" }] },
+      "blocks": [{ "phrase": "Nobody aboard has these jobs" }, { "characters": "bluffs" }] },
     { "id": "pick-two", "name": "Pick two", "blocks": [{ "phrase": "Point out two people" }] }
   ]
 }
@@ -50,11 +50,11 @@ acknowledge it as in feature 002.
 | `yesNo` | `yes`, `no` | - |
 | `acknowledgement` | `true` | - |
 | `number` | A number | - |
-| `roles` | List of role IDs | `bluffs`, `recipient` |
+| `characters` | List of character IDs | `bluffs`, `recipient` |
 | `players` | - | `good`, `evil` |
 
 - `null` gives an empty block for the storyteller to fill in.
 - `recipient` stays empty when several players are chosen.
 - Empty blocks must be filled in or removed before sending.
-- IDs must be unique within the pack or role, and roles must exist. Mistakes refuse the file, as in
-  feature 002. At most 50 presets per pack and 10 per role.
+- IDs must be unique within the pack or character, and characters must exist. Mistakes refuse the file, as in
+  feature 002. At most 50 presets per pack and 10 per character.

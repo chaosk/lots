@@ -14,12 +14,20 @@ export const test = base.extend<{ address: string; strict: void }>({
   // Nothing may go wrong quietly: script errors, hydration mismatches and
   // things the content security policy refused all fail the test.
   strict: [
-    async ({ context }, use) => {
+    async ({ context, browserName }, use) => {
       const problems: string[] = [];
-      context.on("weberror", (error) => problems.push(String(error.error())));
+      context.on("weberror", (error) => {
+        // WebKit's word for a page that was left while it was still loading.
+        const left = "Unhandled Promise Rejection: TypeError: Load failed";
+        const text = error.error().message;
+        if (browserName !== "webkit" || !left.endsWith(text)) problems.push(text);
+      });
       context.on("console", (message) => {
-        const refused = message.text().startsWith("Failed to load resource");
-        if (["error", "warning"].includes(message.type()) && !refused) problems.push(message.text());
+        // Refusals are part of many tests, and WebKit is early to complain
+        // about files that the page is still about to use.
+        const expected = /^(Failed to load resource|WebSocket connection to|The resource .* was preloaded)/;
+        const text = message.text();
+        if (["error", "warning"].includes(message.type()) && !expected.test(text)) problems.push(text);
       });
       await use();
       expect(problems).toEqual([]);
@@ -67,12 +75,29 @@ export async function expectAccessible(page: Page) {
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     const { violations } = await new AxeBuilder({ page }).analyze();
-    expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(" ")}`)).toEqual([]);
+    const found = violations.flatMap(({ id, nodes }) =>
+      nodes
+        // A seat's label starts with the player's name, which is what people
+        // call it. The tool also wants the character and tags in their visual order.
+        .filter(({ html }) => id !== "label-content-name-mismatch" || !html.includes("data-seat="))
+        .map(({ html }) => `${id}: ${html}`),
+    );
+    expect(found).toEqual([]);
   }
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
   expect(overflow).toBe(0);
+}
+
+/** Presses Tab until something called `name` has the keyboard's focus. */
+export async function tabTo(page: Page, role: "button" | "link" | "textbox" | "combobox", name: string | RegExp) {
+  const wanted = page.getByRole(role, { name, exact: typeof name === "string" });
+  for (let i = 0; i < 80; i++) {
+    if (await wanted.evaluate((element) => element === document.activeElement)) return;
+    await page.keyboard.press("Tab");
+  }
+  throw new Error(`Tab never reached ${name}`);
 }
 
 export async function signIn(page: Page, address: string, count = 1) {

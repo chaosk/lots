@@ -6,7 +6,7 @@
   "version": "0.1",
   "teams": [
     { "id": "crew", "name": "Crew", "color": "#2f6fb3", "kind": "player", "side": "good" },
-    { "id": "wrecker", "name": "Wreckers", "color": "#b3402f", "kind": "player", "side": "evil" },
+    { "id": "wrecker", "name": "Wreckers", "color": "#b3402f", "kind": "player", "side": "evil", "seesBluffs": true },
     { "id": "castaway", "name": "Castaways", "color": "#7a5fa8", "kind": "traveller" },
     { "id": "weather", "name": "Weather", "color": "#4f7f6a", "kind": "mutator" }
   ],
@@ -28,7 +28,7 @@
   "nightSteps": [
     { "id": "lampsout", "name": "Lamps out", "reminder": "Ask everyone to close their eyes.", "firstNight": 1, "otherNight": 1 }
   ],
-  "roles": [
+  "characters": [
     {
       "id": "lampkeeper",
       "name": "Lampkeeper",
@@ -47,7 +47,8 @@
       "ability": "Once per game, at night, choose a player. They cannot die tonight.",
       "firstNight": 10,
       "otherNight": 10,
-      "reminders": ["Well fed", "Used"]
+      "reminders": ["Well fed", "Used"],
+      "jinxes": [{ "id": "saboteur", "reason": "The Saboteur learns that someone was well fed, but not who." }]
     },
     {
       "id": "saboteur",
@@ -67,7 +68,7 @@
       "id": "calmseas",
       "name": "Calm Seas",
       "team": "weather",
-      "ability": "The storyteller may choose who gets which role.",
+      "ability": "The storyteller may choose who gets which character.",
       "special": [{ "type": "ability", "name": "distribute-roles" }]
     }
   ]

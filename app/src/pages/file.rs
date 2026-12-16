@@ -1,0 +1,480 @@
+//! What is in one rules pack or script. Only for looking: files are changed
+//! elsewhere, and imported again.
+
+use leptos::prelude::*;
+use leptos_meta::Title;
+use leptos_router::hooks::use_params_map;
+use lots_types::rooms::FileDetails;
+use lots_types::rooms::content::{
+    Character, Content, Counted, NightStep, Requirement, Side, TeamKind,
+};
+
+use super::library::{Kind, ProblemList};
+use super::{ForMembers, Task, Trouble};
+use crate::api;
+
+#[component]
+pub fn PackPage() -> impl IntoView {
+    view! {
+        <ForMembers>
+            <File kind=Kind::Pack/>
+        </ForMembers>
+    }
+}
+
+#[component]
+pub fn ScriptPage() -> impl IntoView {
+    view! {
+        <ForMembers>
+            <File kind=Kind::Script/>
+        </ForMembers>
+    }
+}
+
+#[component]
+fn File(kind: Kind) -> impl IntoView {
+    let params = use_params_map();
+    let task = Task::new();
+    let shown = RwSignal::new(None::<FileDetails>);
+    Effect::new(move |_| {
+        shown.set(None);
+        let id = params.with(|params| params.get("id").and_then(|id| id.parse().ok()));
+        match (id, kind) {
+            (Some(id), Kind::Pack) => task.run_latest(api::pack(id), move |it| shown.set(Some(it))),
+            (Some(id), Kind::Script) => {
+                task.run_latest(api::script(id), move |it| shown.set(Some(it)));
+            }
+            (None, _) => task.refuse("There is no such file in your library."),
+        }
+    });
+    let title = move || {
+        let name = shown.with(|shown| shown.as_ref().map(|shown| shown.entry.name.clone()));
+        format!("{} · LOTS", name.unwrap_or_else(|| "Library".into()))
+    };
+    view! {
+        <Title text=title/>
+        <div class="wide">
+            <p class="back"><a href="/library">"Back to the library"</a></p>
+            <Trouble task/>
+            {move || shown.get().map(|details| view! { <Details kind details/> })}
+        </div>
+    }
+}
+
+#[component]
+fn Details(kind: Kind, details: FileDetails) -> impl IntoView {
+    let FileDetails {
+        entry,
+        content,
+        problems,
+    } = details;
+    let (what, path) = match kind {
+        Kind::Pack => ("Rules pack", "packs"),
+        Kind::Script => ("Script", "scripts"),
+    };
+    let about = content.as_ref().map(|content| match kind {
+        Kind::Pack => content.pack.clone(),
+        Kind::Script => content.script.clone(),
+    });
+    let mut line = vec![what.to_string()];
+    if let Some(about) = about {
+        let filled = |text: Option<String>| text.filter(|text| !text.is_empty());
+        line.extend(filled(about.author).map(|author| format!("by {author}")));
+        line.extend(filled(about.version).map(|version| format!("version {version}")));
+    }
+    line.push(format!("added {}", api::date(&entry.added_at)));
+    let used_pack = entry.pack.zip(content.as_ref()).map(|(id, content)| {
+        let name = content.pack.name.clone();
+        view! { <p>"Uses the rules pack " <a href=format!("/library/packs/{id}")>{name}</a></p> }
+    });
+    let body = match content {
+        Some(content) => view! { <Inside kind content/> }.into_any(),
+        None if problems.is_empty() => view! {
+            <p>
+                "The rules pack for this script is no longer in your library, so LOTS can't \
+                 show what is in it. Import the script again with a rules pack, or download it."
+            </p>
+        }
+        .into_any(),
+        None => view! {
+            <p>"This version of LOTS can't read this file. You can still download it."</p>
+            <ProblemList problems=Signal::stored(problems)/>
+        }
+        .into_any(),
+    };
+    view! {
+        <header class="head titled">
+            <div>
+                <h1>{entry.name}</h1>
+                <p>{line.join(" · ")}</p>
+                {used_pack}
+            </div>
+            <a class="button quiet" href=format!("/api/{path}/{}/file", entry.id) download="">
+                "Download the file"
+            </a>
+        </header>
+        {body}
+    }
+}
+
+#[component]
+fn Inside(kind: Kind, content: Content) -> impl IntoView {
+    let listed = |title: &'static str, lines: &[String]| {
+        (!lines.is_empty()).then(|| {
+            let lines = lines.iter().cloned();
+            let lines = lines.map(|line| view! { <li>{line}</li> }).collect_view();
+            view! {
+                <section class="card">
+                    <h2>{title}</h2>
+                    <ul>{lines}</ul>
+                </section>
+            }
+        })
+    };
+    let rules = (kind == Kind::Pack).then(|| {
+        view! {
+            <div class="halves">
+                <Teams content=&content/>
+                <Votes content=&content/>
+            </div>
+            <Numbers content=&content/>
+        }
+    });
+    view! {
+        <div class="contents">
+            {listed("Not supported yet", &content.unsupported)}
+            {listed("Extra rules", &content.extra_rules)}
+            {rules}
+            <Characters kind content=&content/>
+            <Pairs content=&content/>
+            <div class="halves">
+                <Night title="First night" steps=&content.first_night/>
+                <Night title="Other nights" steps=&content.other_night/>
+            </div>
+        </div>
+    }
+}
+
+fn kind_and_side(kind: TeamKind, side: Option<Side>) -> &'static str {
+    match (kind, side) {
+        (TeamKind::Player, Some(Side::Good)) => "Players, good",
+        (TeamKind::Player, Some(Side::Evil)) => "Players, evil",
+        (TeamKind::Player, None) => "Players",
+        (TeamKind::Traveller, _) => "Travellers",
+        (TeamKind::Mutator, _) => "Mutators: they change the rules, and belong to nobody",
+    }
+}
+
+#[component]
+fn Teams<'a>(content: &'a Content) -> impl IntoView {
+    let teams = content.teams.iter().map(|team| {
+        let count = content
+            .characters
+            .iter()
+            .filter(|character| character.team == team.id)
+            .count();
+        let characters = if count == 1 {
+            "character"
+        } else {
+            "characters"
+        };
+        view! {
+            <li class="teamed" style:--team=team.color.clone()>
+                <span>
+                    {team.name.clone()}
+                    <span class="note">
+                        {kind_and_side(team.kind, team.side)}
+                        {team.sees_bluffs.then_some(". They see bluffs")}
+                    </span>
+                </span>
+                <span>{format!("{count} {characters}")}</span>
+            </li>
+        }
+    });
+    view! {
+        <section class="card">
+            <h2>"Teams"</h2>
+            <ul class="rows">{teams.collect_view()}</ul>
+        </section>
+    }
+}
+
+/// Such as "At least half of the living players".
+fn needed(requirement: Requirement) -> String {
+    let [part, whole] = requirement.share;
+    let share = match (part, whole) {
+        (1, 2) => "half of".into(),
+        (1, 3) => "a third of".into(),
+        (2, 3) => "two thirds of".into(),
+        _ if part == whole => "as many as".into(),
+        _ => format!("{part}/{whole} of"),
+    };
+    let players = match requirement.of {
+        Counted::Living => "the living players",
+        Counted::Everyone => "all players, living or dead",
+    };
+    format!("At least {share} {players}")
+}
+
+#[component]
+fn Votes<'a>(content: &'a Content) -> impl IntoView {
+    let reminders = (!content.death_reminders.is_empty()).then(|| {
+        let labels = content.death_reminders.join(", ");
+        view! {
+            <dt>"Death markers"</dt>
+            <dd>{labels}</dd>
+        }
+    });
+    view! {
+        <section class="card">
+            <h2>"Votes and deaths"</h2>
+            <dl>
+                <dt>"Execution"</dt>
+                <dd>{needed(content.votes.execution)}</dd>
+                <dt>"Exile"</dt>
+                <dd>{needed(content.votes.exile)}</dd>
+                {reminders}
+            </dl>
+        </section>
+    }
+}
+
+/// How many of each team play, and what games of each size are called.
+#[component]
+fn Numbers<'a>(content: &'a Content) -> impl IntoView {
+    let teams: Vec<_> = content
+        .teams
+        .iter()
+        .filter(|team| team.kind == TeamKind::Player)
+        .collect();
+    let heads = teams
+        .iter()
+        .map(|team| view! { <th scope="col">{team.name.clone()}</th> })
+        .collect_view();
+    let rows = content
+        .setup
+        .iter()
+        .map(|(players, numbers)| {
+            let cells = teams
+                .iter()
+                .map(|team| {
+                    let number = numbers.get(&team.id).copied().unwrap_or_default();
+                    view! { <td>{number}</td> }
+                })
+                .collect_view();
+            view! { <tr><th scope="row">{*players}</th>{cells}</tr> }
+        })
+        .collect_view();
+    let setup = if content.setup.is_empty() {
+        view! { <p>"This pack doesn't say how many characters each team gets."</p> }.into_any()
+    } else {
+        view! {
+            // Wide packs scroll here, also with the keyboard.
+            <div class="scroll" tabindex="0" role="group" aria-labelledby="numbers">
+                <table class="plain">
+                    <thead>
+                        <tr><th scope="col">"Players"</th>{heads}</tr>
+                    </thead>
+                    <tbody>{rows}</tbody>
+                </table>
+            </div>
+        }
+        .into_any()
+    };
+    let sizes = content.sizes.iter().map(|size| {
+        let players = if size.min == size.max {
+            format!("{} players", size.min)
+        } else {
+            format!("{} to {} players", size.min, size.max)
+        };
+        let bluffs = match size.bluffs {
+            0 => "no bluffs".into(),
+            1 => "1 bluff".into(),
+            many => format!("{many} bluffs"),
+        };
+        view! {
+            <li>
+                <span>
+                    {size.name.clone()}
+                    <span class="note">{players}</span>
+                </span>
+                <span>{bluffs}</span>
+            </li>
+        }
+    });
+    let sizes = (!content.sizes.is_empty()).then(|| {
+        view! {
+            <section class="card">
+                <h2>"Game sizes"</h2>
+                <ul class="rows">{sizes.collect_view()}</ul>
+            </section>
+        }
+    });
+    view! {
+        <div class="halves">
+            <section class="card">
+                <h2 id="numbers">"Characters for each team"</h2>
+                {setup}
+            </section>
+            {sizes}
+        </div>
+    }
+}
+
+#[component]
+fn Characters<'a>(kind: Kind, content: &'a Content) -> impl IntoView {
+    // A script's page shows what the script lists, and not the rest of its pack.
+    let listed = |character: &&Character| kind == Kind::Pack || character.on_script;
+    let total = content.characters.iter().filter(listed).count();
+    let teams = content.teams.iter().filter_map(|team| {
+        let characters: Vec<_> = content
+            .characters
+            .iter()
+            .filter(listed)
+            .filter(|character| character.team == team.id)
+            .map(|character| view! { <CharacterItem character content/> })
+            .collect();
+        (!characters.is_empty()).then(|| {
+            view! {
+                <h3>{format!("{} ({})", team.name, characters.len())}</h3>
+                <ul class="character-list" style:--team=team.color.clone()>{characters}</ul>
+            }
+        })
+    });
+    let none = (total == 0).then(|| {
+        view! { <p>"This pack has no characters of its own. Scripts for it bring theirs."</p> }
+    });
+    view! {
+        <section class="card">
+            <h2>{format!("Characters ({total})")}</h2>
+            {none}
+            {teams.collect_view()}
+        </section>
+    }
+}
+
+#[component]
+fn CharacterItem<'a>(character: &'a Character, content: &'a Content) -> impl IntoView {
+    let on = |title: &'static str, steps: &[NightStep]| {
+        let step = steps
+            .iter()
+            .find(|step| step.character && step.id == character.id)?;
+        let text = step.reminder.clone();
+        let text = text.unwrap_or_else(|| "Wakes, without instructions.".into());
+        Some(view! { <p class="note"><strong>{title}</strong> " " {text}</p> })
+    };
+    let picture = character.image.clone().map(|link| {
+        let failed = RwSignal::new(false);
+        view! {
+            <Show when=move || !failed.get()>
+                <img
+                    src=link.clone()
+                    alt=""
+                    loading="lazy"
+                    referrerpolicy="no-referrer"
+                    on:error=move |_| failed.set(true)
+                />
+            </Show>
+        }
+    });
+    let markers = (!character.labels.is_empty()).then(|| {
+        let labels = character.labels.join(", ");
+        view! { <p class="note"><strong>"Markers:"</strong> " " {labels}</p> }
+    });
+    let chooses = character.chooses_assignments.then(|| {
+        view! {
+            <p class="note">"While this is in play, the storyteller may choose who gets which character."</p>
+        }
+    });
+    let sides = character.lets_repeat.iter().map(|side| match side {
+        Side::Good => "good",
+        Side::Evil => "evil",
+    });
+    let sides = sides.collect::<Vec<_>>().join(" and ");
+    let lets_repeat = (!sides.is_empty()).then(|| {
+        view! {
+            <p class="note">
+                {format!("While this is in play, several players can have the same {sides} character.")}
+            </p>
+        }
+    });
+    let dealing = [
+        (character.changes_setup, "It changes the setup."),
+        (
+            character.never_dealt,
+            "It is never assigned. The storyteller gives it to a player.",
+        ),
+        (character.repeats, "Several players can have it."),
+    ];
+    let dealing = dealing
+        .into_iter()
+        .filter(|(is, _)| *is)
+        .map(|(_, what)| view! { <p class="note">{what}</p> })
+        .collect_view();
+    view! {
+        <li>
+            {picture}
+            <div>
+                <h4>{character.name.clone()} " " <code>{character.id.clone()}</code></h4>
+                <p>{character.ability.clone()}</p>
+                {on("First night:", &content.first_night)}
+                {on("Other nights:", &content.other_night)}
+                {markers}
+                {chooses}
+                {lets_repeat}
+                {dealing}
+            </div>
+        </li>
+    }
+}
+
+#[component]
+fn Pairs<'a>(content: &'a Content) -> impl IntoView {
+    let name = |id: &String| {
+        content
+            .character(id)
+            .map(|character| character.name.clone())
+    };
+    let rules = content.pair_rules.iter().map(|rule| {
+        let names = rule.characters.iter().filter_map(name).collect::<Vec<_>>();
+        view! {
+            <li>
+                <strong>{names.join(" and ")}</strong>
+                <p class="note">{rule.text.clone()}</p>
+            </li>
+        }
+    });
+    let rules = rules.collect_view();
+    (!content.pair_rules.is_empty()).then(|| {
+        view! {
+            <section class="card">
+                <h2>{format!("Pair rules ({})", content.pair_rules.len())}</h2>
+                <p>"These count when both characters are on the script."</p>
+                <ul class="pair-rules">{rules}</ul>
+            </section>
+        }
+    })
+}
+
+#[component]
+fn Night<'a>(title: &'static str, steps: &'a [NightStep]) -> impl IntoView {
+    let body = if steps.is_empty() {
+        view! { <p>"Nothing happens."</p> }.into_any()
+    } else {
+        let steps = steps.iter().map(|step| {
+            view! {
+                <li>
+                    <strong>{step.name.clone()}</strong>
+                    {step.reminder.clone().map(|text| view! { <p class="note">{text}</p> })}
+                </li>
+            }
+        });
+        view! { <ol class="order">{steps.collect_view()}</ol> }.into_any()
+    };
+    view! {
+        <section class="card">
+            <h2>{title}</h2>
+            {body}
+        </section>
+    }
+}

@@ -10,7 +10,7 @@ minutes after the last storyteller disconnects (`storyteller gone since` in feat
 | Field | Type | Where | Notes |
 |---|---|---|---|
 | id, owner | ID | column | The owner is always a storyteller, except when blocked |
-| link code | optional, unique | column | None until a storyteller first asks for it. Replacing it ends the old one |
+| code | unique | column | From feature 002. Storytellers can change it, which ends the old one |
 | locked | yes or no | state | Stops newcomers, not people already in the room |
 | people | list of Person | state | |
 | removed | list of account IDs | state | Cannot enter until let back in |
@@ -19,7 +19,7 @@ minutes after the last storyteller disconnects (`storyteller gone since` in feat
 | invitations | list of account IDs | state | Invited to be storytellers, not yet accepted |
 | game | Game | state | As in feature 002, with a live vote |
 
-Limits: 3 rooms with a link per owner, 20 seats, 50 spectators, 5 connections per person in a room.
+Limits: 3 rooms per owner, 20 seats, 50 spectators, 5 connections per person in a room.
 
 ### Person
 
@@ -34,7 +34,7 @@ Display names come from the account. Connected or away, and since when, is kept 
 ### Moving between parts
 
 ```text
-(link) -> spectator <-> player          sit, leave, freed, seat removed, seat taken over
+(code) -> spectator <-> player          sit, leave, freed, seat removed, seat taken over
           spectator  -> storyteller     accepts an invitation
           player     -> storyteller     accepts an invitation; leaves the seat
           storyteller -> spectator      steps down; refused for the last one
@@ -61,13 +61,14 @@ Belongs to one person in one seat.
 | Field | Notes |
 |---|---|
 | account ID, seat ID | |
-| own role, own alignment | What the player was sent or has set |
-| notes | For each other seat: suspected role, suspected alignment and markers |
+| own character, own alignment | What the player was sent or has set |
+| notes | For each other seat: suspected character, suspected alignment and markers |
+| bluffs | Character IDs that the player wrote down, at most as many as the game size has. Empty at first |
 
 - Created blank when someone sits down, unless theirs for that seat still exists.
-- Sending out roles writes the board's role and alignment to the screen of every occupied ordinary seat.
+- Sending out characters writes the board's character and alignment to the screen of every occupied ordinary seat.
   Nothing else copies from the board to a screen.
-- When a seat becomes a traveller's, its player's own role and alignment are cleared. The public
+- When a seat becomes a traveller's, its player's own character and alignment are cleared. The public
   traveller token takes their place.
 - Deleted when someone else sits there, the seat is removed, the person's account is deleted or a
   new game starts.
@@ -97,7 +98,7 @@ waiting -> countdown -> moving <-> paused
 - Each lock is saved. Reopening a room puts a running vote back as paused at the first unlocked seat.
 - A dead player without a final vote cannot raise a hand, except in an exile vote.
 - A storyteller's correction applies before or after the lock.
-- Closing works as in feature 002: it stores the total, spends final votes and produces the hint.
+- Closing works as in feature 002: it fixes the votes and spends final votes.
 - If a seat's person changes before its lock, the hand is lowered.
 
 Vote speed and countdown are saved with each account as personal settings.
@@ -117,23 +118,23 @@ rooms and to find rooms affected when an account is blocked or deleted.
 
 | View | Contents |
 |---|---|
-| Public | Seats with name, occupant, connected or away, life, final vote, and role if a traveller; mutators; phase; timer; nominations with voters and totals; live vote; on the block; number of spectators; revealed roles and winner |
+| Public | Seats with name, occupant, connected or away, life, final vote, and character if a traveller; mutators; phase; timer; nominations with voters and totals; live vote; number of spectators; revealed characters and winner |
 | Spectator | Public |
 | Player | Public, plus their own screen |
-| Board, read only | The board without the link and invitations, for a spectator with access |
-| Board | Public, plus all of feature 002's board, people by name, requests for board access, link, lock and invitations |
+| Board, read only | The board without invitations, for a spectator with access |
+| Board | Public, plus all of feature 002's board, people by name, requests for board access, lock and invitations |
 
 - The public view says whether the reveal is open, and only what has been revealed.
-- A nomination's required number is public. The result hint is only on the board.
+- A nomination's required number is public.
 - An unannounced death is only on the board.
-- Whether roles have been dealt is only on the board.
+- Whether characters have been assigned is only on the board.
 
 **Rules checked by tests**
 
 - Two rooms that differ only in hidden state give everyone without access to the board the same view.
 - Each command, tried by each part, does what "Who can do what" in the spec says. A refusal changes
   nothing.
-- A deleted room leaves nothing behind, and its link looks like a wrong one.
+- A deleted room leaves nothing behind, and its code looks like a wrong one.
 - A spectator is never sent a message older than 5 minutes.
 - A room with a storyteller never ends up without one, except by removal of an account.
 - No one ever has two parts or two seats.

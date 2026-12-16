@@ -3,6 +3,7 @@
 use axum::Json;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use lots_types::rooms::content::Problem;
 use lots_types::{ErrorBody, ErrorCode};
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -13,6 +14,8 @@ pub enum Error {
     Code(ErrorCode),
     #[error("{0}")]
     Invalid(&'static str),
+    #[error("a file was refused")]
+    File(Vec<Problem>),
     #[error("too many requests")]
     TooMany { retry_after_seconds: u64 },
     #[error("database: {0}")]
@@ -34,6 +37,7 @@ impl Error {
         match self {
             Self::Code(code) => *code,
             Self::Invalid(_) => ErrorCode::InvalidRequest,
+            Self::File(_) => ErrorCode::FileRefused,
             Self::TooMany { .. } => ErrorCode::TooManyRequests,
             Self::Db(_) | Self::Pool(_) | Self::Internal(_) => ErrorCode::ServerError,
         }
@@ -46,9 +50,10 @@ fn status(code: ErrorCode) -> StatusCode {
         SignedOut | FreshSignInNeeded => StatusCode::UNAUTHORIZED,
         Blocked | NotAdmin | NameNeeded | SignUpsPaused | WrongOrigin => StatusCode::FORBIDDEN,
         NotFound => StatusCode::NOT_FOUND,
-        MethodInUse | LastMethod | LastAdmin => StatusCode::CONFLICT,
+        MethodInUse | LastMethod | LastAdmin | LibraryFull | TooManyRooms | CodeTaken
+        | ConfirmFirst => StatusCode::CONFLICT,
         LinkExpired => StatusCode::GONE,
-        InvalidRequest => StatusCode::UNPROCESSABLE_ENTITY,
+        InvalidRequest | FileRefused => StatusCode::UNPROCESSABLE_ENTITY,
         TooManyRequests => StatusCode::TOO_MANY_REQUESTS,
         DiscordCancelled | DiscordExpired => StatusCode::BAD_REQUEST,
         EmailUnavailable | DiscordUnavailable => StatusCode::SERVICE_UNAVAILABLE,
@@ -68,13 +73,18 @@ impl IntoResponse for Error {
             } => Some(retry_after_seconds),
             _ => None,
         };
+        let message = match &self {
+            Self::Invalid(message) => message,
+            _ => code.message(),
+        };
         let body = ErrorBody {
             code,
-            message: match self {
-                Self::Invalid(message) => message.to_string(),
-                _ => code.message().to_string(),
-            },
+            message: message.to_string(),
             retry_after_seconds,
+            errors: match self {
+                Self::File(errors) => errors,
+                _ => Vec::new(),
+            },
         };
         let mut response = (status(code), Json(body)).into_response();
         if let Some(seconds) = retry_after_seconds {

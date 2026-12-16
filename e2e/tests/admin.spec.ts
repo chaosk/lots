@@ -25,10 +25,15 @@ async function openAdminPage(page: Page) {
 const tab = (page: Page, name: string) =>
   page.getByRole("navigation", { name: "Admin" }).getByRole("link", { name }).click();
 
-async function openMember(page: Page, name: string) {
+async function find(page: Page, name: string) {
   await tab(page, "Members");
+  await expect(page.getByRole("button", { name: "Find" })).toBeEnabled();
   await page.getByLabel("Find by display name or ID").fill(name);
   await page.keyboard.press("Enter");
+}
+
+async function openMember(page: Page, name: string) {
+  await find(page, name);
   await page.getByRole("table").getByRole("link", { name }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(name);
 }
@@ -43,9 +48,7 @@ test("the first person is an admin, and others are not", async ({ page, browser,
   expect(refused?.status()).toBe(403);
   await expect(member.getByRole("heading", { name: "Only for admins" })).toBeVisible();
 
-  await tab(page, "Members");
-  await page.getByLabel("Find by display name or ID").fill("robin");
-  await page.keyboard.press("Enter");
+  await find(page, "robin");
   await expect(page.getByText("1–1 of 1")).toBeVisible();
   await page.getByRole("table").getByRole("link", { name: "Robin" }).click();
   await expect(page.getByText("Signs in with")).toBeVisible();
@@ -115,9 +118,7 @@ test("members come in pages, kept in the address", async ({ page }) => {
     "INSERT INTO accounts SELECT gen_random_uuid(), 'Crowd ' || n, 'active', false, now() FROM generate_series(1, 60) n",
   ], { cwd: ".." });
   await openAdminPage(page);
-  await tab(page, "Members");
-  await page.getByLabel("Find by display name or ID").fill("crowd");
-  await page.getByRole("button", { name: "Find" }).click();
+  await find(page, "crowd");
   await expect(page.getByText("1–25 of 60")).toBeVisible();
   await expect(page.getByRole("link", { name: "Previous" })).toHaveCount(0);
   await page.getByRole("link", { name: "Next" }).click();

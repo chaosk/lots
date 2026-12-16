@@ -266,7 +266,7 @@ fn Delete() -> impl IntoView {
                 <summary>"What deleting does"</summary>
                 <p>
                     "This permanently removes your display name, your ways to sign in, and \
-                     everything saved in your account: games, rules packs and scripts. \
+                     everything saved in your account: rooms, rules packs and scripts. \
                      Nobody can bring it back."
                 </p>
                 <p>"You need to have signed in within the last 10 minutes."</p>

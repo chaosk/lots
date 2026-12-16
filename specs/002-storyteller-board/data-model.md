@@ -1,6 +1,6 @@
 # Data Model: Storyteller Board
 
-IDs are random UUIDs unless stated. Role, team and night step IDs are text from the files.
+IDs are random UUIDs unless stated. Character, team and night step IDs are text from the files.
 
 ## Content
 
@@ -12,33 +12,53 @@ Formats: [rules-pack.md](contracts/rules-pack.md) and [script.md](contracts/scri
 |---|---|---|
 | Content | hash, kind, JSON | Never changes. Identified by its hash |
 | Library entry | id, owner, content hash, name, added at | What the storyteller sees and deletes |
+| Last choice | owner, pack entry, script entry | One per account. Set whenever its owner chooses files in a room, and forgotten when either entry is deleted |
 
-Deleting a library entry leaves the content in place while any game uses it (FR-027).
+Deleting a library entry leaves the content in place while any room uses it (FR-027).
 
 ### Resolved script
 
 The result of combining one pack with one script:
 
 - **Teams**: from the pack.
-- **Roles**: the script's definition if complete, otherwise the pack's.
+- **Characters**: the script's definition if complete, otherwise the pack's.
+- **Pair rules**: two character IDs and a text. The script's, then the pack's for pairs the script has no rule for.
+  Only pairs with both characters on the script.
 - **Night steps**: first-night and other-night orders, already ordered.
 - **Unsupported features**: listed for the storyteller.
+
+## Room
+
+A room holds one game at a time and outlasts it.
+
+| Field | Type | Notes |
+|---|---|---|
+| id | ID | Never shown. Open boards and, later, people in the room belong to it |
+| code | text, 4-40 characters | The address. Small letters, digits and single hyphens. Unique among rooms |
+| owner | account ID | At most 3 rooms each |
+| pack, script | optional content hash | Both or neither. From the owner's last choice, if there is one |
+| script name | optional text | For the list of rooms |
+| game | Game | There from the start. Without files, only the circle and the timer work |
+
+Codes are tidied before they are used or looked up: capitals become small letters, runs of spaces and
+hyphens become one hyphen, and hyphens at either end go.
+
+Choosing other files keeps the room and puts a new game in it. Each seat keeps its ID, name and place, and
+loses everything else. Travellers become ordinary seats. If that changes anything else, it needs confirmation.
 
 ## Game
 
 | Field | Type | Notes |
 |---|---|---|
-| id, owner | ID | The owner is an account |
 | parts | account ID to part | Only `storyteller`, held by the owner, in this feature. Feature 003 adds more |
-| pack, script | content hash | Fixed for the life of the game |
 | seats | ordered list of Seat | The order is the circle, clockwise |
-| mutators | list of role IDs | Outside the circle |
-| chosen roles | list of role IDs | Repeats allowed, with a warning |
-| chosen assignments | seat to role | Only while a mutator allows it |
-| bluffs | list of role IDs | The number comes from the game size |
+| mutators | list of character IDs | Outside the circle |
+| chosen characters | list of character IDs | Repeats only where the content allows them |
+| chosen assignments | seat to character | Only while a mutator allows it |
+| bluffs | list of character IDs | The number comes from the game size |
 | phase | Phase | |
+| since | time, optional | When this night or day began. Going back returns the earlier time |
 | nominations | list of Nomination | All days |
-| on the block | optional seat | Set only by the storyteller |
 | timer | stopped, paused (time left), or running (end time) | Has no effect at zero |
 | reveal | optional Reveal | |
 
@@ -48,10 +68,10 @@ The result of combining one pack with one script:
 |---|---|---|
 | id | ID | Follows the seat when it moves |
 | name | text, 1-40 characters | |
-| kind | ordinary or traveller | |
-| dealt role | optional role ID | Set by the deal, then fixed |
-| current role | optional role ID | Storytellers only |
-| alignment | good, evil or not set | Starts as the role's side; not set for travellers |
+| kind | ordinary or traveller | Traveller if, and only if, the current character is a traveller's. Can't change during a vote |
+| dealt character | optional character ID | Set when characters are assigned, then fixed until they are assigned again. Never a traveller's |
+| current character | optional character ID | Storytellers only |
+| alignment | good, evil or not set | Starts as the character's side. Not set when a seat becomes a traveller's, and the new character's side when it stops being one |
 | life | living or dead | What everyone sees |
 | unannounced change | none, death or return to life | Set at night, seen only by storytellers |
 | final vote | available or spent | Matters only when dead |
@@ -59,12 +79,12 @@ The result of combining one pack with one script:
 
 ### Marker
 
-`id`, and either a role ID with one of that role's labels, or custom text of 1-100 characters.
+`id`, and either a character ID with one of that character's labels, or custom text of 1-100 characters.
 
 ### Nomination
 
-`id`, day, nominator, nominee, type (execution or exile), voters, required number, total, state
-(open, closed or cancelled) and, once closed, the hint that was shown.
+`id`, day, time, nominator, nominee, type (execution or exile), voters, required number and state
+(open, closed or cancelled). The total is the number of voters.
 
 - The type is exile if, and only if, the nominee is a traveller.
 - The required number is stored, so later deaths do not rewrite history.
@@ -82,8 +102,8 @@ Setup -> Night 1 -> Day 1 -> Night 2 -> Day 2 -> ...
                               Reveal -> back to the same phase (cancel)
 ```
 
-- Dealing is possible only in Setup. Dealing again replaces the earlier deal.
-- Leaving Setup needs a role on every ordinary seat, unless the storyteller overrides it.
+- Characters are assigned only in Setup. Assigning again replaces the earlier characters. The code calls this `Deal`.
+- Leaving Setup needs a character on every ordinary seat, unless the storyteller overrides it.
 - Within 30 seconds of a phase change, the storyteller can go back. The ticked night steps
   and nominations return as they were. Changes made to seats since then are kept.
 - A phase cannot change while a vote is open.
@@ -96,24 +116,16 @@ Setup -> Night 1 -> Day 1 -> Night 2 -> Day 2 -> ...
 | Day | Changes `life` at once | Changes `life` and clears the mark |
 
 - Unannounced changes survive a phase change until announced or removed.
-- Vote hints use `life`, never the unannounced change.
+- The votes needed use `life`, never the unannounced change.
 - The final vote becomes usable when the death is shown.
 - Correcting `life` directly by day is always possible.
 
-## Vote hints
-
-For an execution vote:
+## Votes needed
 
 1. `counted` = living seats, or all seats, as the pack says. Travellers are included.
 2. `required` = the pack's share of `counted`, rounded up, and never below 1.
-3. `best` = the highest total today among closed execution votes that reached `required`.
-4. The hint is:
-   - below `required`: not enough votes
-   - equal to `best`: tie, would clear the block
-   - above `best`, or no `best`: would be on the block
-   - below `best`: not enough to replace the earlier vote
 
-Exile votes use the pack's exile share and report only "enough" or "not enough".
+A vote with at least that many is marked in the vote history. Nothing follows from it by itself.
 
 ## Warnings
 
@@ -125,21 +137,21 @@ warnings acknowledged carries it out.
 | Already nominated | The nominator has nominated today, or the nominee has been nominated today. Not for exiles |
 | Final vote spent | A dead voter has no vote left. Not for exiles |
 | Dead nominator | A dead player nominates. Not for exiles |
-| Duplicate role | The chosen roles contain one twice |
+| Duplicate character | Assigning a character more than once after what allowed that is gone |
 | Bluff in play | A chosen bluff is in play or not good |
-| Seats without roles | Leaving Setup too early |
+| Seats without characters | Leaving Setup too early |
 
-Clearing all seats and replacing a game's files also need confirmation, as does shuffling seats after
-Setup. The server supplies the random order, as it does for dealing.
+Clearing all seats and replacing the files of a game that has begun to be set up also need confirmation, as does shuffling seats after
+Setup. The server supplies the random order, as it does for assigning characters.
 
-## Saved game
+## Saved room
 
-One row per game, replaced after every confirmed change. The row and its ID outlast a change of files:
-the new game replaces the old one inside it. Feature 003 turns this row into a room.
+One row per room, replaced after every confirmed change.
 
 | Field | Notes |
 |---|---|
-| game ID, owner | |
+| the room's own fields | See [Room](#room) |
+| created at | |
 | version | Goes up by one with each change. A save with an outdated version is refused |
 | format version | Lets later releases read older games |
 | state | The whole game, as JSON |

@@ -1,5 +1,10 @@
 //! Requests to the server, and leaving the page. Only the browser makes them.
 
+use lots_types::rooms::{
+    FileDetails, Imported, LibraryEntry, NewPack, NewRoom, NewScript, RoomSummary,
+};
+#[cfg(feature = "hydrate")]
+use lots_types::rooms::{Files, NewFiles, content::Content, random_room_code as clear_room_code};
 use lots_types::{
     ConfirmLinkRequest, EmailLinkRequest, ErrorBody, ErrorCode, Me, Member, MemberDetails, Members,
     Overview, ServerSettings, Session, UpdateMe, UpdateMember,
@@ -89,6 +94,89 @@ pub async fn open_sign_ups(sign_ups_open: bool) -> Answer<ServerSettings> {
     send("PATCH", "/api/admin/settings", Some(&body)).await
 }
 
+pub async fn packs() -> Answer<Vec<LibraryEntry>> {
+    send_empty("GET", "/api/packs").await
+}
+
+pub async fn scripts() -> Answer<Vec<LibraryEntry>> {
+    send_empty("GET", "/api/scripts").await
+}
+
+pub async fn pack(id: Uuid) -> Answer<FileDetails> {
+    send_empty("GET", &format!("/api/packs/{id}")).await
+}
+
+pub async fn script(id: Uuid) -> Answer<FileDetails> {
+    send_empty("GET", &format!("/api/scripts/{id}")).await
+}
+
+pub async fn add_pack(text: String) -> Answer<Imported> {
+    send("POST", "/api/packs", Some(&NewPack { text })).await
+}
+
+pub async fn add_script(text: String, pack: Uuid) -> Answer<Imported> {
+    send("POST", "/api/scripts", Some(&NewScript { text, pack })).await
+}
+
+pub async fn remove_pack(id: Uuid) -> Answer<()> {
+    send_empty("DELETE", &format!("/api/packs/{id}")).await
+}
+
+pub async fn remove_script(id: Uuid) -> Answer<()> {
+    send_empty("DELETE", &format!("/api/scripts/{id}")).await
+}
+
+pub async fn rooms() -> Answer<Vec<RoomSummary>> {
+    send_empty("GET", "/api/rooms").await
+}
+
+pub async fn create_room(code: String) -> Answer<RoomSummary> {
+    send("POST", "/api/rooms", Some(&NewRoom { code })).await
+}
+
+pub async fn delete_room(code: String) -> Answer<()> {
+    send_empty("DELETE", &room(&code, "")).await
+}
+
+/// A code that nobody can guess, for a new room.
+pub fn random_room_code() -> String {
+    #[cfg(feature = "hydrate")]
+    {
+        let crypto = leptos::prelude::window().crypto();
+        clear_room_code(|| {
+            let mut byte = [0];
+            if let Ok(crypto) = &crypto {
+                let _ = crypto.get_random_values_with_u8_array(&mut byte);
+            }
+            byte[0]
+        })
+    }
+    #[cfg(not(feature = "hydrate"))]
+    String::new()
+}
+
+/// Puts the example files in the library.
+#[cfg(feature = "hydrate")]
+pub async fn example() -> Answer<Files> {
+    send("POST", "/api/example", Some(&())).await
+}
+
+#[cfg(feature = "hydrate")]
+pub async fn room_content(code: &str) -> Answer<Content> {
+    send_empty("GET", &room(code, "/content")).await
+}
+
+/// Gives a room other files, which starts its game over.
+#[cfg(feature = "hydrate")]
+pub async fn choose_files(code: &str, files: Files, confirmed: bool) -> Answer<()> {
+    let body = NewFiles { files, confirmed };
+    send("PUT", &room(code, "/content"), Some(&body)).await
+}
+
+fn room(code: &str, rest: &str) -> String {
+    format!("/api/rooms/{}{rest}", encode(code))
+}
+
 async fn send_empty<T: DeserializeOwned>(method: &str, path: &str) -> Answer<T> {
     send(method, path, None::<&()>).await
 }
@@ -120,12 +208,14 @@ async fn fetch<B: Serialize, T: DeserializeOwned>(
             code: ErrorCode::ServerError,
             message: message.into(),
             retry_after_seconds: None,
+            errors: Vec::new(),
         }
     }
     let offline = |_| failed("LOTS can't be reached. Check your connection and try again.");
     let method = match method {
         "GET" => Method::GET,
         "PATCH" => Method::PATCH,
+        "PUT" => Method::PUT,
         "DELETE" => Method::DELETE,
         _ => Method::POST,
     };
@@ -196,6 +286,18 @@ pub fn take_code() -> Option<String> {
     }
     #[cfg(not(feature = "hydrate"))]
     None
+}
+
+/// A time from the server as an hour and minute.
+pub fn time_of_day(time: &str) -> String {
+    #[cfg(feature = "hydrate")]
+    {
+        let date = js_sys::Date::new(&time.into());
+        let (hours, minutes) = (date.get_hours(), date.get_minutes());
+        format!("{hours}:{minutes:02}")
+    }
+    #[cfg(not(feature = "hydrate"))]
+    time.chars().skip(11).take(5).collect()
 }
 
 /// A time from the server as a date, the way this person's browser writes it.

@@ -219,7 +219,7 @@ async fn only_admins_get_in() {
         }
     }
     assert!(!ada.me().await.admin);
-    // Losing the role takes effect on the next request.
+    // Losing the character takes effect on the next request.
     let (bo, bo_id) = app.admin("Bo", "bo@example.com").await;
     let (_cy, cy_id) = app.member("Cy", "cy@example.com").await;
     change(&bo, cy_id, json!({ "admin": true })).await;

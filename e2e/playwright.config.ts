@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { constants, cpSync, rmSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "@playwright/test";
 
 // `scripts/check` builds LOTS first. The development database and mail catcher
@@ -8,6 +10,18 @@ const main = "http://127.0.0.1:4100";
 const quiet = "http://127.0.0.1:4101";
 // Every process reads this file, so they share the choice through the environment.
 const admin = (process.env.LOTS_E2E_ADMIN ??= `admin-${randomUUID()}@example.test`);
+
+// The tests have a copy of the build, because `cargo leptos watch` may replace
+// the original while they run.
+const build = (process.env.LOTS_E2E_BUILD ??= (() => {
+  const target = fileURLToPath(new URL("../target", import.meta.url));
+  const copy = `${target}/e2e`;
+  rmSync(copy, { recursive: true, force: true });
+  const mode = constants.COPYFILE_FICLONE;
+  cpSync(`${target}/site`, `${copy}/site`, { recursive: true, mode });
+  cpSync(`${target}/debug/lots`, `${copy}/lots`, { mode });
+  return copy;
+})());
 
 const lots = (address: string, database: string, settings: Record<string, string>) => ({
   command: `./serve ${database}`,
@@ -21,7 +35,7 @@ const lots = (address: string, database: string, settings: Record<string, string
     // Each test pretends to be a different caller, so limits don't collide.
     LOTS_TRUSTED_PROXIES: "127.0.0.0/8",
     LEPTOS_OUTPUT_NAME: "lots",
-    LEPTOS_SITE_ROOT: "target/site",
+    LEPTOS_SITE_ROOT: `${build}/site`,
     // Empty settings keep .env out of the tests.
     LOTS_DISCORD_CLIENT_ID: "",
     LOTS_DISCORD_CLIENT_SECRET: "",
@@ -42,6 +56,12 @@ export default defineConfig({
       name: "phone",
       use: { browserName: "chromium", viewport: { width: 375, height: 740 }, hasTouch: true },
       testIgnore: /admin/,
+    },
+    {
+      name: "webkit",
+      // Recording a trace breaks the pages' security policy in WebKit.
+      use: { browserName: "webkit", viewport: { width: 1180, height: 820 }, hasTouch: true, trace: "off" },
+      testMatch: /(board-.*|library|rooms)\.spec\.ts$/,
     },
   ],
   webServer: [

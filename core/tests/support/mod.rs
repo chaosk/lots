@@ -1,0 +1,316 @@
+//! A table to play at, with an invented game.
+#![allow(dead_code, reason = "each test file uses a part of this")]
+
+use lots_core::command::{Command, Refusal, Rejection, Says, StepKey, Warning};
+use lots_core::content::{Content, Pack, Side};
+use lots_core::game::{Game, Given, Nomination, Seat};
+use lots_core::view::{Board, View};
+use serde_json::json;
+use uuid::Uuid;
+
+pub const TELLER: Uuid = Uuid::from_u128(1);
+
+/// Pickers are good and crows evil. Sizes: up to 6 players without bluffs, and
+/// 7 to 10 with two.
+pub fn content() -> Content {
+    let mut characters: Vec<_> = ('a'..='j')
+        .map(|letter| {
+            json!({ "id": format!("picker-{letter}"), "name": format!("Picker {letter}"),
+                    "team": "picker", "ability": "", "reminders": ["Ripe"] })
+        })
+        .collect();
+    characters.extend(('a'..='c').map(|letter| {
+        json!({ "id": format!("crow-{letter}"), "name": format!("Crow {letter}"),
+                "team": "crow", "ability": "", "otherNight": 5, "reminders": ["Pecked"] })
+    }));
+    characters[0]["firstNight"] = json!(3);
+    characters[0]["otherNight"] = json!(3);
+    characters[1]["firstNight"] = json!(2);
+    // It changes the numbers, it is never dealt, and several can have it.
+    characters[2]["setup"] = json!(true);
+    characters.push(
+        json!({ "id": "scarecrow", "name": "Scarecrow", "team": "picker", "ability": "",
+        "special": [{ "type": "selection", "name": "bag-disabled" }] }),
+    );
+    characters.push(
+        json!({ "id": "bee", "name": "Bee", "team": "picker", "ability": "",
+        "special": [{ "type": "selection", "name": "bag-duplicate" }] }),
+    );
+    characters.push(json!({ "id": "pedlar", "name": "Pedlar", "team": "guest", "ability": "", "otherNight": 4 }));
+    characters.push(
+        json!({ "id": "harvest", "name": "Harvest", "team": "season", "ability": "",
+        "special": [{ "type": "ability", "name": "distribute-roles" }] }),
+    );
+    characters.push(json!({ "id": "drought", "name": "Drought", "team": "season", "ability": "", "otherNight": 9 }));
+    characters.push(
+        json!({ "id": "orchardist", "name": "Orchardist", "team": "picker", "ability": "",
+        "special": [{ "type": "selection", "name": "good-duplicate" }] }),
+    );
+    characters.push(json!({ "id": "swarm", "name": "Swarm", "team": "season", "ability": "",
+        "special": [{ "type": "selection", "name": "good-duplicate" }, { "type": "selection", "name": "evil-duplicate" }] }));
+    characters.push(json!({ "id": "gale", "name": "Gale", "team": "wind", "ability": "" }));
+    let on_script: Vec<_> = characters
+        .iter()
+        .map(|character| character["id"].clone())
+        .collect();
+    let pack = json!({
+        "format": "lots-rules-pack", "formatVersion": 1, "name": "Orchard",
+        "teams": [
+            { "id": "picker", "name": "Pickers", "color": "#2f6fb3", "kind": "player", "side": "good" },
+            { "id": "crow", "name": "Crows", "color": "#b3402f", "kind": "player", "side": "evil" },
+            { "id": "guest", "name": "Guests", "color": "#7a5fa8", "kind": "traveller" },
+            { "id": "season", "name": "Seasons", "color": "#4f7f6a", "kind": "mutator" },
+            { "id": "wind", "name": "Winds", "color": "#4f7f9a", "kind": "mutator" }
+        ],
+        "setup": { "5": { "picker": 4, "crow": 1 }, "8": { "picker": 6, "crow": 2 } },
+        "sizes": [
+            { "name": "Small orchard", "min": 5, "max": 6, "bluffs": 0 },
+            { "name": "Large orchard", "min": 7, "max": 10, "bluffs": 2 }
+        ],
+        "deathReminders": ["Pecked"],
+        "nightSteps": [{ "id": "dusk", "name": "Dusk", "reminder": "Eyes closed.", "firstNight": 1, "otherNight": 1 }],
+        "characters": characters
+    });
+    let pack = Pack::read(&pack.to_string()).unwrap();
+    Content::read(&pack, &json!(on_script).to_string()).unwrap()
+}
+
+pub struct Table {
+    pub game: Game,
+    pub content: Content,
+    pub now: i64,
+    state: u64,
+}
+
+impl Table {
+    pub fn new() -> Self {
+        Self::with_luck(1)
+    }
+
+    pub fn with_luck(luck: u64) -> Self {
+        Self {
+            game: Game::new(TELLER),
+            content: content(),
+            now: 1_000_000,
+            state: luck,
+        }
+    }
+
+    /// Seats called P1, P2 and so on.
+    pub fn seated(count: usize) -> Self {
+        let mut table = Self::new();
+        for number in 1..=count {
+            table.tell(Command::AddSeat {
+                name: format!("P{number}"),
+                to: None,
+            });
+        }
+        table
+    }
+
+    /// Seated and dealt: two crows among seven or more, otherwise one.
+    pub fn dealt(count: usize) -> Self {
+        let mut table = Self::seated(count);
+        let crows = if count >= 7 { 2 } else { 1 };
+        table.choose(count - crows, crows);
+        table.tell(Command::Deal);
+        table
+    }
+
+    /// In the first day.
+    pub fn by_day(count: usize) -> Self {
+        let mut table = Self::dealt(count);
+        table.tell(Command::Advance);
+        table.tell(Command::Advance);
+        table
+    }
+
+    pub fn choose(&mut self, pickers: usize, crows: usize) {
+        let characters = ('a'..='j').take(pickers).map(|l| format!("picker-{l}"));
+        let characters = characters.chain(('a'..='c').take(crows).map(|l| format!("crow-{l}")));
+        self.tell(Command::ChooseCharacters {
+            characters: characters.collect(),
+        });
+    }
+
+    pub fn ask(
+        &mut self,
+        who: Uuid,
+        command: &Command,
+        acknowledged: &[Warning],
+    ) -> Result<Game, Refusal> {
+        let state = &mut self.state;
+        // SplitMix64: enough chance for a test, and the same every time.
+        let mut random = || {
+            *state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+            let mut mixed = *state;
+            mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            mixed ^ (mixed >> 31)
+        };
+        let mut given = Given {
+            now: self.now,
+            random: &mut random,
+        };
+        self.game
+            .handle(&self.content, who, command, acknowledged, &mut given)
+    }
+
+    /// Carries out a command that nothing is wrong with.
+    #[track_caller]
+    pub fn tell(&mut self, command: Command) {
+        match self.ask(TELLER, &command, &[]) {
+            Ok(game) => self.game = game,
+            Err(refusal) => panic!("{command:?} was refused: {refusal:?}"),
+        }
+    }
+
+    #[track_caller]
+    pub fn rejected(&mut self, command: Command) -> Rejection {
+        match self.ask(TELLER, &command, &[]) {
+            Err(Refusal::Rejected(rejection)) => rejection,
+            other => panic!("{command:?} wasn't rejected: {other:?}"),
+        }
+    }
+
+    /// Checks that a command only warns, then insists on it.
+    #[track_caller]
+    pub fn insist(&mut self, command: Command) -> Vec<Warning> {
+        let warnings = match self.ask(TELLER, &command, &[]) {
+            Err(Refusal::Warned(warnings)) => warnings,
+            other => panic!("{command:?} didn't warn: {other:?}"),
+        };
+        self.game = self
+            .ask(TELLER, &command, &warnings)
+            .expect("an acknowledged command");
+        warnings
+    }
+
+    pub fn board(&self) -> Board {
+        let Some(View::Storyteller(board)) = self.game.view(&self.content, TELLER) else {
+            panic!("no board");
+        };
+        *board
+    }
+
+    #[track_caller]
+    pub fn id(&self, name: &str) -> Uuid {
+        self.seat(name).id
+    }
+
+    #[track_caller]
+    pub fn seat(&self, name: &str) -> Seat {
+        let seats = self.board().seats;
+        seats
+            .into_iter()
+            .find(|seat| seat.name == name)
+            .expect("a seat with that name")
+    }
+
+    pub fn names(&self) -> Vec<String> {
+        self.board()
+            .seats
+            .into_iter()
+            .map(|seat| seat.name)
+            .collect()
+    }
+
+    /// Opens a vote, warnings or not.
+    pub fn nominate(&mut self, nominator: &str, nominee: &str) -> Uuid {
+        let command = Command::Nominate {
+            nominator: self.id(nominator),
+            nominee: self.id(nominee),
+        };
+        match self.ask(TELLER, &command, &[]) {
+            Err(Refusal::Warned(_)) => drop(self.insist(command)),
+            _ => self.tell(command),
+        }
+        self.board().votes.last().unwrap().id
+    }
+
+    pub fn voted(&mut self, nomination: Uuid, name: &str) {
+        let seat = self.id(name);
+        self.tell(Command::SetVoter {
+            nomination,
+            seat,
+            voted: true,
+        });
+    }
+
+    /// A whole vote, with these many votes from P1 on. Gives how it ended.
+    pub fn vote(&mut self, nominator: &str, nominee: &str, votes: usize) -> Nomination {
+        let nomination = self.nominate(nominator, nominee);
+        for number in 1..=votes {
+            self.voted(nomination, &format!("P{number}"));
+        }
+        self.tell(Command::CloseVote { nomination });
+        self.board().votes.last().unwrap().clone()
+    }
+
+    pub fn mark(&mut self, name: &str) {
+        let seat = self.id(name);
+        self.tell(Command::MarkDeath { seat });
+    }
+
+    pub fn add_traveller(&mut self, name: &str) -> Uuid {
+        self.tell(Command::AddSeat {
+            name: name.into(),
+            to: None,
+        });
+        let seat = self.id(name);
+        self.set_character(name, "pedlar");
+        self.tell(Command::SetAlignment {
+            seat,
+            alignment: Some(Side::Evil),
+        });
+        seat
+    }
+
+    /// Tonight's order as "step" or "step/player".
+    pub fn night(&self) -> Vec<String> {
+        let board = self.board();
+        let name = |id: Uuid| {
+            board
+                .seats
+                .iter()
+                .find(|seat| seat.id == id)
+                .unwrap()
+                .name
+                .clone()
+        };
+        board
+            .night
+            .iter()
+            .map(|line| match line.step.seat {
+                Some(seat) => format!("{}/{}", line.step.id, name(seat)),
+                None => line.step.id.clone(),
+            })
+            .collect()
+    }
+
+    pub fn set_character(&mut self, name: &str, character: &str) {
+        let seat = self.id(name);
+        self.tell(Command::SetCharacter {
+            seat,
+            character: Some(character.into()),
+        });
+    }
+}
+
+pub fn custom(text: &str) -> Says {
+    Says::Custom { text: text.into() }
+}
+
+pub fn label(character: &str, label: &str) -> Says {
+    Says::Character {
+        character: character.into(),
+        label: label.into(),
+    }
+}
+
+pub fn step(id: &str, seat: Option<Uuid>) -> StepKey {
+    StepKey {
+        id: id.into(),
+        seat,
+    }
+}

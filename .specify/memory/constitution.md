@@ -1,7 +1,8 @@
 <!--
 Sync Impact Report
-- Version change: 0.1.0 -> 1.0.0 (approved by the owner)
-- Principles: I-VII
+- Version change: 1.0.0 -> 1.0.1 (asked for by the owner)
+- Wording only: "character" instead of "role", because the app has one word for it
+- Principles: I-VII, unchanged in meaning
 - Deferred: none
 -->
 # LOTS Constitution
@@ -13,13 +14,13 @@ social deduction games. It supplies the mechanics. Groups supply the content.
 
 ### I. No Third-Party Content (NON-NEGOTIABLE)
 
-- The repository and product MUST NOT contain another publisher's role names, ability
+- The repository and product MUST NOT contain another publisher's character names, ability
   text, scripts, art, audio, logos or rulebook wording. This includes tests, fixtures,
   screenshots and placeholders.
 - Behaviour MUST be specified from public documentation and first-hand play. Contributors
   MUST NOT decompile, or copy code from, proprietary apps.
 - The visual design, layout and vocabulary MUST be our own.
-- Game-specific data, such as team names, setup numbers and role libraries, MUST come from
+- Game-specific data, such as team names, setup numbers and character libraries, MUST come from
   a rules pack supplied by the storyteller. Any pack shipped with LOTS MUST be original.
 - Code and assets from other projects MUST NOT be added without a licence check.
 - Planning documents MAY name other products where needed to state a fact.
@@ -48,15 +49,15 @@ social deduction games. It supplies the mechanics. Groups supply the content.
   NOT apply them by itself.
 - The storyteller MUST be able to correct any game state. A general undo is not required.
 - Special features MUST be reusable traits, switched on by explicit data in a rules pack or
-  script, and never by a role's name.
+  script, and never by a character's name.
 - A game MAY have several storytellers. They share the same view and powers.
 
-**Why**: This keeps the product content-neutral and supports roles nobody has invented yet.
+**Why**: This keeps the product content-neutral and supports characters nobody has invented yet.
 
 ### IV. Games Are Data
 
 - Adding a new game SHOULD need only a rules pack and scripts, not a code change.
-- The product MUST supply general mechanics: seats, hidden roles, phases, votes, markers,
+- The product MUST supply general mechanics: seats, hidden characters, phases, votes, markers,
   night steps, conversations and traits. What differs between games belongs in the pack.
 - When a game needs something new, it MUST be added as a reusable trait or pack setting,
   not as a special case for that game.
@@ -110,4 +111,4 @@ social deduction games. It supplies the mechanics. Groups supply the content.
   removing or redefining a principle, MINOR for additions, PATCH for wording.
 - Reviews MUST check compliance. Exceptions MUST be written down in the feature's plan.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-16 | **Last Amended**: 2026-12-16
+**Version**: 1.0.1 | **Ratified**: 2026-12-16 | **Last Amended**: 2026-12-16

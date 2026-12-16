@@ -1,6 +1,9 @@
 //! Shapes the server and the browser share. See
-//! `specs/001-accounts/contracts/http.md`.
+//! `specs/001-accounts/contracts/http.md` for accounts.
 
+pub mod rooms;
+
+use lots_core::content::Problem;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -151,6 +154,11 @@ pub enum ErrorCode {
     DiscordUnavailable,
     DiscordCancelled,
     DiscordExpired,
+    FileRefused,
+    LibraryFull,
+    TooManyRooms,
+    CodeTaken,
+    ConfirmFirst,
     ServerError,
 }
 
@@ -177,6 +185,11 @@ impl ErrorCode {
             DiscordUnavailable => "Discord can't be reached. Try again later, or use email.",
             DiscordCancelled => "You cancelled on Discord. Try again, or use email.",
             DiscordExpired => "That took too long, or was already used. Try Discord again.",
+            FileRefused => "This file can't be used. Nothing was saved.",
+            LibraryFull => "Your library is full. Delete something first.",
+            TooManyRooms => "You already have 3 rooms. Delete one first.",
+            CodeTaken => "Another room has that code. Choose a different one.",
+            ConfirmFirst => "This clears the game. Confirm it first.",
             ServerError => "Something went wrong.",
         }
     }
@@ -190,6 +203,9 @@ pub struct ErrorBody {
     pub message: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retry_after_seconds: Option<u64>,
+    /// Everything wrong with a file that was refused.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub errors: Vec<Problem>,
 }
 
 pub const DISPLAY_NAME_MAX: usize = 40;

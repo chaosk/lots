@@ -15,7 +15,7 @@ mod cookies;
 mod delete_account;
 mod discord_sign_in;
 mod email_links;
-mod limits;
+pub mod limits;
 mod methods;
 pub mod origin;
 mod profile;

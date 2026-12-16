@@ -4,7 +4,7 @@
 
 ## Summary
 
-Let a group play together: join by link, sit down, see their own roles, vote live, reconnect, keep
+Let a group play together: join by code or link, sit down, see their own characters, vote live, reconnect, keep
 private notes, share the storytelling, watch the reveal and play again.
 
 Feature 002 already keeps each game on the server and sends each person a view. This feature turns a
@@ -41,10 +41,10 @@ Checked against constitution 1.0.0.
 
 | Principle | Before research | After design |
 |---|---|---|
-| I. No third-party content | Pass | Pass. Behaviour comes from the owner's description. Look, sounds and wording are our own. LOTS does not fetch or store role pictures |
+| I. No third-party content | Pass | Pass. Behaviour comes from the owner's description. Look, sounds and wording are our own. LOTS does not fetch or store character pictures |
 | II. Hidden information | Pass | Pass. Player and spectator views have no fields for hidden state. Tests compare views of games that differ only in hidden state, and record real connections. Side channels are covered in research.md |
-| III. The storyteller decides | Pass | Pass. Hints go only to storytellers and are never applied. Any vote can be corrected |
-| IV. Games are data | Pass | Pass. Vote shares and traveller teams come from the pack. Nothing here names a role or team |
+| III. The storyteller decides | Pass | Pass. Nothing follows from a vote by itself. Any vote can be corrected |
+| IV. Games are data | Pass | Pass. Vote shares and traveller teams come from the pack. Nothing here names a character or team |
 | V. Rooms are independent | Pass | Pass. One task owns each room. Connections and rooms share only account notices |
 | VI. Core rules tested first | Pass | Pass. Parts, permissions, seats, screens and votes are in `lots-core`, with time passed in |
 | VII. Start simple | Pass | Pass. No new service or dependency |
@@ -71,7 +71,7 @@ core/src/
 ├── game/live_vote.rs     # Order, schedule, hands and locks
 └── view/                 # public.rs, player.rs, spectator.rs, board.rs
 src/rooms/                # Grows out of src/games: joining, connections, who is here, chat
-app/src/pages/            # join.rs, room.rs
+app/src/pages/            # room.rs
 app/src/room/             # Player and spectator screens, vote pointer, notes, chat, people
 migrations/
 tests/                    # Recorded connections, permissions, restarts
@@ -83,7 +83,7 @@ board, players and spectators, given different views.
 
 ## How It Works
 
-1. Someone opens the link and enters. The room's task adds them as a spectator and saves.
+1. Someone opens the room's address, or types its code, and enters. The room's task adds them as a spectator and saves.
 2. Their browser opens a live connection, loads the script and all its pictures, and gets a view.
 3. Each command goes to the room's task. It first locks any votes whose time has passed, then checks
    the sender's session and part, then runs the command in the core, and saves.
@@ -109,7 +109,7 @@ Features 001 and 002 come first.
    connections
 2. Core: parts, permissions, views, and the tests that compare hidden state
 3. Joining, seats, reconnecting and takeover
-4. Player and spectator screens, sending out roles
+4. Player and spectator screens, sending out characters
 5. Live votes
 6. Private notes, several storytellers
 7. Reveal for everyone, next game, spectator chat, board access for spectators

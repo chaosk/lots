@@ -2,7 +2,9 @@
 #![allow(dead_code, reason = "each test file uses a part of this")]
 
 pub mod discord;
+pub mod live;
 
+use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -14,6 +16,7 @@ use lots::clock::Clock;
 use lots::config::Config;
 use lots::discord::Discord;
 use lots::email::{Mailer, Outbox};
+use lots::rooms::{self, Rooms};
 use lots::serve::{self, Web};
 use lots::store::{self, Connection};
 use lots_types::{ErrorBody, ErrorCode, Me};
@@ -28,6 +31,9 @@ pub struct TestApp {
     pub clock: Clock,
     pub outbox: Outbox,
     schema: String,
+    address: SocketAddr,
+    settings: HashMap<String, String>,
+    server: Option<(tokio::runtime::Runtime, Web)>,
 }
 
 pub fn database_url() -> String {
@@ -67,14 +73,33 @@ impl TestApp {
             .unwrap();
 
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let url = format!("http://{}", listener.local_addr().unwrap());
+        let address = listener.local_addr().unwrap();
+        let mut app = Self {
+            url: format!("http://{address}"),
+            clock: Clock::default(),
+            outbox: Outbox::default(),
+            schema,
+            address,
+            settings: settings
+                .iter()
+                .map(|(name, value)| (name.to_string(), value.to_string()))
+                .collect(),
+            server: None,
+        };
+        app.launch(listener).await;
+        app
+    }
+
+    /// Runs the server on threads of its own, so that stopping it is as sudden
+    /// as a crash.
+    async fn launch(&mut self, listener: tokio::net::TcpListener) {
         let config = Config::read(|name| {
-            if let Some((_, value)) = settings.iter().find(|(set, _)| *set == name) {
-                return Some(value.to_string());
+            if let Some(value) = self.settings.get(name) {
+                return Some(value.clone());
             }
             Some(match name {
                 "DATABASE_URL" => database_url(),
-                "LOTS_PUBLIC_URL" => url.clone(),
+                "LOTS_PUBLIC_URL" => self.url.clone(),
                 "LOTS_SMTP_URL" => "smtp://127.0.0.1:1".into(),
                 "LOTS_MAIL_FROM" => "lots@lots.example".into(),
                 // Lets a test stand in for people at different addresses.
@@ -83,29 +108,67 @@ impl TestApp {
             })
         })
         .unwrap();
-        let clock = Clock::default();
-        let outbox = Outbox::default();
-        let web = Web {
-            mailer: Mailer::Outbox(outbox.clone()),
-            db: store::pool(&database_url(), Some(&schema)).await.unwrap(),
-            clock: clock.clone(),
-            discord: config
-                .discord
-                .clone()
-                .map(Discord::new)
-                .transpose()
-                .unwrap(),
-            config: Arc::new(config),
-        };
-        let app =
-            serve::router(web, Router::new()).into_make_service_with_connect_info::<SocketAddr>();
-        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-        Self {
-            url,
-            clock,
-            outbox,
-            schema,
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .unwrap();
+        let listener = listener.into_std().unwrap();
+        let (clock, outbox, schema) =
+            (self.clock.clone(), self.outbox.clone(), self.schema.clone());
+        let web = runtime
+            .spawn(async move {
+                let db = store::pool(&database_url(), Some(&schema)).await.unwrap();
+                let web = Web {
+                    mailer: Mailer::Outbox(outbox),
+                    rooms: Rooms::new(clock.now()),
+                    db,
+                    clock,
+                    discord: config
+                        .discord
+                        .clone()
+                        .map(Discord::new)
+                        .transpose()
+                        .unwrap(),
+                    config: Arc::new(config),
+                };
+                rooms::start(&web, &database_url(), Some(&schema))
+                    .await
+                    .unwrap();
+                let app = serve::router(web.clone(), Router::new())
+                    .into_make_service_with_connect_info::<SocketAddr>();
+                let listener = tokio::net::TcpListener::from_std(listener).unwrap();
+                tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+                web
+            })
+            .await
+            .unwrap();
+        self.server = Some((runtime, web));
+    }
+
+    /// Stops the server without warning, in the middle of whatever it does.
+    pub fn crash(&mut self) {
+        if let Some((runtime, _)) = self.server.take() {
+            runtime.shutdown_background();
         }
+    }
+
+    /// Starts it again at the same address.
+    pub async fn start_again(&mut self) {
+        let mut tries = 0;
+        let listener = loop {
+            match tokio::net::TcpListener::bind(self.address).await {
+                Ok(listener) => break listener,
+                Err(err) if tries > 100 => panic!("{err}"),
+                Err(_) => tries += 1,
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        };
+        self.launch(listener).await;
+    }
+
+    pub fn web(&self) -> &Web {
+        &self.server.as_ref().expect("a running server").1
     }
 
     pub async fn db(&self) -> Connection {
@@ -144,15 +207,17 @@ impl TestApp {
 
     /// Someone's browser, signed out.
     pub fn browser(&self) -> Browser {
+        let cookies = Arc::new(reqwest::cookie::Jar::default());
         Browser {
             client: Client::builder()
-                .cookie_store(true)
+                .cookie_provider(cookies.clone())
                 .redirect(Policy::none())
                 .build()
                 .unwrap(),
             url: self.url.clone(),
             origin: Some(self.url.clone()),
             session: None,
+            cookies,
             address: None,
         }
     }
@@ -210,6 +275,7 @@ impl TestApp {
 
 impl Drop for TestApp {
     fn drop(&mut self) {
+        self.crash();
         let schema = self.schema.clone();
         let _ = std::thread::spawn(move || {
             tokio::runtime::Builder::new_current_thread()
@@ -236,6 +302,7 @@ pub struct Browser {
     pub origin: Option<String>,
     /// A cookie set by hand, for a session no request created.
     session: Option<String>,
+    cookies: Arc<reqwest::cookie::Jar>,
     /// The address it connects from, as the proxy reports it.
     pub address: Option<String>,
 }
@@ -271,6 +338,14 @@ impl Browser {
 
     pub async fn post(&self, path: &str, body: &impl Serialize) -> Response {
         self.request(Method::POST, path)
+            .json(body)
+            .send()
+            .await
+            .unwrap()
+    }
+
+    pub async fn put(&self, path: &str, body: &impl Serialize) -> Response {
+        self.request(Method::PUT, path)
             .json(body)
             .send()
             .await

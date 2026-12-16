@@ -1,0 +1,123 @@
+import { fileURLToPath } from "node:url";
+import { expect, type Page } from "@playwright/test";
+import { chooseName, signIn } from "./support";
+
+const example = (file: string) =>
+  fileURLToPath(new URL(`../../content/example/${file}`, import.meta.url));
+export const PACK = example("lighthouse.pack.json");
+export const SCRIPT = example("gull-rock.script.json");
+
+export const EIGHT = ["Ada", "Bo", "Cy", "Dee", "Eli", "Fen", "Gus", "Hal"];
+const CHARACTERS = ["Lampkeeper", "Cook", "Mapmaker", "Ferrier", "Diver", "Gull Feeder", "Saboteur", "Fogsinger"];
+
+export async function member(page: Page, address: string, name = "Robin") {
+  await signIn(page, address);
+  await chooseName(page, name);
+}
+
+/** Presses the one button, and gives the new room's code. */
+export async function createRoom(page: Page): Promise<string> {
+  const code = page.getByLabel("Room code");
+  await expect(code).toHaveValue(/^[b-hj-km-np-tv-z2-9]{4}-[b-hj-km-np-tv-z2-9]{4}$/);
+  await page.getByRole("button", { name: "Create room" }).click();
+  await page.waitForURL(/\/rooms\//);
+  return new URL(page.url()).pathname.split("/")[2];
+}
+
+/** A new member's room, with the example files and these people. */
+export async function roomFor(page: Page, address: string, names: string[] = EIGHT) {
+  await member(page, address);
+  const code = await createRoom(page);
+  await page.getByRole("button", { name: "Use the example" }).click();
+  await expect(page.getByRole("heading", { name: "The circle" })).toBeVisible();
+  if (names.length) await addPlayers(page, names);
+  return code;
+}
+
+/** Seats them all at once, as another window of this person would. */
+export async function addPlayers(page: Page, names: string[]) {
+  await page.evaluate(async (names) => {
+    const code = location.pathname.split("/")[2];
+    const socket = new WebSocket(`ws://${location.host}/api/rooms/${code}/live`);
+    let left = names.length;
+    await new Promise<void>((done, failed) => {
+      socket.onopen = () => {
+        for (const name of names) {
+          const command = { type: "addSeat", name };
+          socket.send(JSON.stringify({ commandId: crypto.randomUUID(), command, acknowledged: [] }));
+        }
+      };
+      socket.onmessage = ({ data }) => {
+        if (JSON.parse(data).type === "accepted" && --left === 0) done();
+      };
+      socket.onclose = () => failed(new Error("the room closed the connection"));
+    });
+    socket.onclose = null;
+    socket.close();
+  }, names);
+  await expect(seat(page, names[names.length - 1])).toBeVisible();
+}
+
+export const seat = (page: Page, name: string) => page.locator(`[data-seat][aria-label^="${name},"]`);
+
+/** Everyone's names, clockwise. */
+export const circle = (page: Page) =>
+  page
+    .locator("[data-seat]")
+    .evaluateAll((seats) => seats.map((seat) => seat.getAttribute("aria-label")!.split(",")[0]));
+
+export async function showTab(page: Page, name: "Circle" | "Game" | "Mutators" | "Characters") {
+  const tabs = page.getByRole("group", { name: "Show" });
+  const controls = page.getByRole("button", { name: "Setup", exact: true });
+  if ((await controls.getAttribute("aria-expanded")) === "false") await controls.click();
+  const tab = tabs.getByRole("button", { name });
+  await expect(tab).toBeVisible();
+  // Pressing the open one would put them all away.
+  if ((await tab.getAttribute("aria-pressed")) !== "true") await tab.click();
+}
+
+/** Chooses two wreckers and six others, and assigns them. */
+export async function deal(page: Page) {
+  await showTab(page, "Characters");
+  const choose = page.getByRole("button", { name: "Choose characters" });
+  if (await choose.isVisible()) await choose.click();
+  for (const character of CHARACTERS) await page.getByRole("button", { name: character, exact: true }).click();
+  await page.getByRole("button", { name: "Assign characters" }).click();
+  await expect(page.getByRole("button", { name: "Assign again" })).toBeVisible();
+}
+
+export async function startNight(page: Page) {
+  await deal(page);
+  await page.getByRole("button", { name: "Start the first night" }).click();
+  await expect(page.getByRole("button", { name: "Start day 1" })).toBeVisible();
+}
+
+export async function startDay(page: Page) {
+  await startNight(page);
+  await page.getByRole("button", { name: "Start day 1" }).click();
+  await expect(page.getByRole("button", { name: "Start night 2" })).toBeVisible();
+}
+
+export async function nominate(page: Page, who: string, whom: string) {
+  await seat(page, who).click();
+  await page.getByRole("button", { name: "Nominates…" }).click();
+  await expect(page.getByRole("heading", { name: `Who does ${who} nominate?` })).toBeVisible();
+  await seat(page, whom).click();
+}
+
+/** Nominates, and waits. Until the vote is open, tapping a seat only selects it. */
+export async function openVote(page: Page, who: string, whom: string) {
+  await nominate(page, who, whom);
+  await expect(page.getByRole("button", { name: "Close the vote" })).toBeVisible();
+}
+
+/** Takes a vote by tapping the seats, and closes it. */
+export async function vote(page: Page, who: string, whom: string, voters: string[]) {
+  await openVote(page, who, whom);
+  for (const name of voters) {
+    await seat(page, name).click();
+    await expect(seat(page, name)).toHaveAttribute("aria-label", /, voting/);
+  }
+  await page.getByRole("button", { name: "Close the vote" }).click();
+  await expect(page.getByRole("button", { name: "Close the vote" })).toHaveCount(0);
+}

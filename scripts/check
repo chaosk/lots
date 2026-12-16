@@ -9,5 +9,5 @@ cargo test --workspace
 cargo leptos build
 cd e2e
 npm ci --no-audit --no-fund
-npx playwright install chromium
+npx playwright install chromium webkit
 npx playwright test "$@"

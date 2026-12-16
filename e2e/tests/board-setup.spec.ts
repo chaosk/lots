@@ -1,0 +1,235 @@
+import type { Page } from "@playwright/test";
+import { addPlayers, circle, deal, EIGHT, roomFor, seat, showTab } from "./board";
+import { expect, expectAccessible, test } from "./support";
+
+async function middle(page: Page, name: string) {
+  const box = (await seat(page, name).locator(".disc").boundingBox())!;
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+type Point = { x: number; y: number };
+const between = (a: Point, b: Point) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+
+async function drag(page: Page, from: Point, to: Point) {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2, { steps: 4 });
+  await page.mouse.move(to.x, to.y, { steps: 4 });
+  await page.mouse.up();
+}
+
+/** Waits until the whole circle is in view and has stopped gliding. */
+async function settled(page: Page) {
+  const ring = page.locator(".ring");
+  await ring.evaluate((ring) => ring.scrollIntoView({ block: "center" }));
+  const places = () =>
+    ring.evaluate((ring) =>
+      JSON.stringify([...ring.querySelectorAll("[data-seat]")].map((seat) => seat.getBoundingClientRect())),
+    );
+  await expect
+    .poll(async () => {
+      const before = await places();
+      await page.waitForTimeout(80);
+      return (await places()) === before;
+    })
+    .toBe(true);
+}
+
+test("seats move by mouse, only while the circle is being edited", async ({ page, address }) => {
+  await roomFor(page, address);
+  await settled(page);
+  await drag(page, await middle(page, "Ada"), await middle(page, "Dee"));
+  await expect.poll(() => circle(page)).toEqual(["Dee", "Bo", "Cy", "Ada", "Eli", "Fen", "Gus", "Hal"]);
+  await settled(page);
+  await drag(page, await middle(page, "Hal"), between(await middle(page, "Bo"), await middle(page, "Cy")));
+  let moved = ["Dee", "Bo", "Hal", "Cy", "Ada", "Eli", "Fen", "Gus"];
+  await expect.poll(() => circle(page)).toEqual(moved);
+
+  // On someone's middle is a swap, as above, and on their bottom too. On their
+  // top is the seat after them, on either side of the circle.
+  const top = async (name: string) => {
+    const box = (await seat(page, name).boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height * 0.12 };
+  };
+  const bottom = async (name: string) => {
+    const box = (await seat(page, name).locator(".player").boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  await drag(page, await middle(page, "Hal"), await top("Bo"));
+  expect(await circle(page)).toEqual(moved);
+  await drag(page, await middle(page, "Dee"), await top("Gus"));
+  await expect.poll(() => circle(page)).toEqual(["Bo", "Hal", "Cy", "Ada", "Eli", "Fen", "Gus", "Dee"]);
+  await settled(page);
+  const to = await top("Bo");
+  const from = await middle(page, "Dee");
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 6 });
+  await expect(seat(page, "Dee")).toContainText("Sit after Bo");
+  await page.mouse.up();
+  await expect.poll(() => circle(page)).toEqual(["Bo", "Dee", "Hal", "Cy", "Ada", "Eli", "Fen", "Gus"]);
+  await settled(page);
+  await drag(page, await middle(page, "Dee"), await bottom("Fen"));
+  moved = ["Bo", "Fen", "Hal", "Cy", "Ada", "Eli", "Dee", "Gus"];
+  await expect.poll(() => circle(page)).toEqual(moved);
+
+  // Only with the circle's own controls open.
+  await page.keyboard.press("1");
+  await expect(page.locator(".ring.editing")).toHaveCount(0);
+  await settled(page);
+  await drag(page, await middle(page, "Ada"), await middle(page, "Dee"));
+  await page.waitForTimeout(300);
+  expect(await circle(page)).toEqual(moved);
+
+  await showTab(page, "Circle");
+  await page.getByRole("button", { name: "Shuffle the seats" }).click();
+  await expect.poll(() => circle(page)).not.toEqual(moved);
+  expect((await circle(page)).sort()).toEqual(EIGHT);
+
+  await page.getByRole("button", { name: "Clear all seats" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+  await expect(page.locator("[data-seat]")).toHaveCount(8);
+  await page.getByRole("button", { name: "Clear all seats" }).click();
+  await page.getByRole("button", { name: "Do it anyway" }).click();
+  await expect(page.locator("[data-seat]")).toHaveCount(0);
+});
+
+test("seats move by touch", async ({ page, address, browserName, hasTouch }) => {
+  test.skip(browserName !== "chromium" || !hasTouch, "only Chromium can be sent real touches");
+  await roomFor(page, address);
+  await settled(page);
+  const [from, to] = [await middle(page, "Ada"), await middle(page, "Cy")];
+  const touches = await page.context().newCDPSession(page);
+  const send = (type: "touchStart" | "touchMove" | "touchEnd", at?: Point) =>
+    touches.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [at] : [] });
+  await send("touchStart", from);
+  for (let step = 1; step <= 6; step++) {
+    await send("touchMove", {
+      x: from.x + ((to.x - from.x) * step) / 6,
+      y: from.y + ((to.y - from.y) * step) / 6,
+    });
+  }
+  await send("touchEnd");
+  await expect.poll(() => circle(page)).toEqual(["Cy", "Bo", "Ada", "Dee", "Eli", "Fen", "Gus", "Hal"]);
+});
+
+test("a wrong number of characters isn't assigned, and the right one is", async ({ page, address }) => {
+  await roomFor(page, address);
+  await showTab(page, "Characters");
+  await page.getByRole("button", { name: "Cook", exact: true }).click();
+  await page.getByRole("button", { name: "Assign characters" }).click();
+  await expect(page.getByText("1 character for 8 players. Choose 7 more to assign them.")).toBeVisible();
+  await page.getByRole("button", { name: "Cook", exact: true }).click();
+  await expect(page.getByText("0 of 8 characters chosen.")).toBeVisible();
+
+  await deal(page);
+  const characters = () =>
+    page
+      .locator("[data-seat]")
+      .evaluateAll((seats) => seats.map((seat) => seat.getAttribute("aria-label")!.split(", ")[1]).sort());
+  await expect.poll(characters).toEqual([
+    "Cook", "Diver", "Ferrier", "Fogsinger", "Gull Feeder", "Lampkeeper", "Mapmaker", "Saboteur",
+  ]);
+  // How many there are is only in the middle while that is being changed.
+  const size = page.getByText("Full crew", { exact: true });
+  await expect(size).toHaveCount(0);
+  await showTab(page, "Circle");
+  await expect(size).toBeVisible();
+  await showTab(page, "Characters");
+
+});
+
+test("bluffs have a sheet, and are chosen like characters", async ({ page, address }) => {
+  await roomFor(page, address);
+  const left = page.getByRole("group", { name: "This game" });
+  await expect(left).toHaveCount(0);
+  await deal(page);
+
+  // It opens by itself, and is empty.
+  const sheet = page.getByRole("region", { name: "Bluffs", exact: true });
+  await expect(sheet).toContainText("Choose 2 more.");
+  await expect(sheet.getByRole("listitem")).toHaveCount(0);
+  await sheet.getByText("Choose 2 more.").click();
+  const picker = page.getByRole("region", { name: "Select bluffs" });
+  const tile = (name: string | RegExp) => picker.getByRole("button", { name });
+  await expect(picker.getByText("0 of 2")).toBeVisible();
+  await expect(seat(page, "Ada")).toHaveCount(0);
+  await expect(tile("Cook In play")).toBeDisabled();
+  await tile("Signaller").click();
+  await expect(sheet).toContainText("Choose 1 more.");
+  // Several can play a Deckhand, but as a bluff it is named once.
+  await tile("Deckhand").click();
+  await expect(picker.getByText("2 of 2")).toBeVisible();
+  await expect(tile("One more Deckhand")).toHaveCount(0);
+  await tile("Netmender").click();
+  await expect(page.getByText("Choose at most 2 bluffs at this number of players.")).toBeVisible();
+  await tile("Deckhand").click();
+  await tile("Recruiter").click();
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+  await tile("Netmender").click();
+  await expectAccessible(page);
+  await tile("Done").click();
+  await expect(seat(page, "Ada")).toBeVisible();
+  await expect(sheet.getByRole("listitem")).toHaveText(["Signaller", "Netmender"]);
+
+  // Its tab shows their text, and then closes it.
+  const text = "learn the character of one living player";
+  await expect(sheet.getByText(text)).toHaveCount(0);
+  await left.getByRole("button", { name: "Bluffs" }).click();
+  await expect(sheet.getByText(text)).toBeVisible();
+  await left.getByRole("button", { name: "Bluffs" }).click();
+  await expect(sheet).toHaveCount(0);
+
+  // They can also be changed at night.
+  await page.getByRole("button", { name: "Start the first night" }).click();
+  await expect(page.getByRole("button", { name: "Start day 1" })).toBeVisible();
+  await left.getByRole("button", { name: "Bluffs" }).click();
+  await sheet.getByRole("button", { name: "Select bluffs" }).click();
+  await tile("Signaller").click();
+  await expect(sheet.getByRole("listitem")).toHaveText(["Netmender"]);
+  await tile("Done").click();
+  await expect(picker).toHaveCount(0);
+});
+
+test("small games have no bluffs", async ({ page, address }) => {
+  await roomFor(page, address, EIGHT.slice(0, 5));
+  await showTab(page, "Characters");
+  for (const name of ["Lampkeeper", "Cook", "Mapmaker", "Ferrier", "Saboteur"]) {
+    await page.getByRole("button", { name, exact: true }).click();
+  }
+  await page.getByRole("button", { name: "Assign characters" }).click();
+  await expect(page.getByRole("button", { name: "Assign again" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "This game" })).toHaveCount(0);
+});
+
+test("with the right mutator, some characters are assigned by hand", async ({ page, address }) => {
+  await roomFor(page, address);
+  await deal(page);
+  await expect(page.getByRole("heading", { name: "Who gets what" })).toHaveCount(0);
+  await showTab(page, "Mutators");
+  await page.getByRole("button", { name: /^Calm Seas / }).click();
+  await showTab(page, "Characters");
+  await page.getByRole("combobox", { name: "Ada" }).selectOption({ label: "Saboteur" });
+  await page.getByRole("combobox", { name: "Bo" }).selectOption({ label: "Cook" });
+  for (let round = 0; round < 3; round++) {
+    await page.getByRole("button", { name: "Assign again" }).click();
+    await expect(seat(page, "Ada")).toHaveAttribute("aria-label", "Ada, Saboteur");
+    await expect(seat(page, "Bo")).toHaveAttribute("aria-label", "Bo, Cook");
+  }
+});
+
+test("a seat's menu does everything that dragging does", async ({ page, address }) => {
+  await roomFor(page, address, ["Ada", "Bo", "Cy", "Dee"]);
+  await seat(page, "Ada").click();
+  await page.getByLabel("Swap with").selectOption({ label: "Cy" });
+  await expect.poll(() => circle(page)).toEqual(["Cy", "Bo", "Ada", "Dee"]);
+  await page.getByLabel("Sit after").selectOption({ label: "Cy" });
+  await expect.poll(() => circle(page)).toEqual(["Cy", "Ada", "Bo", "Dee"]);
+  await page.getByLabel("Name", { exact: true }).fill("Adele");
+  await page.getByRole("button", { name: "Rename" }).click();
+  await expect(seat(page, "Adele")).toBeVisible();
+  await page.getByRole("button", { name: "Remove this seat" }).click();
+  await expect.poll(() => circle(page)).toEqual(["Cy", "Bo", "Dee"]);
+  // Its panel went with it.
+  await addPlayers(page, ["Eli"]);
+});

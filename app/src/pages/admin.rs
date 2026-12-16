@@ -207,16 +207,20 @@ pub fn MembersPage() -> impl IntoView {
     let task = admin_task();
     let found = RwSignal::new(None::<Members>);
     let field = NodeRef::new();
-    Effect::new(move |_| {
+    Effect::new(move |before: Option<String>| {
         let asked = asked.get();
         last_list.set(asked.address());
-        if let Some(field) = field.get() {
+        // Someone may have started typing already.
+        if before.is_some_and(|before| before != asked.search)
+            && let Some(field) = field.get_untracked()
+        {
             let field: leptos::web_sys::HtmlInputElement = field;
             field.set_value(&asked.search);
         }
         task.run_latest(api::find_members(asked.query()), move |members| {
             found.set(Some(members));
         });
+        asked.search
     });
     let navigate = use_navigate();
     let submit = move |event: leptos::ev::SubmitEvent| {
@@ -404,7 +408,7 @@ pub fn MemberPage() -> impl IntoView {
         admin: Some(admin),
     };
 
-    let role = move |member: &Member| {
+    let character = move |member: &Member| {
         let (about, text, what, done) = if member.admin {
             (
                 "Admins can open these pages. Someone must always be one.",
@@ -421,8 +425,8 @@ pub fn MemberPage() -> impl IntoView {
             )
         };
         view! {
-            <section class="card" aria-labelledby="role-title">
-                <h2 id="role-title">"Role"</h2>
+            <section class="card" aria-labelledby="character-title">
+                <h2 id="character-title">"Character"</h2>
                 <p>{about}</p>
                 <button
                     class="quiet"
@@ -515,7 +519,7 @@ pub fn MemberPage() -> impl IntoView {
                         <dd>{now.devices}</dd>
                     </dl>
                 </section>
-                {(!now.member.blocked).then(|| role(&now.member))}
+                {(!now.member.blocked).then(|| character(&now.member))}
                 {if is_own {
                     view! {
                         <section class="card">

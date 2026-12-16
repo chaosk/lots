@@ -30,17 +30,17 @@ Decisions from features 001 to 003 still apply.
 
 ## Presets
 
-- **Decision**: An optional `messages` list in the rules pack, and on any role. Our core library fills
+- **Decision**: An optional `messages` list in the rules pack, and on any character. Our core library fills
   one in, in the storyteller's browser, from the board it already shows. The server receives finished
   blocks only.
 - **Rationale**: The storyteller always sees the final message, and the server has no second way to put
   hidden information into one.
 - **Compatibility**: Format 1 already allows unknown fields, so older packs stay valid. How other apps
-  treat the extra field on a role in a script is unknown, so the pack is the recommended place.
+  treat the extra field on a character in a script is unknown, so the pack is the recommended place.
 
 ## Board copies
 
-- **Decision**: A copy is its own small format, filled in field by field: seat names, roles, sides, life
+- **Decision**: A copy is its own small format, filled in field by field: seat names, characters, sides, life
   and markers. The browser builds it, and the server checks its shape and size.
 - **Rationale**: Anything not chosen is never part of the copy. Deleting fields from the real board
   could miss one.

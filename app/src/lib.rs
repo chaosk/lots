@@ -9,6 +9,8 @@ use leptos_router::path;
 use lots_types::Me;
 
 mod api;
+#[cfg(feature = "hydrate")]
+mod board;
 mod pages;
 mod state;
 
@@ -63,6 +65,10 @@ pub fn App() -> impl IntoView {
                 <Routes fallback=pages::home::NotFound>
                     <Route path=path!("/") view=pages::home::Front/>
                     <Route path=path!("/sign-in/link") view=pages::open_link::SignInLink/>
+                    <Route path=path!("/library") view=pages::library::LibraryPage/>
+                    <Route path=path!("/library/packs/:id") view=pages::file::PackPage/>
+                    <Route path=path!("/library/scripts/:id") view=pages::file::ScriptPage/>
+                    <Route path=path!("/rooms/:code") view=pages::room::RoomPage/>
                     <Route path=path!("/account") view=pages::account::AccountPage/>
                     <Route path=path!("/account/email") view=pages::open_link::AddressLink/>
                     <ParentRoute path=path!("/admin") view=pages::admin::AdminFrame>
@@ -99,6 +105,7 @@ mod policy {
         }
     }
 
+    /// Scripts and rules packs may name pictures anywhere, over HTTPS.
     /// `cargo leptos watch` reloads pages over a socket on its own port, and
     /// swaps styles in place.
     fn text(nonce: &str, watching: bool) -> String {
@@ -110,7 +117,7 @@ mod policy {
         format!(
             "default-src 'self'; \
              script-src 'nonce-{nonce}' 'strict-dynamic' 'wasm-unsafe-eval'; \
-             style-src 'self'{styles}; connect-src 'self'{sockets}; img-src 'self' data:; \
+             style-src 'self'{styles}; connect-src 'self'{sockets}; img-src 'self' data: https:; \
              object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
         )
     }

@@ -18,6 +18,7 @@ use crate::config::Config;
 use crate::discord::Discord;
 use crate::email::Mailer;
 use crate::error::Error;
+use crate::rooms::{self, Rooms};
 use crate::store::{self, Db};
 
 /// What every request can reach.
@@ -29,6 +30,7 @@ pub struct Web {
     pub mailer: Mailer,
     /// `None` when it isn't set up.
     pub discord: Option<Discord>,
+    pub rooms: Rooms,
 }
 
 pub fn router(web: Web, pages: Router) -> Router {
@@ -36,6 +38,7 @@ pub fn router(web: Web, pages: Router) -> Router {
     // last one added runs first.
     let api = Router::new()
         .merge(accounts::routes())
+        .merge(rooms::routes())
         .route(
             "/api/{*path}",
             any(|| async { Error::from(ErrorCode::NotFound) }),
@@ -90,15 +93,18 @@ pub async fn run(pages: impl FnOnce(Web) -> Router) -> anyhow::Result<()> {
         )
         .init();
     let config = Config::from_env()?;
+    let clock = Clock::default();
     let web = Web {
         db: store::pool(&config.database_url, None).await?,
-        clock: Clock::default(),
+        rooms: Rooms::new(clock.now()),
+        clock,
         mailer: Mailer::smtp(&config)?,
         discord: config.discord.clone().map(Discord::new).transpose()?,
         config: Arc::new(config),
     };
     let listener = TcpListener::bind(web.config.listen).await?;
     tracing::info!("LOTS is at {}", web.config.public_url);
+    rooms::start(&web, &web.config.database_url, None).await?;
     tokio::spawn(accounts::cleanup::daily(web.clone()));
     let app = router(web.clone(), pages(web));
     axum::serve(
