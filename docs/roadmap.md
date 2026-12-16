@@ -4,9 +4,9 @@ The goal is an app where new game rules are easy to add. Remote play comes first
 
 | # | Feature | Delivers | Depends on |
 |---|---|---|---|
-| 001 | Storyteller board | Rules pack and script import, seats, role assignment, markers, night list, vote records, history | - |
-| 002 | Accounts | Discord and email-link sign-in, saved scripts and games | 001 |
-| 003 | Remote rooms | Invites, player screens they can edit, live votes, timers, reconnects, seat takeover, several storytellers, spectator chat, final reveal | 002 |
+| 001 | Accounts | Discord and email-link sign-in, open sign-up, profiles, blocking | - |
+| 002 | Storyteller board | Rules pack and script import, seats, role assignment, markers, night order, deaths, vote records, final reveal | 001 |
+| 003 | Remote rooms | Joining by link, player screens they can edit, live votes, timers, reconnects, seat takeover, several storytellers, spectator chat, final reveal | 002 |
 | 004 | Night communication | Building-block messages, replies, message history, sending a board copy | 003 |
 | 005 | Voice and video | Main circle, public locations, private chats, spectator listening, call-back signal, night audio | 003 |
 | 006 | Neighbour text | Private text between adjacent seats, with a public animation | 003 |
@@ -61,4 +61,4 @@ Behaviour for 003-007 is in [remote-play-notes.md](remote-play-notes.md).
 | Night communication | Private messages between storytellers and players at night, made of building blocks |
 | Final vote | The single vote a player keeps after dying |
 | On the block | Currently due to be executed |
-| Night list | The ordered steps for the current night |
+| Night order | The ordered steps for the current night |

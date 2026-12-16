@@ -1,0 +1,74 @@
+{
+  "format": "lots-rules-pack",
+  "formatVersion": 1,
+  "name": "Lighthouse",
+  "author": "LOTS contributors",
+  "version": "0.1",
+  "teams": [
+    { "id": "crew", "name": "Crew", "color": "#2f6fb3", "kind": "player", "side": "good" },
+    { "id": "wrecker", "name": "Wreckers", "color": "#b3402f", "kind": "player", "side": "evil" },
+    { "id": "castaway", "name": "Castaways", "color": "#7a5fa8", "kind": "traveller" },
+    { "id": "weather", "name": "Weather", "color": "#4f7f6a", "kind": "mutator" }
+  ],
+  "setup": {
+    "5": { "crew": 4, "wrecker": 1 },
+    "6": { "crew": 5, "wrecker": 1 },
+    "7": { "crew": 5, "wrecker": 2 },
+    "8": { "crew": 6, "wrecker": 2 }
+  },
+  "sizes": [
+    { "name": "Skeleton crew", "min": 5, "max": 6, "bluffs": 0 },
+    { "name": "Full crew", "min": 7, "max": 15, "bluffs": 2 }
+  ],
+  "votes": {
+    "execution": { "share": [1, 2], "of": "living" },
+    "exile": { "share": [1, 2], "of": "everyone" }
+  },
+  "deathReminders": ["Lost"],
+  "nightSteps": [
+    { "id": "lampsout", "name": "Lamps out", "reminder": "Ask everyone to close their eyes.", "firstNight": 1, "otherNight": 1 }
+  ],
+  "roles": [
+    {
+      "id": "lampkeeper",
+      "name": "Lampkeeper",
+      "team": "crew",
+      "ability": "Each night, pick a player. Learn whether they left their cabin.",
+      "firstNight": 20,
+      "firstNightReminder": "The Lampkeeper picks a player. Show yes or no.",
+      "otherNight": 20,
+      "otherNightReminder": "The Lampkeeper picks a player. Show yes or no.",
+      "reminders": ["Watched"]
+    },
+    {
+      "id": "cook",
+      "name": "Cook",
+      "team": "crew",
+      "ability": "Once per game, at night, choose a player. They cannot die tonight.",
+      "firstNight": 10,
+      "otherNight": 10,
+      "reminders": ["Well fed", "Used"]
+    },
+    {
+      "id": "saboteur",
+      "name": "Saboteur",
+      "team": "wrecker",
+      "ability": "Each night except the first, choose a player. They are lost at sea.",
+      "otherNight": 30,
+      "reminders": ["Lost"]
+    },
+    {
+      "id": "stowaway",
+      "name": "Stowaway",
+      "team": "castaway",
+      "ability": "Once per day, you may publicly guess another player's team."
+    },
+    {
+      "id": "calmseas",
+      "name": "Calm Seas",
+      "team": "weather",
+      "ability": "The storyteller may choose who gets which role.",
+      "special": [{ "type": "ability", "name": "distribute-roles" }]
+    }
+  ]
+}

@@ -1,0 +1,356 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LOTS rules pack, format 1",
+  "type": "object",
+  "required": [
+    "format",
+    "formatVersion",
+    "name",
+    "teams"
+  ],
+  "properties": {
+    "format": {
+      "const": "lots-rules-pack"
+    },
+    "formatVersion": {
+      "const": 1
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "author": {
+      "type": "string",
+      "minLength": 0,
+      "maxLength": 100
+    },
+    "version": {
+      "type": "string",
+      "minLength": 0,
+      "maxLength": 50
+    },
+    "teams": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "color",
+          "kind"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]+$",
+            "maxLength": 50
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "color": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$"
+          },
+          "kind": {
+            "enum": [
+              "player",
+              "traveller",
+              "mutator"
+            ]
+          },
+          "side": {
+            "enum": [
+              "good",
+              "evil"
+            ]
+          }
+        },
+        "if": {
+          "properties": {
+            "kind": {
+              "const": "player"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "side"
+          ]
+        },
+        "else": {
+          "not": {
+            "required": [
+              "side"
+            ]
+          }
+        }
+      }
+    },
+    "setup": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[1-9][0-9]?$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20
+        }
+      }
+    },
+    "sizes": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "min",
+          "max",
+          "bluffs"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "min": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "max": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "bluffs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 20
+          }
+        }
+      }
+    },
+    "votes": {
+      "type": "object",
+      "properties": {
+        "execution": {
+          "type": "object",
+          "required": [
+            "share",
+            "of"
+          ],
+          "properties": {
+            "share": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "of": {
+              "enum": [
+                "living",
+                "everyone"
+              ]
+            }
+          }
+        },
+        "exile": {
+          "type": "object",
+          "required": [
+            "share",
+            "of"
+          ],
+          "properties": {
+            "share": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "of": {
+              "enum": [
+                "living",
+                "everyone"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "nightSteps": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]+$",
+            "maxLength": 50
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "reminder": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 1000
+          },
+          "firstNight": {
+            "type": "number",
+            "minimum": 0
+          },
+          "otherNight": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "roles": {
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "team",
+          "ability"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]+$",
+            "maxLength": 50
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "team": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]+$",
+            "maxLength": 50
+          },
+          "ability": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 1000
+          },
+          "image": {
+            "oneOf": [
+              {
+                "type": "string",
+                "pattern": "^https://",
+                "maxLength": 500
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^https://",
+                  "maxLength": 500
+                },
+                "minItems": 1,
+                "maxItems": 3
+              }
+            ]
+          },
+          "firstNight": {
+            "type": "number",
+            "minimum": 0
+          },
+          "firstNightReminder": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 1000
+          },
+          "otherNight": {
+            "type": "number",
+            "minimum": 0
+          },
+          "otherNightReminder": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 1000
+          },
+          "reminders": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            }
+          },
+          "remindersGlobal": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            }
+          },
+          "special": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "object",
+              "required": [
+                "type",
+                "name"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 50
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 50
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "deathReminders": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 60
+      }
+    }
+  }
+}

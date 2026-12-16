@@ -1,9 +1,8 @@
 <!--
 Sync Impact Report
-- Version change: template -> 0.1.0 (initial draft, not yet ratified)
-- Principles added: I-VII
-- Sections added: Technical Direction, Development Workflow, Governance
-- Deferred: TODO(RATIFICATION_DATE) - set, and bump to 1.0.0, when the owner approves
+- Version change: 0.1.0 -> 1.0.0 (approved by the owner)
+- Principles: I-VII
+- Deferred: none
 -->
 # LOTS Constitution
 
@@ -69,7 +68,7 @@ social deduction games. It supplies the mechanics. Groups supply the content.
 
 - Each game room MUST have one authoritative owner of its state and share no mutable
   in-memory state with other rooms.
-- Game changes MUST be recorded as an ordered history that can rebuild the room.
+- Every confirmed game change MUST be saved, so that any server can resume the room.
 - Features MUST NOT assume that all rooms live on one server.
 - Accounts, content ownership and room membership MUST use stable IDs, so moderation,
   quotas and blocking can be added later.
@@ -111,4 +110,4 @@ social deduction games. It supplies the mechanics. Groups supply the content.
   removing or redefining a principle, MINOR for additions, PATCH for wording.
 - Reviews MUST check compliance. Exceptions MUST be written down in the feature's plan.
 
-**Version**: 0.1.0 | **Ratified**: TODO(RATIFICATION_DATE): pending owner approval | **Last Amended**: 2026-12-16
+**Version**: 1.0.0 | **Ratified**: 2026-12-16 | **Last Amended**: 2026-12-16

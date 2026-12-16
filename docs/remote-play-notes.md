@@ -4,6 +4,16 @@ Described by the owner from first-hand play on 2026-12-16. These are input for t
 specs. They record what should happen; the look, sounds and wording will be our own.
 Items marked *(assumed)* were not stated and need confirming.
 
+## Joining a game (003)
+
+- Anyone can have an account on the server, but an account alone shows no games.
+- Each game has a link that cannot be guessed. Anyone signed in who has the link can enter as
+  a spectator and take an empty seat.
+- There is no public list of games.
+- Storytellers can remove someone, replace the link so the old one stops working, and lock
+  the game to newcomers. People already in a locked game can still reconnect.
+- Limit how many games one account can have open, because sign-up is open to anyone.
+
 ## Voting (003)
 
 - A countdown from 3 runs first. It is on by default and can be turned off.
@@ -36,7 +46,9 @@ Items marked *(assumed)* were not stated and need confirming.
   A message gives information only. It does not update the player's screen.
 - Players can change the role and alignment on their own screen if they wish. Only they see
   this, and it never affects the board.
-- Public facts, such as deaths and spent final votes, do update for everyone.
+- Public facts, such as announced deaths and spent final votes, do update for everyone.
+- A death marked at night reaches nobody until a storyteller announces it by day. A death
+  marked by day shows at once.
 - Players can also mark other seats on their own screen with a suspected role and
   reminders. Only they see these.
 - Reminders work the same way for players and storytellers: pick one that belongs to a
@@ -125,7 +137,7 @@ Items marked *(assumed)* were not stated and need confirming.
   can look back at all messages and replies from the whole game.
 - Other players see no sign that someone was sent a message or replied.
 - Messages can only be sent at night. Players cannot start one, only ask for a chat.
-- The night list is a guide for the storyteller. It does not open or fill in messages.
+- The night order is a guide for the storyteller. It does not open or fill in messages.
 - To show a player the board, the storyteller edits a copy first and then sends it. The
   copy does not update afterwards.
 
