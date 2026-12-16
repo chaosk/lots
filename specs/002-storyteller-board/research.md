@@ -20,7 +20,7 @@
 
 ## Database
 
-- **Decision**: PostgreSQL through sqlx, including saved games.
+- **Decision**: PostgreSQL through diesel and diesel_async, including saved games.
 - **Rationale**: Accounts, packs and scripts need a durable database anyway. Each save checks the
   game's version number, which stops two servers from writing to the same game.
 - **Alternatives considered**:
@@ -31,13 +31,12 @@
 
 ## Browser framework
 
-- **Decision**: Leptos, rendered in the browser, built with Trunk.
-- **Rationale**: It is focused on the web, updates only what changed, and shares types with the
-  server. Search engines do not need to read the app, so server rendering adds nothing.
+- **Decision**: Leptos, built by cargo-leptos, as in feature 001. Ordinary pages are rendered on the
+  server first. The board is drawn only in the browser.
+- **Rationale**: It matches the owner's `marian` project and shares types with the server.
 - **Alternatives considered**: Dioxus (stronger for desktop and mobile apps, which are not
   planned); React with TypeScript (most ready-made components, but a second language).
-- **Confidence**: Moderate. The published comparisons found were mostly blogs, and none covered
-  drag and drop. The circle prototype is the real test.
+- **Remaining risk**: Dragging seats by touch. The circle prototype tests it.
 
 ## Dragging seats
 

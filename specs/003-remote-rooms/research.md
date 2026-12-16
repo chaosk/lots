@@ -1,0 +1,120 @@
+# Research: Remote Rooms
+
+Decisions from features 001 and 002 still apply: one server task owns each live game, each change is
+saved before it is confirmed, and each person gets a whole view when theirs changes.
+
+## Rooms and games
+
+- **Decision**: A room is the saved game row from feature 002, plus a link, people and their parts. Its
+  ID lasts. Starting another game replaces the game inside it.
+- **Rationale**: The group keeps its link and places, and nothing has to be copied between rows.
+- **Alternatives considered**: A new room per game (everyone must join again each time); separate room
+  and game rows (two things to save together for no gain, since a room has one game).
+
+## How long rooms last
+
+- **Decision**: Delete a room 15 minutes after its last storyteller disconnects. The time is saved,
+  so a countdown carries on through a server restart. A room whose storyteller was connected until the
+  restart starts counting then. Nothing is deleted in the first minute after a start, so that a
+  storyteller kept out by the restart can return.
+- **Rationale**: The owner does not want permanent rooms. One rule covers leaving, closing the page and
+  losing the connection, which the server cannot reliably tell apart. A game cannot go on without a
+  storyteller.
+- **Alternatives considered**: Deleting at once (a reload would end a game); separate rules for leaving
+  and disconnecting (the same thing to the people involved).
+
+## Keeping hidden information hidden
+
+- **Decision**: Three separate view types: board, player and spectator. The player and spectator types
+  have no fields for hidden information. A player's own role comes only from that player's screen
+  record, never from the board.
+- **Rationale**: Sending roles writes to each player's screen once. After that, no code path leads from
+  a change on the board to the player, so a later change cannot leak by mistake.
+- **Tests**: Generate pairs of random games that differ only in hidden state, and check that every
+  other person's view is identical, byte for byte.
+- **Side channels**:
+  - Views are numbered per connection, not by the saved version.
+  - Player and spectator messages are padded to a multiple of 256 bytes, so the length of a role's
+    name does not show in network traffic.
+  - Refusals to players never depend on hidden state.
+- **Alternatives considered**: One view type with optional fields (a forgotten check leaks).
+
+## Role pictures
+
+- **Decision**: On entering a room, every browser loads the pictures of all roles on the script, in
+  script order, and keeps them for as long as the page is open. Pictures come straight from their
+  hosts, without a referrer.
+- **Rationale**: The host sees the same requests from everyone. The HTML standard lets a page reuse a
+  picture it has already loaded, whatever the host's caching rules say.
+- **To prove**: A browser test with a picture host that forbids caching must count one request per
+  picture, before and after roles are sent, in Chromium, Firefox and WebKit. Do this early.
+- **Alternatives considered**: LOTS fetching and serving the pictures (it would host third-party
+  content, and fetch addresses chosen by strangers).
+- **Accepted**: A picture's host sees the network address of everyone who enters, as with pictures on
+  any website.
+
+## Live votes
+
+- **Decision**: The server sends the vote's schedule: order of seats, start time, time per seat and any
+  pause. Browsers draw the pointer themselves. The server locks each choice when its time is up,
+  saves it, and sends the new view.
+- **Rationale**: The pointer moves smoothly without a message per movement. Every lock is saved, so a
+  restart continues from the last one.
+- **Late choices**: The room checks the time before handling anything, so a choice that arrives after
+  the lock is refused, even if it was waiting in line.
+- **After a restart**: The vote comes back paused at the first unlocked seat.
+- **Alternatives considered**: Sending each pointer step (jerky on slow connections); browsers deciding
+  the lock (they disagree, and can be tampered with).
+
+## Clocks
+
+- **Decision**: Browsers estimate the difference from the server's clock by timing small messages on the
+  live connection, and use the fastest of the last few.
+- **Rationale**: Device clocks can be minutes out. The countdown, pointer and timer all need this.
+
+## Slow connections
+
+- **Decision**: Each connection holds only the newest view waiting to be sent. Chat messages wait in a
+  short line, and a connection that falls too far behind is closed and reconnects.
+- **Rationale**: One slow phone cannot delay the room or fill the server's memory, and skipping old
+  views loses nothing because each is complete.
+
+## Being connected
+
+- **Decision**: Both sides check the connection every 10 seconds and give up after 20 without an answer.
+  A person is connected while any of their devices is. This is kept in memory only. After a server
+  restart, the 3 minutes start again for everyone.
+- **Rationale**: A restart should not cost anyone their seat.
+
+## Links
+
+- **Decision**: `/join/{code}`, with a random 128-bit code. The database stores the code itself, because
+  storytellers need to copy it again. The page looks the same for every code until someone signed in
+  asks to enter.
+- **Rationale**: Chat apps fetch links to preview them, and must learn nothing. The code gives entry as
+  a spectator only, so it is less sensitive than a sign-in link.
+- **After signing in**: Feature 001 must bring people back to the link. Discord sign-in already accepts
+  a return path. Email sign-in needs one too, stored with the link it sends, so it works even when
+  the email is opened on another device.
+
+## Where parts and notes are saved
+
+- **Decision**: People, parts and private screens are saved inside the room's state. A small table of
+  room members, written in the same transaction, finds someone's rooms.
+- **Rationale**: Permission checks and changes happen in one place, in order. Even with 20 players
+  taking notes, the state stays small enough to replace on each change. Measure this during the
+  rehearsal.
+- **Alternatives considered**: A table for each (several things to keep in step with the live room).
+
+## Spectator chat
+
+- **Decision**: Its own table, sent as separate messages. Spectators get the last 5 minutes, and
+  storytellers the last 200 messages of the game.
+- **Rationale**: Chat grows, and is not part of the game's state.
+
+## Several servers
+
+- **Decision**: Run one server for now. Room addresses contain the room's ID, so a load balancer can
+  later send everyone in a room to the same server. If two servers ever hold one room, the saved
+  version stops the second from writing. It then drops the room and its people reconnect.
+- **Rationale**: Principle V asks for no redesign later, and Principle VII for nothing extra now.

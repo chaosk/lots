@@ -52,7 +52,8 @@ The storyteller enters players in seating order, picks the roles in play and dea
 10. **Given** no such mutator is in play, **When** the storyteller sets up the game, **Then** roles can only be dealt at random.
 11. **Given** the rules pack sets a number of bluffs for this game size, **When** roles are dealt, **Then** the storyteller is asked to choose that many good roles that are not in play.
 12. **Given** the rules pack sets no bluffs for this game size, **When** roles are dealt, **Then** the app does not ask for any.
-13. **Given** the player count matches a named game size in the rules pack, **When** the storyteller sets up the game, **Then** the app shows the size's name.
+13. **Given** circle editing is on, **When** the storyteller shuffles the seats, **Then** everyone lands in a random place, and everything attached to each seat moves with it. After setup, the app asks for confirmation first.
+14. **Given** the player count matches a named game size in the rules pack, **When** the storyteller sets up the game, **Then** the app shows the size's name.
 
 ---
 
@@ -168,6 +169,7 @@ Travellers come and go during a game. The storyteller can also add mutators, swa
 - **Circle editing during a vote**: it is unavailable until the vote finishes or is cancelled.
 - **A player leaves during a vote**: the vote continues, and the storyteller can change or cancel it.
 - **More players than the rules pack has numbers for**: no team hint is shown. The app suggests seating the extra players as travellers.
+- **The storyteller is signed out, blocked or deletes their account with a board open**: the board closes within five seconds and nothing more can be changed. After a sign-out or a block, the saved game is kept for the 15 minutes in FR-044.
 - **Several unfinished games**: each is saved separately, and the storyteller chooses which to resume.
 
 ## Requirements *(mandatory)*
@@ -204,7 +206,7 @@ Travellers come and go during a game. The storyteller can also add mutators, swa
 **Recovery**
 
 - **FR-019**: The storyteller MUST be able to cancel an unfinished vote, cancel an unfinished final reveal, and return to the previous phase within a short window. The system does not provide a general undo.
-- **FR-020**: The system MUST save every confirmed change and offer to resume unfinished games.
+- **FR-020**: The system MUST save every confirmed change and offer to resume unfinished games until they are removed under FR-044.
 - **FR-021**: The storyteller MUST be able to delete saved games, rules packs and scripts.
 - **FR-022**: The storyteller MUST be able to add and remove mutators defined in the script or rules pack. A mutator allows chosen assignments when its entry has the `distribute-roles` feature, whatever its name.
 - **FR-023**: Changing the rules pack or script MUST clear the current game, after the storyteller confirms.
@@ -221,13 +223,26 @@ Travellers come and go during a game. The storyteller can also add mutators, swa
 - **FR-028**: The storyteller MUST be able to seat or remove a traveller at any time, before or during a game, and set their alignment separately from their role.
 - **FR-029**: Exile votes MUST NOT use final votes, affect who is on the block, or count towards the daily nomination limits.
 - **FR-030**: The system MUST keep the role each player was first dealt separate from their current role and alignment. Changing the current ones MUST NOT change that record.
-- **FR-031**: The storyteller MUST be able to switch circle editing on and off. While it is on, they can add, remove and rename seats, clear all seats, and drag seats to move or swap them.
+- **FR-031**: The storyteller MUST be able to switch circle editing on and off. While it is on, they can add, remove and rename seats, clear all seats, shuffle the seats into a random order, and drag seats to move or swap them.
 - **FR-032**: Everything attached to a seat MUST move with it, including its role, alignment, living state, final vote and markers.
 - **FR-033**: The system MUST provide a final reveal in which the storyteller chooses the winning side, reveals roles one seat at a time, reveals the winner when they choose, and can cancel until it is finished.
 - **FR-034**: A death marked at night MUST be visible only to storytellers until one of them announces it by day. A death marked by day MUST be shown to everyone at once.
 - **FR-035**: The system MUST clearly show unannounced deaths on the board, and MUST NOT announce them by itself.
 - **FR-036**: After marking a death at night, the storyteller MUST be offered a shortcut to add a death reminder. The rules pack sets which reminder labels count as death reminders.
 - **FR-037**: Vote hints and the night order MUST treat a player with an unannounced death as living, and the night order MUST show the mark beside their step.
+
+**Who can do what**
+
+- **FR-038**: Only a signed-in member who has chosen a display name MUST be able to import files or start, open or change games.
+- **FR-039**: The member who starts a game is its storyteller, and in this feature the only person with access to it. Rules packs, scripts and games MUST be listed, opened, changed and deleted only by the member they belong to.
+- **FR-040**: Asking for someone else's game, rules pack or script MUST give the same answer as asking for one that does not exist.
+- **FR-041**: LOTS admins MUST NOT get any extra access to other members' games, rules packs or scripts.
+- **FR-042**: The system MUST check every command against the person's part in that game, not only when the board opens. Storyteller is the only part in this feature. Later features add others.
+- **FR-043**: Signing out, being blocked or deleting the account MUST close that person's open boards within five seconds, and no later command from them may take effect.
+
+**Keeping games**
+
+- **FR-044**: Games are temporary. The system MUST delete a game and everything in it once its storyteller has been gone for 15 minutes. Closing the page and losing the connection count the same. A server restart MUST NOT reset a countdown that is already running. If a storyteller was connected until the restart, the countdown starts then. Either way, storytellers MUST get at least one minute after the restart to return. Rules packs and scripts stay in the member's library.
 
 ### Key Entities
 
@@ -254,6 +269,7 @@ Travellers come and go during a game. The storyteller can also add mutators, swa
 - **SC-004**: The storyteller can place a marker or mark a death in three taps or fewer.
 - **SC-005**: The vote hint is correct under the usual rules in every tested case, including ties, odd numbers of living players and spent final votes.
 - **SC-006**: A content review finds no third-party names, text, art or scripts in the product or its test data.
+- **SC-007**: In tests covering every request and command, people who are signed out, other members and admins cannot read or change a game that is not theirs.
 
 ## Assumptions
 
@@ -271,5 +287,5 @@ Travellers come and go during a game. The storyteller can also add mutators, swa
 - `distribute-roles` is documented as sending players their assigned roles. The owner confirmed that the role using it also lets the storyteller choose assignments, so this feature treats it as permission to do so.
 - Exile votes do not count towards the daily nomination limits. The owner has not confirmed this.
 - There is no timeline of past games. The nomination history stays available during the game.
-- A game left untouched for 30 days is deleted. The owner has not confirmed this length.
+- Games are not permanent, by the owner's decision. The 15 minutes are for reloads, dropped connections and short breaks.
 - The storyteller applies every ability. The system never acts on ability text.

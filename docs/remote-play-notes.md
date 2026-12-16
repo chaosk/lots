@@ -10,6 +10,8 @@ Items marked *(assumed)* were not stated and need confirming.
 - Each game has a link that cannot be guessed. Anyone signed in who has the link can enter as
   a spectator and take an empty seat.
 - There is no public list of games.
+- Rooms are not permanent. The server deletes a room and its game once its storytellers have been gone
+  for 15 minutes. Anyone still there is taken out and told why. Leaving, closing the page and losing the connection are the same.
 - Storytellers can remove someone, replace the link so the old one stops working, and lock
   the game to newcomers. People already in a locked game can still reconnect.
 - Limit how many games one account can have open, because sign-up is open to anyone.
@@ -21,7 +23,8 @@ Items marked *(assumed)* were not stated and need confirming.
   and the nominee votes last.
 - The pointer moves in steps and rests briefly on each player.
 - A player's choice locks when the pointer leaves them.
-- The speed is a personal setting with a sensible default. The storyteller running the
+- Only storytellers start nominations, after someone makes one aloud.
+- The speed is a personal setting. The default is 0.7 seconds per player. The storyteller running the
   vote has their setting used for everyone.
 - A storyteller can pause, resume or restart a vote.
 
@@ -72,7 +75,11 @@ Items marked *(assumed)* were not stated and need confirming.
 - People can be in a room without a seat, as spectators. They see only public information.
 - Leaving a seat makes a player a spectator, so they can no longer talk.
 - Spectators have their own text chat, which players cannot see. They have no other way to
-  communicate.
+  communicate. Storytellers can read and write in it, but nobody can delete messages.
+- Text chats show only the last 5 minutes to anyone who is not a storyteller. Older messages
+  disappear.
+- Spectators see nobody's character by default. They can ask to see the board and, if a storyteller
+  agrees, see what the storyteller sees. They cannot take a seat for the rest of that game.
 - When a player leaves, any spectator can sit in the empty seat. No approval is needed.
   Public facts stay with the seat, such as being dead or having spent the final vote. The
   board keeps the seat's true state, but none of it is sent to the new player.
@@ -81,7 +88,7 @@ Items marked *(assumed)* were not stated and need confirming.
 - If they return later and the seat is still free, they can sit down again and get their own
   screen back *(assumed)*.
 - Storytellers have a switch for editing the circle: add or remove seats, clear all seats,
-  and drag seats to move or swap them.
+  drag seats to move or swap them, and shuffle everyone into a random order.
 - Everyone sees these changes as they happen. Tokens and reminders follow the seat, both on
   the board and in each player's private notes.
 - A player whose seat is removed becomes a spectator *(assumed)*.
@@ -100,6 +107,8 @@ Items marked *(assumed)* were not stated and need confirming.
 
 - Spectators can join any conversation to listen, without camera or microphone. Others see
   a single eye symbol, however many spectators are listening.
+- Spectators and storytellers can follow a player: they go wherever that player goes. Going somewhere
+  else themselves stops it. Others see them arrive as usual.
 - Storytellers can sound a signal that calls everyone back to the main circle. It does not
   move anyone by itself *(assumed)*.
 
@@ -133,6 +142,7 @@ Items marked *(assumed)* were not stated and need confirming.
   replies separately.
 - The player is notified and can answer any message with any reply: an acknowledgement, yes,
   no, players, roles or custom text. The app does not check that a reply fits the question.
+- Storytellers see whether a message was opened. Players can reopen one and send more replies.
 - Players can reopen the night's messages from a button until the night ends. Storytellers
   can look back at all messages and replies from the whole game.
 - Other players see no sign that someone was sent a message or replied.
@@ -145,6 +155,7 @@ Items marked *(assumed)* were not stated and need confirming.
 
 - Players can text only the seats directly beside them. Dead players are not skipped.
 - It works by day and by night.
+- Messages disappear after 5 minutes.
 - Everyone sees an animation of a message passing between the two seats, but not its
   content. Longer messages look larger and stay visible for longer.
 - This is a deliberate public signal, not a leak under Principle II.

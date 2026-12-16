@@ -29,6 +29,7 @@ The result of combining one pack with one script:
 | Field | Type | Notes |
 |---|---|---|
 | id, owner | ID | The owner is an account |
+| parts | account ID to part | Only `storyteller`, held by the owner, in this feature. Feature 003 adds more |
 | pack, script | content hash | Fixed for the life of the game |
 | seats | ordered list of Seat | The order is the circle, clockwise |
 | mutators | list of role IDs | Outside the circle |
@@ -128,11 +129,13 @@ warnings acknowledged carries it out.
 | Bluff in play | A chosen bluff is in play or not good |
 | Seats without roles | Leaving Setup too early |
 
-Clearing all seats and replacing a game's files also need confirmation.
+Clearing all seats and replacing a game's files also need confirmation, as does shuffling seats after
+Setup. The server supplies the random order, as it does for dealing.
 
 ## Saved game
 
-One row per game, replaced after every confirmed change.
+One row per game, replaced after every confirmed change. The row and its ID outlast a change of files:
+the new game replaces the old one inside it. Feature 003 turns this row into a room.
 
 | Field | Notes |
 |---|---|
@@ -141,11 +144,12 @@ One row per game, replaced after every confirmed change.
 | format version | Lets later releases read older games |
 | state | The whole game, as JSON |
 | recent command IDs | The last 200, so a repeated command has no second effect |
-| last changed | Games untouched for 30 days are deleted |
+| storyteller gone since | Set when the last connected storyteller disconnects and cleared when one returns. On starting, the server fills it in only where it is empty. The row is deleted 15 minutes after this time, but never within a minute of the server starting (FR-044) |
 
 **Rules checked by tests**
 
+- Every command from someone without the storyteller part is refused and changes nothing.
 - Saving and reopening a game at any point gives the same game.
 - A rejected command, or one with unacknowledged warnings, changes nothing.
 - Sending the same command ID twice has one effect.
-- Moving or swapping seats never changes what is attached to them.
+- Moving, swapping or shuffling seats never changes what is attached to them.
