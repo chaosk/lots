@@ -2,9 +2,9 @@
 
 use leptos::html::Input;
 use leptos::prelude::*;
-use lots_types::rooms::command::{Command, Says};
-use lots_types::rooms::content::Character;
-use lots_types::rooms::game::Marker;
+use lots_types::sessions::command::{Command, Says};
+use lots_types::sessions::content::Character;
+use lots_types::sessions::game::Marker;
 use uuid::Uuid;
 
 use super::desk::Desk;
@@ -26,6 +26,13 @@ pub fn Markers(seat: Uuid) -> impl IntoView {
             .chain(board.mutators.iter().cloned())
             .collect::<Vec<_>>()
     });
+    let says_it = move |says| {
+        if desk.runs() {
+            Command::AddMarker { seat, says }
+        } else {
+            Command::AddNote { seat, says }
+        }
+    };
     let groups = move |here: bool| {
         let (content, in_play) = (desk.content(), in_play.get());
         let characters = content.characters.iter().filter(|character| {
@@ -33,14 +40,14 @@ pub fn Markers(seat: Uuid) -> impl IntoView {
         });
         characters
             .filter(|character| in_play.contains(&character.id) == here)
-            .map(|character| view! { <Labels seat character=character.clone()/> })
+            .map(|character| view! { <Labels says_it character=character.clone()/> })
             .collect_view()
     };
     let text = NodeRef::<Input>::new();
     let write = move |event: leptos::ev::SubmitEvent| {
         event.prevent_default();
         let says = Says::Custom { text: typed(text) };
-        desk.send(Command::AddMarker { seat, says });
+        desk.send(says_it(says));
         if let Some(field) = text.get_untracked() {
             field.set_value("");
         }
@@ -65,7 +72,13 @@ pub fn Markers(seat: Uuid) -> impl IntoView {
                 <button type="submit" class="quiet">"Add"</button>
             </form>
             <details>
-                <summary>"Markers of characters not in play"</summary>
+                <summary>
+                    {if desk.runs() {
+                        "Markers of characters not in play"
+                    } else {
+                        "Markers of other characters"
+                    }}
+                </summary>
                 <div class="labels">{move || groups(false)}</div>
             </details>
         </section>
@@ -74,7 +87,10 @@ pub fn Markers(seat: Uuid) -> impl IntoView {
 
 /// One button for everything a character's markers can say.
 #[component]
-fn Labels(seat: Uuid, character: Character) -> impl IntoView {
+fn Labels(
+    says_it: impl Fn(Says) -> Command + Copy + Send + Sync + 'static,
+    character: Character,
+) -> impl IntoView {
     let desk: Desk = expect_context();
     character
         .labels
@@ -86,10 +102,7 @@ fn Labels(seat: Uuid, character: Character) -> impl IntoView {
             };
             let shown = says.clone();
             let add = move |_| {
-                desk.send(Command::AddMarker {
-                    seat,
-                    says: says.clone(),
-                })
+                desk.send(says_it(says.clone()));
             };
             view! {
                 <button type="button" class="label" on:click=add>
@@ -121,17 +134,31 @@ fn Placed(seat: Uuid, marker: Marker) -> impl IntoView {
     view! {
         <li>
             <Pin says=marker.says/>
-            <Choose
-                prompt="Move to…"
-                label=format!("Move {text} to")
-                options=Signal::derive(others)
-                choose=to
-            />
+            {desk
+                .runs()
+                .then(|| {
+                    view! {
+                        <Choose
+                            prompt="Move to…"
+                            label=format!("Move {text} to")
+                            options=Signal::derive(others)
+                            choose=to
+                        />
+                    }
+                })}
             <button
                 type="button"
                 class="quiet"
                 aria-label=format!("Remove {text}")
-                on:click=move |_| desk.send(Command::RemoveMarker { marker: id })
+                on:click=move |_| {
+                    desk.send(
+                        if desk.runs() {
+                            Command::RemoveMarker { marker: id }
+                        } else {
+                            Command::RemoveNote { note: id }
+                        },
+                    )
+                }
             >
                 "Remove"
             </button>

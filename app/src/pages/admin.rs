@@ -388,7 +388,7 @@ pub fn MemberPage() -> impl IntoView {
         };
         news.set(None);
         let request = async move {
-            api::end_member_sessions(id).await?;
+            api::sign_out_member(id).await?;
             api::member(id).await
         };
         task.run(request, move |now| {

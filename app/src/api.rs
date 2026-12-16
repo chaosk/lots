@@ -1,13 +1,16 @@
 //! Requests to the server, and leaving the page. Only the browser makes them.
 
-use lots_types::rooms::{
-    FileDetails, Imported, LibraryEntry, NewPack, NewRoom, NewScript, RoomSummary,
-};
 #[cfg(feature = "hydrate")]
-use lots_types::rooms::{Files, NewFiles, content::Content, random_room_code as clear_room_code};
+use lots_types::sessions::{
+    Entered, Files, NewFiles, VoteSettings, content::Content,
+    random_session_code as clear_session_code,
+};
+use lots_types::sessions::{
+    FileDetails, Imported, LibraryEntry, NewPack, NewScript, NewSession, SessionSummary,
+};
 use lots_types::{
-    ConfirmLinkRequest, EmailLinkRequest, ErrorBody, ErrorCode, Me, Member, MemberDetails, Members,
-    Overview, ServerSettings, Session, UpdateMe, UpdateMember,
+    ConfirmLinkRequest, Device, EmailLinkRequest, ErrorBody, ErrorCode, LinkUsed, Me, Member,
+    MemberDetails, Members, Overview, ServerSettings, UpdateMe, UpdateMember,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -17,16 +20,16 @@ use uuid::Uuid;
 pub type Problem = ErrorBody;
 pub type Answer<T> = Result<T, Problem>;
 
-pub async fn ask_for_link(address: String) -> Answer<()> {
-    send(
-        "POST",
-        "/api/auth/email",
-        Some(&EmailLinkRequest { address }),
-    )
-    .await
+/// `return_page` is where they go on to after signing in.
+pub async fn ask_for_link(address: String, return_page: String) -> Answer<()> {
+    let body = EmailLinkRequest {
+        address,
+        return_page,
+    };
+    send("POST", "/api/auth/email", Some(&body)).await
 }
 
-pub async fn confirm_link(code: String) -> Answer<Me> {
+pub async fn confirm_link(code: String) -> Answer<LinkUsed> {
     let body = ConfirmLinkRequest { code };
     send("POST", "/api/auth/email/confirm", Some(&body)).await
 }
@@ -40,7 +43,10 @@ pub async fn set_name(display_name: String) -> Answer<Me> {
 }
 
 pub async fn add_address(address: String) -> Answer<()> {
-    let body = EmailLinkRequest { address };
+    let body = EmailLinkRequest {
+        address,
+        return_page: "/account".into(),
+    };
     send("POST", "/api/me/methods/email", Some(&body)).await
 }
 
@@ -48,16 +54,16 @@ pub async fn remove_method(id: Uuid) -> Answer<Me> {
     send_empty("DELETE", &format!("/api/me/methods/{id}")).await
 }
 
-pub async fn sessions() -> Answer<Vec<Session>> {
-    send_empty("GET", "/api/me/sessions").await
+pub async fn devices() -> Answer<Vec<Device>> {
+    send_empty("GET", "/api/me/devices").await
 }
 
-pub async fn end_session(id: Uuid) -> Answer<()> {
-    send_empty("DELETE", &format!("/api/me/sessions/{id}")).await
+pub async fn sign_out_device(id: Uuid) -> Answer<()> {
+    send_empty("DELETE", &format!("/api/me/devices/{id}")).await
 }
 
-pub async fn end_all_sessions() -> Answer<()> {
-    send_empty("DELETE", "/api/me/sessions").await
+pub async fn sign_out_everywhere() -> Answer<()> {
+    send_empty("DELETE", "/api/me/devices").await
 }
 
 pub async fn delete_account() -> Answer<()> {
@@ -73,8 +79,8 @@ pub async fn member(id: Uuid) -> Answer<MemberDetails> {
     send_empty("GET", &format!("/api/admin/accounts/{id}")).await
 }
 
-pub async fn end_member_sessions(id: Uuid) -> Answer<()> {
-    send_empty("DELETE", &format!("/api/admin/accounts/{id}/sessions")).await
+pub async fn sign_out_member(id: Uuid) -> Answer<()> {
+    send_empty("DELETE", &format!("/api/admin/accounts/{id}/devices")).await
 }
 
 pub async fn overview() -> Answer<Overview> {
@@ -126,24 +132,48 @@ pub async fn remove_script(id: Uuid) -> Answer<()> {
     send_empty("DELETE", &format!("/api/scripts/{id}")).await
 }
 
-pub async fn rooms() -> Answer<Vec<RoomSummary>> {
-    send_empty("GET", "/api/rooms").await
+pub async fn sessions() -> Answer<Vec<SessionSummary>> {
+    send_empty("GET", "/api/sessions").await
 }
 
-pub async fn create_room(code: String) -> Answer<RoomSummary> {
-    send("POST", "/api/rooms", Some(&NewRoom { code })).await
+pub async fn create_session(code: String) -> Answer<SessionSummary> {
+    send("POST", "/api/sessions", Some(&NewSession { code })).await
 }
 
-pub async fn delete_room(code: String) -> Answer<()> {
-    send_empty("DELETE", &room(&code, "")).await
+pub async fn delete_session(id: Uuid) -> Answer<()> {
+    send_empty("DELETE", &session(id, "")).await
 }
 
-/// A code that nobody can guess, for a new room.
-pub fn random_room_code() -> String {
+/// Opens a session by its code, as a spectator for someone who wasn't in it.
+#[cfg(feature = "hydrate")]
+pub async fn enter_session(code: &str) -> Answer<Entered> {
+    let path = format!("/api/sessions/{}/enter", encode(code));
+    send("POST", &path, Some(&())).await
+}
+
+/// Gives a session another code.
+#[cfg(feature = "hydrate")]
+pub async fn change_code(id: Uuid, code: String) -> Answer<()> {
+    send("PATCH", &session(id, ""), Some(&NewSession { code })).await
+}
+
+/// How this person likes the votes they run.
+#[cfg(feature = "hydrate")]
+pub async fn vote_settings() -> Answer<VoteSettings> {
+    send_empty("GET", "/api/me/vote-settings").await
+}
+
+#[cfg(feature = "hydrate")]
+pub async fn change_vote_settings(settings: VoteSettings) -> Answer<VoteSettings> {
+    send("PATCH", "/api/me/vote-settings", Some(&settings)).await
+}
+
+/// A code that nobody can guess, for a new session.
+pub fn random_session_code() -> String {
     #[cfg(feature = "hydrate")]
     {
         let crypto = leptos::prelude::window().crypto();
-        clear_room_code(|| {
+        clear_session_code(|| {
             let mut byte = [0];
             if let Ok(crypto) = &crypto {
                 let _ = crypto.get_random_values_with_u8_array(&mut byte);
@@ -162,26 +192,26 @@ pub async fn example() -> Answer<Files> {
 }
 
 #[cfg(feature = "hydrate")]
-pub async fn room_content(code: &str) -> Answer<Content> {
-    send_empty("GET", &room(code, "/content")).await
+pub async fn session_content(id: Uuid) -> Answer<Content> {
+    send_empty("GET", &session(id, "/content")).await
 }
 
-/// Gives a room other files, which starts its game over.
+/// Gives a session other files, which starts its game over.
 #[cfg(feature = "hydrate")]
-pub async fn choose_files(code: &str, files: Files, confirmed: bool) -> Answer<()> {
+pub async fn choose_files(id: Uuid, files: Files, confirmed: bool) -> Answer<()> {
     let body = NewFiles { files, confirmed };
-    send("PUT", &room(code, "/content"), Some(&body)).await
+    send("PUT", &session(id, "/content"), Some(&body)).await
 }
 
-fn room(code: &str, rest: &str) -> String {
-    format!("/api/rooms/{}{rest}", encode(code))
+fn session(id: Uuid, rest: &str) -> String {
+    format!("/api/sessions/{id}{rest}")
 }
 
 async fn send_empty<T: DeserializeOwned>(method: &str, path: &str) -> Answer<T> {
     send(method, path, None::<&()>).await
 }
 
-/// Someone whose session has ended, because they were blocked or signed out
+/// Someone whose device was signed out, because they were blocked or signed out
 /// elsewhere, is taken to sign in again.
 async fn send<B: Serialize, T: DeserializeOwned>(
     method: &str,

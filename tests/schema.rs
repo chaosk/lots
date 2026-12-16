@@ -5,6 +5,7 @@ mod support;
 use diesel::QueryableByName;
 use diesel::sql_types::Text;
 use diesel_async::RunQueryDsl;
+use support::TestApp;
 
 #[derive(QueryableByName)]
 struct Column {
@@ -47,4 +48,62 @@ async fn every_described_column_exists_with_its_type() {
         }
     }
     assert!(checked > 40, "read only {checked} columns");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sessions_from_before_there_were_people_still_open() {
+    use diesel_async::SimpleAsyncConnection;
+    let app = TestApp::start().await;
+    let ada = app.signed_in("Ada").await;
+    let session = ada.start_session().await;
+    let mut board = ada.open(&session).await;
+    board.play_to_day().await;
+    let mut before = board.board.clone();
+    // Games weren't counted yet.
+    before.number = 1;
+    board.leave().await;
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    let mut db = app.db().await;
+    for step in [
+        include_str!("../migrations/20261221090000_sessions/down.sql"),
+        include_str!("../migrations/20261220090000_people/down.sql"),
+        include_str!("../migrations/20261220090000_people/up.sql"),
+        include_str!("../migrations/20261221090000_sessions/up.sql"),
+    ] {
+        db.batch_execute(step).await.unwrap();
+    }
+    let board = ada.open(&session).await;
+    assert_eq!(board.board, before);
+    assert!(board.board.managing.as_ref().unwrap().owner);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_newest_migration_can_be_taken_back() {
+    use diesel_async::SimpleAsyncConnection;
+    let app = TestApp::start().await;
+    let ada = app.signed_in("Ada").await;
+    let session = ada.start_session().await;
+    let mut db = app.db().await;
+    let names = "SELECT string_agg(name, ' ' ORDER BY name) AS described FROM (
+            SELECT conname::text AS name FROM pg_constraint
+             WHERE connamespace = current_schema()::regnamespace
+            UNION SELECT indexname::text FROM pg_indexes WHERE schemaname = current_schema()
+            UNION SELECT tgname::text FROM pg_trigger WHERE NOT tgisinternal
+               AND tgrelid IN (SELECT oid FROM pg_class WHERE relnamespace = current_schema()::regnamespace)
+        ) AS all_names";
+    let mut seen = Vec::new();
+    for step in [
+        "",
+        include_str!("../migrations/20261221090000_sessions/down.sql"),
+        include_str!("../migrations/20261221090000_sessions/up.sql"),
+    ] {
+        db.batch_execute(step).await.unwrap();
+        let found: Column = diesel::sql_query(names).get_result(&mut db).await.unwrap();
+        seen.push(found.described);
+    }
+    assert!(seen[1].contains("room_members_pkey") && seen[1].contains("session_ended"));
+    assert!(!seen[0].contains("room"), "{}", seen[0]);
+    assert_eq!(seen[0], seen[2]);
+    // The same device is still signed in, and the session still opens.
+    ada.open(&session).await;
 }

@@ -125,6 +125,18 @@ pub enum Command {
     CancelVote {
         nomination: Uuid,
     },
+    /// Sends the pointer around the circle, or around it again from the start.
+    StartPointer {
+        nomination: Uuid,
+        per_seat_ms: u32,
+        countdown: bool,
+    },
+    PausePointer {
+        nomination: Uuid,
+    },
+    ResumePointer {
+        nomination: Uuid,
+    },
 
     // The timer.
     StartTimer {
@@ -147,6 +159,80 @@ pub enum Command {
     RevealWinner,
     CancelReveal,
     FinishReveal,
+
+    // Running the session.
+    /// Shows every seated player the character they have on the board now. Only
+    /// once each time characters are assigned.
+    SendCharacters,
+    /// Makes the player in this seat a spectator.
+    FreeSeat {
+        seat: Uuid,
+    },
+    /// Keeps newcomers out, or lets them in again.
+    Lock {
+        locked: bool,
+    },
+    RemovePerson {
+        person: Uuid,
+    },
+    LetBackIn {
+        person: Uuid,
+    },
+    Invite {
+        person: Uuid,
+    },
+    TakeBackInvitation {
+        person: Uuid,
+    },
+    StepDown,
+    /// Agrees to a spectator's request to see the board, or declines it.
+    AnswerBoardRequest {
+        person: Uuid,
+        agree: bool,
+    },
+    WithdrawBoard {
+        person: Uuid,
+    },
+    /// The same people in the same places, with nothing left of this game.
+    StartAnotherGame,
+
+    // What others in the session may do. See `Part::allows`.
+    AnswerInvitation {
+        accept: bool,
+    },
+    Sit {
+        seat: Uuid,
+    },
+    AskForBoard,
+    StopAskingForBoard,
+    LeaveSeat,
+    RaiseHand {
+        raised: bool,
+    },
+
+    // A player's own screen, which nobody else ever sees.
+    SetOwnCharacter {
+        character: Option<String>,
+    },
+    SetOwnAlignment {
+        alignment: Option<Side>,
+    },
+    SetOwnBluffs {
+        characters: Vec<String>,
+    },
+    /// What this player thinks of someone else.
+    Suspect {
+        seat: Uuid,
+        character: Option<String>,
+        alignment: Option<Side>,
+    },
+    AddNote {
+        seat: Uuid,
+        says: Says,
+    },
+    RemoveNote {
+        note: Uuid,
+    },
 }
 
 /// What a marker says.
@@ -198,6 +284,8 @@ pub enum Warning {
     ClearsSeats,
     /// The game is already under way.
     ShufflesGame,
+    /// Everything but the people and their places will be gone.
+    ClearsGame,
 }
 
 /// Why a command can't be carried out at all.
@@ -239,6 +327,21 @@ pub enum Rejection {
     RevealOpen,
     NoReveal,
     GameEnded,
+    BadPace,
+    NoPointer,
+    PointerRuns,
+    NotVoting,
+    ChoiceLocked,
+    NoVoteLeft,
+    SeatTaken,
+    HasSeenTheBoard,
+    NotHere,
+    CharactersSent,
+    LastStoryteller,
+    AlreadyStoryteller,
+    NotInvited,
+    NotAsked,
+    NotYou,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -313,6 +416,21 @@ impl fmt::Display for Rejection {
             RevealOpen => "Cancel or finish the final reveal first.",
             NoReveal => "The final reveal hasn't started.",
             GameEnded => "This game has ended.",
+            BadPace => "Choose between half a second and 3 seconds for each player.",
+            NoPointer => "The vote hasn't started.",
+            PointerRuns => "The vote is already running.",
+            NotVoting => "There is no vote to raise your hand in.",
+            ChoiceLocked => "Too late: the pointer has passed you.",
+            NoVoteLeft => "You have used your final vote.",
+            SeatTaken => "Someone else sits there.",
+            HasSeenTheBoard => "You have seen the board, so you can't play until the next game.",
+            NotHere => "That person isn't in this session.",
+            CharactersSent => "These characters have been sent out. Assign them again first.",
+            LastStoryteller => "Invite another storyteller first. A session always has one.",
+            AlreadyStoryteller => "They are already a storyteller.",
+            NotInvited => "The invitation is gone.",
+            NotAsked => "They are no longer asking.",
+            NotYou => "Use \u{201c}Step down\u{201d} or leave the session instead.",
         })
     }
 }

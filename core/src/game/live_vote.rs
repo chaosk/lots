@@ -1,0 +1,257 @@
+//! Votes in which a pointer goes around the circle, and each player's choice
+//! counts as it is when the pointer leaves them.
+
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use super::{Game, Nomination, Outcome, Table, VoteKind, VoteState};
+use crate::command::Rejection;
+
+const COUNTDOWN_MS: i64 = 3_000;
+/// How long the pointer can rest on each player.
+pub const PACE_MS: std::ops::RangeInclusive<u32> = 500..=3_000;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Pointer {
+    /// Clockwise from the player after the nominee, who comes last.
+    pub order: Vec<Uuid>,
+    /// None, or how long everyone can get ready.
+    pub countdown_ms: i64,
+    pub per_seat_ms: i64,
+    pub run: Run,
+    /// How many seats in the order can no longer change their choice.
+    pub locked: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Run {
+    /// When it would have started, had it never been paused.
+    Running {
+        since: i64,
+    },
+    Paused {
+        after_ms: i64,
+    },
+}
+
+impl Pointer {
+    /// Time spent running.
+    pub fn elapsed(&self, now: i64) -> i64 {
+        match self.run {
+            Run::Running { since } => (now - since).max(0),
+            Run::Paused { after_ms } => after_ms,
+        }
+    }
+
+    /// When the pointer leaves a place in the order, in time spent running.
+    fn leaves(&self, place: usize) -> i64 {
+        self.countdown_ms + self.per_seat_ms * (place as i64 + 1)
+    }
+
+    pub fn is_locked(&self, seat: Uuid) -> bool {
+        self.order[..self.locked].contains(&seat)
+    }
+
+    /// Where the pointer is, or nowhere yet during the countdown.
+    pub fn place(&self, now: i64) -> Option<usize> {
+        let moving = self.elapsed(now) - self.countdown_ms;
+        (moving >= 0).then(|| ((moving / self.per_seat_ms) as usize).min(self.order.len() - 1))
+    }
+}
+
+impl Nomination {
+    /// Votes that can no longer change, and those that still can.
+    pub fn counted(&self) -> (u32, u32) {
+        let Some(pointer) = &self.pointer else {
+            return (self.total(), 0);
+        };
+        let locked = self.voters.iter().filter(|seat| pointer.is_locked(**seat));
+        let locked = locked.count() as u32;
+        (locked, self.total() - locked)
+    }
+}
+
+impl Game {
+    fn pointing(&self) -> Option<(&Nomination, &Pointer)> {
+        let vote = self.open_vote()?;
+        Some((vote, vote.pointer.as_ref()?))
+    }
+
+    pub(crate) fn due(&self) -> Option<i64> {
+        let (_, pointer) = self.pointing()?;
+        match pointer.run {
+            Run::Running { since } => Some(since + pointer.leaves(pointer.locked)),
+            Run::Paused { .. } => None,
+        }
+    }
+
+    fn change_open_vote(&mut self, change: impl FnOnce(&mut Nomination)) {
+        let mut votes = self.nominations.iter_mut();
+        if let Some(vote) = votes.find(|vote| vote.state == VoteState::Open) {
+            change(vote);
+        }
+    }
+
+    /// Locks every choice whose time is up. The vote closes with the last one.
+    pub(crate) fn catch_up(&self, now: i64) -> Option<Self> {
+        if self.due()? > now {
+            return None;
+        }
+        let mut game = self.clone();
+        let mut done = None;
+        game.change_open_vote(|vote| {
+            let Some(pointer) = &mut vote.pointer else {
+                return;
+            };
+            let elapsed = pointer.elapsed(now);
+            while pointer.locked < pointer.order.len() && pointer.leaves(pointer.locked) <= elapsed
+            {
+                pointer.locked += 1;
+            }
+            done = (pointer.locked == pointer.order.len()).then_some(vote.id);
+        });
+        if let Some(vote) = done {
+            game.close(vote);
+        }
+        Some(game)
+    }
+
+    /// Pauses a running pointer where it last reached someone. How long ago it
+    /// stopped doesn't matter.
+    pub(crate) fn reopen(&self) -> Option<Self> {
+        let (_, pointer) = self.pointing()?;
+        let Run::Running { .. } = pointer.run else {
+            return None;
+        };
+        let after_ms = match pointer.locked {
+            0 => 0,
+            locked => pointer.leaves(locked - 1),
+        };
+        let mut game = self.clone();
+        game.change_open_vote(|vote| {
+            if let Some(pointer) = &mut vote.pointer {
+                pointer.run = Run::Paused { after_ms };
+            }
+        });
+        Some(game)
+    }
+
+    /// Pauses the pointer, if it runs.
+    pub(crate) fn hold(&self, now: i64) -> Option<Self> {
+        let caught_up = self.catch_up(now);
+        let mut game = caught_up.clone().unwrap_or_else(|| self.clone());
+        let Some((
+            _,
+            Pointer {
+                run: Run::Running { .. },
+                ..
+            },
+        )) = game.pointing()
+        else {
+            return caught_up;
+        };
+        game.change_open_vote(|vote| {
+            if let Some(pointer) = &mut vote.pointer {
+                let after_ms = pointer.elapsed(now);
+                pointer.run = Run::Paused { after_ms };
+            }
+        });
+        Some(game)
+    }
+
+    pub(crate) fn raise_hand(&self, seat: Uuid, raised: bool, now: i64) -> Result<Self, Rejection> {
+        let mut game = self.catch_up(now).unwrap_or_else(|| self.clone());
+        let (vote, pointer) = game.pointing().ok_or(match self.pointing() {
+            // It has just closed.
+            Some(_) => Rejection::ChoiceLocked,
+            None => Rejection::NotVoting,
+        })?;
+        if pointer.is_locked(seat) {
+            return Err(Rejection::ChoiceLocked);
+        }
+        let sitting = game.seat(seat).ok_or(Rejection::NoSuchSeat)?;
+        let spent = sitting.dead && sitting.final_vote_spent;
+        if raised && spent && vote.kind == VoteKind::Execution {
+            return Err(Rejection::NoVoteLeft);
+        }
+        game.change_open_vote(|vote| {
+            vote.voters.retain(|voter| *voter != seat);
+            if raised {
+                vote.voters.push(seat);
+            }
+        });
+        Ok(game)
+    }
+
+    /// Whoever sits here is leaving. What is locked stays.
+    pub(crate) fn lower_hand(&mut self, seat: Uuid, now: i64) {
+        if let Some(caught_up) = self.catch_up(now) {
+            *self = caught_up;
+        }
+        self.change_open_vote(|vote| {
+            let pointer = vote.pointer.as_ref();
+            if pointer.is_some_and(|pointer| !pointer.is_locked(seat)) {
+                vote.voters.retain(|voter| *voter != seat);
+            }
+        });
+    }
+}
+
+impl Table<'_, '_> {
+    pub(super) fn start_pointer(
+        &mut self,
+        nomination: Uuid,
+        per_seat_ms: u32,
+        countdown: bool,
+    ) -> Outcome {
+        if !PACE_MS.contains(&per_seat_ms) {
+            return Err(Rejection::BadPace);
+        }
+        let nominee = self.open(nomination)?.nominee;
+        let mut order: Vec<Uuid> = self.game.seats.iter().map(|seat| seat.id).collect();
+        let place = order.iter().position(|seat| *seat == nominee);
+        order.rotate_left(place.ok_or(Rejection::NoSuchSeat)? + 1);
+        let since = self.given.now;
+        let vote = self.open(nomination)?;
+        vote.voters.clear();
+        vote.pointer = Some(Pointer {
+            order,
+            countdown_ms: if countdown { COUNTDOWN_MS } else { 0 },
+            per_seat_ms: per_seat_ms.into(),
+            run: Run::Running { since },
+            locked: 0,
+        });
+        Ok(())
+    }
+
+    fn pointer(&mut self, nomination: Uuid) -> Result<&mut Pointer, Rejection> {
+        let vote = self.open(nomination)?;
+        vote.pointer.as_mut().ok_or(Rejection::NoPointer)
+    }
+
+    pub(super) fn pause_pointer(&mut self, nomination: Uuid) -> Outcome {
+        let now = self.given.now;
+        let pointer = self.pointer(nomination)?;
+        let after_ms = pointer.elapsed(now);
+        pointer.run = Run::Paused { after_ms };
+        Ok(())
+    }
+
+    pub(super) fn resume_pointer(&mut self, nomination: Uuid) -> Outcome {
+        let now = self.given.now;
+        let pointer = self.pointer(nomination)?;
+        let Run::Paused { after_ms } = pointer.run else {
+            return Err(Rejection::PointerRuns);
+        };
+        pointer.run = Run::Running {
+            since: now - after_ms,
+        };
+        Ok(())
+    }
+}

@@ -9,10 +9,11 @@ use diesel_async::{AsyncConnection, RunQueryDsl};
 use lots_types::ErrorCode;
 
 use super::admin;
-use super::sessions::{self, SignedIn};
+use super::devices::{self, SignedIn};
 use crate::error::{Error, Result};
 use crate::schema::{accounts, email_links, sign_in_methods};
 use crate::serve::Web;
+use crate::sessions;
 
 /// How recently they must have signed in, so that a device left unlocked isn't
 /// enough.
@@ -23,10 +24,15 @@ pub async fn delete(State(web): State<Web>, person: SignedIn) -> Result<Response
         return Err(ErrorCode::FreshSignInNeeded.into());
     }
     let id = person.account.id;
-    web.db
+    let now = web.clock.now();
+    let left = web
+        .db
         .get()
         .await?
         .transaction(async |conn| {
+            // Sessions first, in the order in which a running session locks
+            // things.
+            let left = sessions::leave_every_session(conn, id, now).await?;
             admin::take_turns(conn).await?;
             // Links to sign in belong to an address, not to an account.
             let addresses = sign_in_methods::table
@@ -44,8 +50,9 @@ pub async fn delete(State(web): State<Web>, person: SignedIn) -> Result<Response
             if was_admin == Some(true) {
                 admin::keep_one(conn).await?;
             }
-            Ok::<_, Error>(())
+            Ok::<_, Error>(left)
         })
         .await?;
-    Ok(sessions::signed_out(&web.config))
+    sessions::tell_left(&web, &left);
+    Ok(devices::signed_out(&web.config))
 }

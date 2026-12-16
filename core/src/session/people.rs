@@ -1,0 +1,210 @@
+//! Who is in the session, and where they sit.
+
+use uuid::Uuid;
+
+use super::{Access, Outcome, Person, SEAT_KEPT_MS, Session};
+use crate::command::{Command, Rejection};
+use crate::game::{Game, Given};
+use crate::part::Part;
+
+impl Session {
+    /// Lets someone in as a spectator, if they aren't in yet. `None` if a
+    /// storyteller keeps them out.
+    pub fn enter(&self, who: Uuid, now: i64) -> Option<Self> {
+        let mut session = self.clone();
+        if !self.people.contains_key(&who) {
+            if self.locked || self.removed.contains(&who) {
+                return None;
+            }
+            session.put(who, Part::Spectator, now);
+        }
+        Some(session)
+    }
+
+    /// The session once someone has left it for good. Coming back, they are new,
+    /// except that they have still seen the board.
+    pub fn forget(&self, who: Uuid, now: i64) -> Self {
+        let mut session = self.clone();
+        session.take_out(who, now);
+        session
+    }
+
+    /// The session without any trace of someone whose account is gone. `None` if
+    /// there would be nobody left to run it.
+    pub fn without(&self, who: Uuid, now: i64) -> Option<Self> {
+        let mut session = self.forget(who, now);
+        session.screens.retain(|screen| screen.person != who);
+        session.seen_board.remove(&who);
+        session.removed.remove(&who);
+        let mut tellers = session.people.iter();
+        tellers
+            .any(|(_, person)| person.part == Part::Storyteller)
+            .then_some(session)
+    }
+
+    /// Storytellers, the longest-serving first.
+    fn tellers(&self) -> Vec<Uuid> {
+        let mut tellers: Vec<_> = self
+            .people
+            .iter()
+            .filter(|(_, person)| person.part == Part::Storyteller)
+            .map(|(id, person)| (person.since, *id))
+            .collect();
+        tellers.sort();
+        tellers.into_iter().map(|(_, id)| id).collect()
+    }
+
+    fn put(&mut self, who: Uuid, part: Part, now: i64) {
+        self.leave_the_vote(who, now);
+        self.people.insert(who, Person { part, since: now });
+        if self.owner == who && part != Part::Storyteller {
+            self.pass_on();
+        }
+    }
+
+    fn take_out(&mut self, who: Uuid, now: i64) {
+        self.leave_the_vote(who, now);
+        self.people.remove(&who);
+        self.invited.remove(&who);
+        self.board_access.remove(&who);
+        if self.owner == who {
+            self.pass_on();
+        }
+    }
+
+    /// The session belongs to whoever has been a storyteller for longest.
+    fn pass_on(&mut self) {
+        if let Some(next) = self.tellers().first() {
+            self.owner = *next;
+        }
+    }
+
+    /// Lowers the hand of someone who is leaving a seat, unless it is locked.
+    fn leave_the_vote(&mut self, who: Uuid, now: i64) {
+        if let Some(Part::Player { seat }) = self.part_of(who) {
+            self.game.lower_hand(seat, now);
+        }
+    }
+
+    /// What storytellers do about people.
+    pub(super) fn run(&mut self, who: Uuid, command: &Command, given: &Given) -> Outcome {
+        use Command::*;
+        let now = given.now;
+        let part =
+            |session: &Self, person: &Uuid| session.part_of(*person).ok_or(Rejection::NotHere);
+        match command {
+            FreeSeat { seat } => {
+                let sitter = self.sitter(*seat).ok_or(Rejection::NotHere)?;
+                self.put(sitter, Part::Spectator, now);
+            }
+            Lock { locked } => self.locked = *locked,
+            RemovePerson { person } => {
+                part(self, person)?;
+                if *person == who {
+                    return Err(Rejection::NotYou);
+                }
+                self.take_out(*person, now);
+                self.removed.insert(*person);
+            }
+            LetBackIn { person } => drop(self.removed.remove(person)),
+            Invite { person } => {
+                if part(self, person)? == Part::Storyteller {
+                    return Err(Rejection::AlreadyStoryteller);
+                }
+                self.invited.insert(*person);
+            }
+            TakeBackInvitation { person } => drop(self.invited.remove(person)),
+            StepDown => {
+                if self.tellers().len() < 2 {
+                    return Err(Rejection::LastStoryteller);
+                }
+                self.put(who, Part::Spectator, now);
+            }
+            AnswerBoardRequest { person, agree } => {
+                if self.board_access.get(person) != Some(&Access::Asked) {
+                    return Err(Rejection::NotAsked);
+                }
+                if *agree {
+                    self.board_access.insert(*person, Access::Granted);
+                    self.seen_board.insert(*person);
+                } else {
+                    self.board_access.remove(person);
+                }
+            }
+            WithdrawBoard { person } => {
+                if self.board_access.get(person) != Some(&Access::Granted) {
+                    return Err(Rejection::NotAsked);
+                }
+                self.board_access.remove(person);
+            }
+            _ => return Err(Rejection::NotAllowed),
+        }
+        Ok(())
+    }
+
+    /// What people do about their own part.
+    pub(super) fn move_about(&mut self, who: Uuid, command: &Command, given: &Given) -> Outcome {
+        let now = given.now;
+        match command {
+            Command::Sit { seat } => {
+                if self.game.seat(*seat).is_none() {
+                    return Err(Rejection::NoSuchSeat);
+                }
+                if self.seen_board.contains(&who) {
+                    return Err(Rejection::HasSeenTheBoard);
+                }
+                if let Some(sitter) = self.sitter(*seat) {
+                    let away = given.around.away.get(&sitter);
+                    if away.is_none_or(|since| now - since < SEAT_KEPT_MS) {
+                        return Err(Rejection::SeatTaken);
+                    }
+                    self.put(sitter, Part::Spectator, now);
+                }
+                self.board_access.remove(&who);
+                self.put(who, Part::Player { seat: *seat }, now);
+                if let Some(name) = given.around.names.get(&who) {
+                    self.game.name_seat(*seat, name);
+                }
+                self.take_screen(who, *seat);
+            }
+            Command::LeaveSeat => self.put(who, Part::Spectator, now),
+            Command::AskForBoard => {
+                self.board_access.entry(who).or_insert(Access::Asked);
+            }
+            Command::StopAskingForBoard => {
+                if self.board_access.get(&who) == Some(&Access::Asked) {
+                    self.board_access.remove(&who);
+                }
+            }
+            Command::AnswerInvitation { accept } => {
+                if !self.invited.remove(&who) {
+                    return Err(Rejection::NotInvited);
+                }
+                if *accept {
+                    self.board_access.remove(&who);
+                    self.put(who, Part::Storyteller, now);
+                }
+            }
+            _ => return Err(Rejection::NotAllowed),
+        }
+        Ok(())
+    }
+
+    /// After the game changed: people whose seats are gone stand, and screens
+    /// follow the seats.
+    pub(super) fn follow_the_seats(&mut self, before: &Game, now: i64) {
+        let standing: Vec<Uuid> = self
+            .people
+            .iter()
+            .filter(|(_, person)| match person.part {
+                Part::Player { seat } => self.game.seat(seat).is_none(),
+                _ => false,
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        for person in standing {
+            self.put(person, Part::Spectator, now);
+        }
+        self.tidy_screens(before);
+    }
+}

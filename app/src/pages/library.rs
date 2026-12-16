@@ -1,11 +1,11 @@
-//! Someone's rules packs and scripts. Rooms offer them too, so nobody has to
+//! Someone's rules packs and scripts. Sessions offer them too, so nobody has to
 //! come here to play.
 
 use leptos::html::Textarea;
 use leptos::prelude::*;
 use leptos_meta::Title;
-use lots_types::rooms::content::Problem;
-use lots_types::rooms::{Imported, LibraryEntry};
+use lots_types::sessions::content::Problem;
+use lots_types::sessions::{Imported, LibraryEntry};
 use uuid::Uuid;
 
 use super::{ForMembers, Task, Trouble};

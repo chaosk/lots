@@ -13,7 +13,7 @@ Decisions from features 001 to 003 still apply.
 
 ## Saving messages
 
-- **Decision**: The current night's messages are saved in the room's state. When the next night begins,
+- **Decision**: The current night's messages are saved in the session's state. When the next night begins,
   they move to a history table in the same transaction. Storytellers load earlier nights when they
   open the history.
 - **Rationale**: The state stays small however long the game is, and going back to the night within the

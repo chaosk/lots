@@ -38,6 +38,10 @@ pub fn Circle(
     #[prop(into)] name: Callback<Uuid, String>,
     #[prop(into)] class: Callback<Uuid, String>,
     #[prop(into)] chosen: Signal<Option<Uuid>>,
+    /// The place of the seat that a hand points at. It may be more than there
+    /// are, after going around.
+    #[prop(optional, into)]
+    hand: Signal<Option<usize>>,
     children: Children,
 ) -> impl IntoView {
     let ring = NodeRef::<Div>::new();
@@ -166,7 +170,7 @@ pub fn Circle(
                 .and_then(|place| layout.with(|layout| layout.places.get(place).copied()))
                 .unwrap_or_default()
         });
-        // Towards the middle, where a seat's markers have room.
+        // Towards the middle, where a seat's markers have session.
         let inward = move |part: fn(Point) -> f64| {
             move || {
                 let (at, centre) = (spot.get(), layout.with(|layout| layout.centre));
@@ -231,6 +235,22 @@ pub fn Circle(
             })
         })
     };
+    let pointing = Memo::new(move |_| hand.get().is_some());
+    let turned = move || {
+        let count = seats.with(Vec::len).max(1);
+        let turn = hand.get().unwrap_or_default() as f64 / count as f64;
+        format!("rotate({:.2}deg)", turn * 360.0)
+    };
+    // From the middle to where the seats begin.
+    let reach = move || {
+        layout.with(|layout| {
+            let top = layout
+                .places
+                .first()
+                .map_or(0.0, |top| layout.centre.y - top.y);
+            format!("{:.1}px", (top - layout.token * 0.68).max(0.0))
+        })
+    };
     view! {
         <div
             class="ring"
@@ -238,6 +258,9 @@ pub fn Circle(
             node_ref=ring
             style:--token=move || format!("{:.1}px", layout.with(|layout| layout.token))
         >
+            <Show when=move || pointing.get()>
+                <span class="hand" style:height=reach style:transform=turned></span>
+            </Show>
             <div class="middle">{children()}</div>
             <Show when=move || size.get().0 != 0.0>
                 <For each=move || seats.get() key=|id| *id children=seat/>

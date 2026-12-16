@@ -26,13 +26,13 @@ Every story depends on this phase.
 - [X] T011 Turn every error into the statuses and codes in contracts/http.md in `src/error.rs`
 - [X] T012 [P] Create random codes and their hashes in `src/accounts/codes.rs`
 - [X] T013 Build the test setup, with its own Postgres schema per test and a controllable clock, in `tests/support/mod.rs`
-- [X] T014 Write failing tests for session expiry, sign-out and refusal of requests from other sites in `tests/sessions.rs`
-- [X] T015 Implement sessions, the cookie and the signed-in check, following `data-model.md` Session.code hash and Session.last used at, in `src/accounts/sessions.rs`
+- [X] T014 Write failing tests for devices that are signed out with time, sign-out and refusal of requests from other sites in `tests/devices.rs`
+- [X] T015 Implement signed-in devices, the cookie and the signed-in check, following `data-model.md` Device.code hash and Device.last used at, in `src/accounts/devices.rs`
 - [X] T016 Refuse changes that do not come from the LOTS address in `src/accounts/origin.rs`
 - [X] T017 Implement request limits, reading the network address only through trusted proxies, in `src/accounts/limits.rs`
 - [X] T018 Build the page shell with routing, a content security policy, request handling and error messages in `app/src/lib.rs` and `app/src/api.rs`, started by `frontend/src/lib.rs`
 
-**Checkpoint**: The server runs, serves an empty app and passes its session tests.
+**Checkpoint**: The server runs, serves an empty app and passes its sign-in tests.
 
 ## Phase 3: Email links (User Story 3, P1)
 
@@ -57,7 +57,7 @@ This comes before User Story 1 because creating an account needs a working sign-
 
 - [X] T025 [P] [US1] Write failing tests for first sign-in, returning without a name and name rules in `tests/welcome.rs`
 - [X] T026 [US1] Implement reading the account and setting its name, following `data-model.md` Account.display name, in `src/accounts/profile.rs`
-- [X] T027 [US1] Require a name before any other signed-in request in `src/accounts/sessions.rs`
+- [X] T027 [US1] Require a name before any other signed-in request in `src/accounts/devices.rs`
 - [X] T028 [US1] Build the welcome page in `app/src/pages/welcome.rs`
 - [X] T029 [US1] Test sign-up, leaving early and returning in `e2e/tests/welcome.spec.ts`
 
@@ -85,7 +85,7 @@ This comes before User Story 1 because creating an account needs a working sign-
 
 - [X] T035 [P] [US4] Write failing tests for linking, methods already in use, removing the last method and signing out everywhere in `tests/manage_account.rs`
 - [X] T036 [US4] Implement linking and removing methods in `src/accounts/methods.rs`
-- [X] T037 [US4] List and end sessions, following `data-model.md` Session.device description, in `src/accounts/sessions.rs`
+- [X] T037 [US4] List and sign out devices, following `data-model.md` Device.name, in `src/accounts/devices.rs`
 - [X] T038 [US4] Build the account page in `app/src/pages/account.rs`
 - [X] T039 [US4] Test linking and signing out everywhere in `e2e/tests/account.spec.ts`
 
@@ -109,7 +109,7 @@ This comes before User Story 1 because creating an account needs a working sign-
 **Independent test**: Delete an account and confirm that its details are gone and its sign-in no longer opens it.
 
 - [X] T046 [P] [US6] Write failing tests for deletion, the recent sign-in check and the last admin in `tests/delete_account.rs`
-- [X] T047 [US6] Implement deletion, following `data-model.md` Session.signed in at, in `src/accounts/delete.rs`
+- [X] T047 [US6] Implement deletion, following `data-model.md` Device.signed in at, in `src/accounts/delete.rs`
 - [X] T048 [US6] Add deletion, with an explanation and confirmation, to `app/src/pages/account.rs`
 
 ## Phase 9: Finish

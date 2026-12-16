@@ -8,4 +8,5 @@ pub mod command;
 pub mod content;
 pub mod game;
 pub mod part;
+pub mod session;
 pub mod view;

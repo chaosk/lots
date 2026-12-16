@@ -14,15 +14,15 @@ The behaviour comes from the owner's description in [remote-play-notes.md](../..
 
 ### User Story 1 - Talk and see each other in the main circle (Priority: P1)
 
-Everyone in the room meets in the main circle. Players and storytellers talk, with or without cameras.
+Everyone in the session meets in the main circle. Players and storytellers talk, with or without cameras.
 
 **Why this priority**: The game is a conversation. Everything else here builds on it.
 
-**Independent Test**: Put ten players, a storyteller and a spectator in a room and hold a conversation.
+**Independent Test**: Put ten players, a storyteller and a spectator in a session and hold a conversation.
 
 **Acceptance Scenarios**:
 
-1. **Given** someone enters a room, **When** it opens, **Then** they hear the main circle. Their microphone and camera stay off until they turn them on.
+1. **Given** someone enters a session, **When** it opens, **Then** they hear the main circle. Their microphone and camera stay off until they turn them on.
 2. **Given** a player or storyteller, **When** they first turn on a microphone or camera, **Then** they can choose the device and check it before others hear or see them.
 3. **Given** someone speaks, **When** others look at the circle, **Then** they see who is speaking, and cameras appear at their owners' seats.
 4. **Given** someone has no microphone or refuses access to it, **When** they play, **Then** they can still listen and use the rest of the app.
@@ -44,7 +44,7 @@ Players go to public locations or invite each other to private chats.
 1. **Given** it is day, **When** a player chooses a public location, **Then** they move there at once, without asking.
 2. **Given** it is day, **When** a player invites someone to a private chat, **Then** that person is notified and can accept or decline. If they accept, both move to the chat.
 3. **Given** a conversation away from the main circle, **When** people outside it speak or listen, **Then** neither group hears or sees the other.
-4. **Given** any conversation by day, **When** anyone in the room looks, **Then** they see who is in it.
+4. **Given** any conversation by day, **When** anyone in the session looks, **Then** they see who is in it.
 5. **Given** a private chat, **When** another player asks to join, **Then** anyone in it can let them in.
 6. **Given** someone is in a conversation, **When** they go to another place, **Then** they leave the first. A person is in one conversation at a time.
 7. **Given** everyone has left a private chat, **When** the last person goes, **Then** it no longer exists.
@@ -121,7 +121,7 @@ Spectators and storytellers follow a player from conversation to conversation.
 2. **Given** someone is following, **When** they go somewhere else themselves, **Then** the following stops and they stay where they chose to go.
 3. **Given** a storyteller follows a player into a chat, **When** they arrive, **Then** everyone there sees them, as on any visit. A spectator shows only as the eye.
 4. **Given** it is night, **When** the followed player talks privately with a storyteller, **Then** spectators following them are not taken along and see no sign of it, and their following continues by day. A storyteller following them goes along, and is seen there.
-5. **Given** the followed player leaves their seat or the room, **When** that happens, **Then** the following stops and the follower is told.
+5. **Given** the followed player leaves their seat or the session, **When** that happens, **Then** the following stops and the follower is told.
 
 ### Edge Cases
 
@@ -129,14 +129,14 @@ Spectators and storytellers follow a player from conversation to conversation.
 - **Two people invite each other at once**: they end up in one chat.
 - **Someone accepts after the chat has ended**: they stay where they are and are told.
 - **Someone loses the connection in a chat**: they return to it if it still exists, otherwise to the main circle.
-- **Someone has the room open on two devices**: they hear and speak on the one they used last, so that there is no echo.
+- **Someone has the session open on two devices**: they hear and speak on the one they used last, so that there is no echo.
 - **A nomination starts while someone is being invited or asking to join**: the request ends without an answer.
 - **A nomination is finished or cancelled**: people stay in the main circle and can leave it again. Nobody is sent back to where they were.
 - **A dead player**: they can talk and move like anyone else.
 - **A player's microphone was on when a night chat began**: the main circle hears them fall silent, as it would for anyone who stops talking, and the app shows no other sign.
 - **A storyteller takes a player's request while already in a chat**: they leave that chat first.
 - **Several players ask for a storyteller at night**: storytellers see a list. Each player sees only their own request, and not how many others there are.
-- **The voice server is down**: the room says so, and everything else works.
+- **The voice server is down**: the session says so, and everything else works.
 
 ## Requirements *(mandatory)*
 
@@ -144,7 +144,7 @@ Spectators and storytellers follow a player from conversation to conversation.
 
 **Talking**
 
-- **FR-001**: Everyone in a room MUST be in exactly one conversation: the main circle, a public location or a private chat.
+- **FR-001**: Everyone in a session MUST be in exactly one conversation: the main circle, a public location or a private chat.
 - **FR-002**: Players and storytellers MUST be able to use a microphone and camera. Both MUST be off on entering and turned on only by their owner.
 - **FR-003**: People MUST be able to choose and test their devices, and set each other person's volume for themselves.
 - **FR-004**: Sound and pictures MUST be sent only to people in the same conversation. Hiding them after sending does not count.
@@ -219,7 +219,7 @@ Spectators and storytellers follow a player from conversation to conversation.
 
 ## Assumptions
 
-- Remote rooms (003) come first. Night communication (004) is separate and can be used during a night chat.
+- Remote sessions (003) come first. Night communication (004) is separate and can be used during a night chat.
 - The owner confirmed on 2026-12-16 that everyone returns to the main circle when night begins, that players cannot chat privately with each other at night, that the call-back signal moves nobody, and that a nomination moves everyone back.
 - People stay in the main circle until the nomination is finished or cancelled, as the owner confirmed.
 - One person in a private chat is enough to let someone in.

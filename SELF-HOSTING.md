@@ -63,9 +63,9 @@ lots.example.org {
 }
 ```
 
-Rooms use WebSocket connections under `/api/rooms/`. Caddy passes them on without more settings.
+Sessions use WebSocket connections under `/api/sessions/`. Caddy passes them on without more settings.
 Other web servers may need them switched on, and must keep the `Origin` header. If boards never get
-past "Opening the room…", look there first.
+past "Opening the session…", look there first.
 
 LOTS limits sign-in requests by network address, so it must know which connections come from your
 proxy. Docker shows them as coming from its own network. Find that network with:
@@ -85,11 +85,11 @@ database and start again. Choose other admins on the Admin page.
 
 Anyone who can open your server can sign up. Admins can pause sign-ups and block members.
 
-## Rooms are temporary
+## Sessions are temporary
 
-A room is deleted 15 minutes after its storyteller leaves, whether a game is being played or not.
-Stopping LOTS loses nothing that was confirmed, and after a restart there is at least a minute to
-come back. Rules packs and scripts stay until their owner deletes them.
+A session is deleted 15 minutes after its last storyteller leaves, whether a game is being played or
+not. Stopping LOTS loses nothing that was confirmed, and after a restart there is at least a minute
+to come back. Rules packs and scripts stay until their owner deletes them.
 
 Character pictures come from the addresses in people's scripts, so browsers load them from those sites.
 

@@ -1,7 +1,7 @@
 <!--
 Sync Impact Report
-- Version change: 1.0.0 -> 1.0.1 (asked for by the owner)
-- Wording only: "character" instead of "role", because the app has one word for it
+- Version change: 1.0.1 -> 1.0.2 (asked for by the owner)
+- Wording only: "session" instead of "room", because the app has one word for it
 - Principles: I-VII, unchanged in meaning
 - Deferred: none
 -->
@@ -65,13 +65,13 @@ social deduction games. It supplies the mechanics. Groups supply the content.
 
 **Why**: The main goal is to make it easy to put new game rules into the same app.
 
-### V. Rooms Are Independent
+### V. Sessions Are Independent
 
-- Each game room MUST have one authoritative owner of its state and share no mutable
-  in-memory state with other rooms.
-- Every confirmed game change MUST be saved, so that any server can resume the room.
-- Features MUST NOT assume that all rooms live on one server.
-- Accounts, content ownership and room membership MUST use stable IDs, so moderation,
+- Each game session MUST have one authoritative owner of its state and share no mutable
+  in-memory state with other sessions.
+- Every confirmed game change MUST be saved, so that any server can resume the session.
+- Features MUST NOT assume that all sessions live on one server.
+- Accounts, content ownership and session membership MUST use stable IDs, so moderation,
   quotas and blocking can be added later.
 
 **Why**: v1 serves one group. Growth should mean more servers, not a redesign.
@@ -111,4 +111,4 @@ social deduction games. It supplies the mechanics. Groups supply the content.
   removing or redefining a principle, MINOR for additions, PATCH for wording.
 - Reviews MUST check compliance. Exceptions MUST be written down in the feature's plan.
 
-**Version**: 1.0.1 | **Ratified**: 2026-12-16 | **Last Amended**: 2026-12-16
+**Version**: 1.0.2 | **Ratified**: 2026-12-16 | **Last Amended**: 2026-12-16

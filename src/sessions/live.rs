@@ -1,0 +1,881 @@
+//! Sessions with someone connected. One task owns each: it alone changes the
+//! session, saves it, and tells everyone in it.
+
+use std::collections::{BTreeSet, HashMap};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use chrono::{DateTime, Utc};
+use lots_core::command::{Refusal, Rejection};
+use lots_core::game::Given;
+use lots_core::part::Part;
+use lots_core::session::{Around, Session};
+use lots_core::view::View;
+use lots_types::ErrorCode;
+use lots_types::sessions::{Asked, CHAT_MAX, ChatMessage, NewMessage, Told, closed};
+use tokio::sync::{broadcast, mpsc, oneshot};
+use tokio::time::MissedTickBehavior;
+use uuid::Uuid;
+
+use super::chat::{self, Reader};
+use super::store::{self, Saved};
+use super::sweep;
+use crate::accounts::devices;
+use crate::error::{Error, Result};
+use crate::serve::Web;
+
+/// How often everyone's access is checked, in case a notice was missed.
+/// People lose access within five seconds.
+const CHECK_EVERY: Duration = Duration::from_secs(3);
+/// Commands remembered, so that one sent again has no second effect.
+const REMEMBERED: usize = 200;
+/// The most people in a session who aren't in a seat and don't run it.
+const MOST_SPECTATORS: usize = 50;
+/// How many windows one person can have a session open in.
+const MOST_WINDOWS: usize = 5;
+/// Messages to players and spectators are filled up to a multiple of this, so
+/// that their length says less.
+const EVEN_LENGTH: usize = 256;
+/// What may wait for a slow browser before it has to connect again.
+const WAITING: usize = 64;
+
+/// The sessions that this server runs.
+#[derive(Clone)]
+pub struct Sessions(Arc<Inner>);
+
+struct Inner {
+    started_at: DateTime<Utc>,
+    running: Mutex<HashMap<Uuid, mpsc::UnboundedSender<Request>>>,
+    /// Devices that were just signed out.
+    ended: broadcast::Sender<Uuid>,
+}
+
+/// Someone with a session open.
+#[derive(Clone, Copy)]
+pub struct Viewer {
+    pub account: Uuid,
+    pub device: Uuid,
+}
+
+/// What an open connection is sent.
+pub enum Out {
+    Text(String),
+    /// The last thing, with one of the codes in [`closed`].
+    Close(u16),
+}
+
+enum Request {
+    Join {
+        viewer: Viewer,
+        joined: oneshot::Sender<Result<(u64, mpsc::Receiver<Out>)>>,
+    },
+    Leave(u64),
+    /// Lets someone in who isn't in the session yet.
+    Enter {
+        account: Uuid,
+        entered: oneshot::Sender<Result<()>>,
+    },
+    Say {
+        connection: u64,
+        message: NewMessage,
+        done: oneshot::Sender<()>,
+    },
+    /// Something about the session may have changed in the database.
+    Look,
+    Do {
+        connection: u64,
+        asked: Asked,
+        done: oneshot::Sender<()>,
+    },
+    /// Closes every connection with this code.
+    Stop(u16),
+}
+
+/// An open connection's end of the line. Dropping it leaves the session.
+pub struct Connection {
+    id: u64,
+    session: mpsc::UnboundedSender<Request>,
+    pub out: mpsc::Receiver<Out>,
+}
+
+impl Connection {
+    /// Waits until the command has been answered, so one browser can't pile up
+    /// work.
+    pub async fn ask(&self, asked: Asked) {
+        self.request(|connection, done| Request::Do {
+            connection,
+            asked,
+            done,
+        })
+        .await;
+    }
+
+    pub async fn say(&self, message: NewMessage) {
+        self.request(|connection, done| Request::Say {
+            connection,
+            message,
+            done,
+        })
+        .await;
+    }
+
+    async fn request(&self, request: impl FnOnce(u64, oneshot::Sender<()>) -> Request) {
+        let (done, answered) = oneshot::channel();
+        let request = request(self.id, done);
+        if self.session.send(request).is_ok() {
+            let _ = answered.await;
+        }
+    }
+}
+
+impl Drop for Connection {
+    fn drop(&mut self) {
+        let _ = self.session.send(Request::Leave(self.id));
+    }
+}
+
+impl Sessions {
+    pub fn new(started_at: DateTime<Utc>) -> Self {
+        Self(Arc::new(Inner {
+            started_at,
+            running: Mutex::default(),
+            ended: broadcast::Sender::new(1024),
+        }))
+    }
+
+    pub fn started_at(&self) -> DateTime<Utc> {
+        self.0.started_at
+    }
+
+    fn running(&self) -> MutexGuard<'_, HashMap<Uuid, mpsc::UnboundedSender<Request>>> {
+        self.0
+            .running
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Closes the boards on a device that was signed out.
+    pub fn device_signed_out(&self, device: Uuid) {
+        let _ = self.0.ended.send(device);
+    }
+
+    /// Closes every connection to a session that was deleted, or has other files.
+    pub fn stop(&self, session: Uuid, code: u16) {
+        self.send(session, Request::Stop(code));
+    }
+
+    /// Makes a session notice its new code.
+    pub fn look(&self, session: Uuid) {
+        self.send(session, Request::Look);
+    }
+
+    fn send(&self, session: Uuid, request: Request) {
+        if let Some(running) = self.running().get(&session) {
+            let _ = running.send(request);
+        }
+    }
+
+    /// Asks a session something, and opens it for that if it isn't yet.
+    async fn request<T>(
+        &self,
+        web: &Web,
+        session: Uuid,
+        request: impl Fn(oneshot::Sender<Result<T>>) -> Request,
+    ) -> Result<(T, mpsc::UnboundedSender<Request>)> {
+        // A session that is just being put away doesn't answer. Asking again
+        // opens it afresh.
+        for _ in 0..10 {
+            let (reply, answer) = oneshot::channel();
+            let running = self.find_or_run(web, session);
+            if running.send(request(reply)).is_ok()
+                && let Ok(answer) = answer.await
+            {
+                return answer.map(|answer| (answer, running));
+            }
+        }
+        Err(Error::Internal(format!("session {session} would not open")))
+    }
+
+    /// Connects someone who is in the session.
+    pub async fn join(&self, web: &Web, session: Uuid, viewer: Viewer) -> Result<Connection> {
+        let request = |joined| Request::Join { viewer, joined };
+        let ((id, out), session) = self.request(web, session, request).await?;
+        Ok(Connection { id, session, out })
+    }
+
+    /// Lets someone in, unless a storyteller keeps them out.
+    pub async fn enter(&self, web: &Web, session: Uuid, account: Uuid) -> Result<()> {
+        let request = |entered| Request::Enter { account, entered };
+        self.request(web, session, request).await.map(drop)
+    }
+
+    fn find_or_run(&self, web: &Web, session: Uuid) -> mpsc::UnboundedSender<Request> {
+        let mut running = self.running();
+        if let Some(found) = running.get(&session).filter(|found| !found.is_closed()) {
+            return found.clone();
+        }
+        let (requests, waiting) = mpsc::unbounded_channel();
+        running.insert(session, requests.clone());
+        tokio::spawn(run(web.clone(), session, requests.clone(), waiting));
+        requests
+    }
+}
+
+async fn run(
+    web: Web,
+    id: Uuid,
+    own: mpsc::UnboundedSender<Request>,
+    mut requests: mpsc::UnboundedReceiver<Request>,
+) {
+    let ended = web.sessions.0.ended.subscribe();
+    let loaded = async { store::load(&mut *web.db.get().await?, id).await }.await;
+    let refusal = match loaded {
+        Ok(Some(saved)) => {
+            let live = Live {
+                web: &web,
+                saved,
+                around: Around::default(),
+                windows: HashMap::new(),
+                next: 0,
+            };
+            live.serve(&mut requests, ended).await;
+            None
+        }
+        Ok(None) => Some(None),
+        Err(err) => Some(Some(err.to_string())),
+    };
+    {
+        let mut running = web.sessions.running();
+        if running.get(&id).is_some_and(|one| one.same_channel(&own)) {
+            running.remove(&id);
+        }
+        requests.close();
+    }
+    // Whoever asks from now on gets another task. Whoever asked in between is
+    // told why this one couldn't help, or tries again.
+    while let Ok(request) = requests.try_recv() {
+        let Some(refusal) = &refusal else {
+            continue;
+        };
+        let refusal = match refusal {
+            None => ErrorCode::NotFound.into(),
+            Some(why) => Error::Internal(why.clone()),
+        };
+        match request {
+            Request::Join { joined, .. } => drop(joined.send(Err(refusal))),
+            Request::Enter { entered, .. } => drop(entered.send(Err(refusal))),
+            _ => {}
+        }
+    }
+}
+
+struct Live<'a> {
+    web: &'a Web,
+    saved: Saved,
+    around: Around,
+    windows: HashMap<u64, Window>,
+    next: u64,
+}
+
+/// One connection. The same person can have several.
+struct Window {
+    viewer: Viewer,
+    out: mpsc::Sender<Out>,
+    /// Views sent, and what the last one showed.
+    sent: u64,
+    last: Option<(View, String)>,
+    /// Whose chat they were last sent: for whom, and of which game.
+    chat: Option<(Reader, u32)>,
+}
+
+impl Window {
+    fn close(&self, code: u16) {
+        // If there is no session, dropping this end closes it too.
+        let _ = self.out.try_send(Out::Close(code));
+    }
+
+    /// False if the browser doesn't keep up.
+    fn tell(&self, told: &Told) -> bool {
+        let Ok(mut text) = serde_json::to_string(told) else {
+            return false;
+        };
+        if !matches!(&self.last, Some((View::Storyteller(_), _))) {
+            let length = text.len().next_multiple_of(EVEN_LENGTH);
+            text.extend(std::iter::repeat_n(' ', length - text.len()));
+        }
+        self.out.try_send(Out::Text(text)).is_ok()
+    }
+}
+
+/// Everyone has to close, with this code.
+struct Stopped(u16);
+
+type Going = std::result::Result<(), Stopped>;
+
+impl Live<'_> {
+    async fn serve(
+        mut self,
+        requests: &mut mpsc::UnboundedReceiver<Request>,
+        mut ended: broadcast::Receiver<Uuid>,
+    ) {
+        let now = self.now();
+        let people = self.saved.session.people.keys();
+        self.around.away = people.map(|person| (*person, now)).collect();
+        let mut check = tokio::time::interval(CHECK_EVERY);
+        check.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        check.reset();
+        let mut going = match self.saved.session.reopen() {
+            Some(session) => self.keep(session).await,
+            None => Ok(()),
+        };
+        self.learn_names().await;
+        loop {
+            if going.is_ok() {
+                going = self.settle().await;
+            }
+            if let Err(Stopped(code)) = going {
+                for (_, window) in self.windows.drain() {
+                    window.close(code);
+                }
+                return;
+            }
+            let wait = self.until_due();
+            going = tokio::select! {
+                request = requests.recv() => match request {
+                    Some(request) => self.answer(request).await,
+                    None => break,
+                },
+                device = ended.recv() => match device {
+                    Ok(device) => {
+                        self.close_windows(|viewer| viewer.device == device);
+                        Ok(())
+                    }
+                    // Some notices were lost, so look at everyone.
+                    Err(_) => self.check().await,
+                },
+                () = wait => self.catch_up().await,
+                _ = check.tick() => self.check().await,
+            };
+            if self.windows.is_empty() {
+                break;
+            }
+        }
+        // The next task to open this session reads what this one wrote, so this
+        // has to happen first.
+        let _ = self.settle().await;
+    }
+
+    fn now(&self) -> i64 {
+        self.web.clock.now().timestamp_millis()
+    }
+
+    /// Waits until a choice in a vote locks, or forever.
+    fn until_due(&self) -> impl Future<Output = ()> + use<> {
+        let wait = self.saved.session.due().map(|due| due - self.now());
+        async move {
+            match wait {
+                Some(wait) => {
+                    let wait = wait.max(0).unsigned_abs();
+                    tokio::time::sleep(Duration::from_millis(wait)).await;
+                }
+                None => std::future::pending().await,
+            }
+        }
+    }
+
+    async fn catch_up(&mut self) -> Going {
+        match self.saved.session.catch_up(self.now()) {
+            Some(session) => self.keep(session).await,
+            None => Ok(()),
+        }
+    }
+
+    /// Saves what happened by itself.
+    async fn keep(&mut self, session: Session) -> Going {
+        let recent = self.saved.recent.clone();
+        match self.save(session, recent).await {
+            Ok(()) => Ok(()),
+            Err(unsaved) => Err(unsaved.stopped()),
+        }
+    }
+
+    async fn save(
+        &mut self,
+        session: Session,
+        recent: Vec<Uuid>,
+    ) -> std::result::Result<(), Unsaved> {
+        let saved = &mut self.saved;
+        let mut conn = self.web.db.get().await.map_err(Error::from)?;
+        let states = (&saved.session, &session);
+        if !store::save(&mut conn, saved.id, saved.version, states, &recent).await? {
+            return Err(Unsaved::Overtaken);
+        }
+        saved.version += 1;
+        saved.session = session;
+        saved.recent = recent;
+        Ok(())
+    }
+
+    /// Follows whoever came and went, and shows everyone what changed.
+    async fn settle(&mut self) -> Going {
+        let now = self.web.clock.now();
+        let here: BTreeSet<Uuid> = self.windows.values().map(|w| w.viewer.account).collect();
+        for person in self.saved.session.people.keys() {
+            if here.contains(person) {
+                self.around.away.remove(person);
+            } else {
+                let away = self.around.away.entry(*person);
+                away.or_insert(now.timestamp_millis());
+            }
+        }
+        let session = &self.saved.session;
+        let running = here
+            .iter()
+            .any(|one| session.part_of(*one) == Some(Part::Storyteller));
+        if running != self.saved.gone_since.is_none() {
+            let noted = async {
+                let mut conn = self.web.db.get().await?;
+                if running {
+                    store::storyteller_here(&mut conn, self.saved.id).await
+                } else {
+                    store::storyteller_gone(&mut conn, self.saved.id, now).await
+                }
+            };
+            match noted.await {
+                Ok(()) => self.saved.gone_since = (!running).then_some(now),
+                // The next time tries again.
+                Err(err) => tracing::warn!("a session's countdown could not change: {err}"),
+            }
+        }
+        if !running && let Some(session) = self.saved.session.hold(now.timestamp_millis()) {
+            self.keep(session).await?;
+        }
+        let ends = self
+            .saved
+            .gone_since
+            .map(|gone| sweep::deleted_at(self.web, gone));
+        self.around.ends_at = ends.map(|ends| ends.timestamp_millis());
+        self.show();
+        self.show_chat().await;
+        Ok(())
+    }
+
+    /// Who someone is in the chat. Players have no part in it.
+    fn reader(&self, account: Uuid) -> Option<Reader> {
+        match self.saved.session.part_of(account)? {
+            Part::Storyteller => Some(Reader::Storyteller),
+            Part::Player { .. } => None,
+            Part::Spectator => Some(Reader::Spectator),
+        }
+    }
+
+    /// Sends what was said so far to whoever has just come to the chat.
+    async fn show_chat(&mut self) {
+        let game = self.saved.session.number;
+        let mut new = Vec::new();
+        for (id, window) in &self.windows {
+            let chat = self.reader(window.viewer.account).map(|one| (one, game));
+            if window.chat != chat {
+                new.push((*id, chat));
+            }
+        }
+        for (id, chat) in new {
+            let history = async {
+                let Some((reader, _)) = chat else {
+                    return Ok(None);
+                };
+                let mut conn = self.web.db.get().await?;
+                let now = self.web.clock.now();
+                let messages = chat::history(&mut conn, self.saved.id, reader, now).await?;
+                Ok::<_, Error>(Some(messages))
+            };
+            let history = history.await;
+            let Some(window) = self.windows.get_mut(&id) else {
+                continue;
+            };
+            match history {
+                Ok(messages) => {
+                    // Nothing is said if there is nothing to take back.
+                    let before = window.chat.is_some();
+                    window.chat = chat;
+                    if let Some(messages) = messages.filter(|all| before || !all.is_empty()) {
+                        window.tell(&Told::Chat {
+                            afresh: true,
+                            messages,
+                        });
+                    }
+                }
+                Err(err) => tracing::warn!("a chat could not be read: {err}"),
+            }
+        }
+    }
+
+    async fn say(&mut self, connection: u64, message: NewMessage) {
+        let Some(window) = self.windows.get(&connection) else {
+            return;
+        };
+        let (viewer, command_id) = (window.viewer, message.id);
+        let told = match self.try_to_say(viewer.account, message).await {
+            Ok(None) => Told::Accepted { command_id },
+            Ok(Some(reason)) => Told::Rejected {
+                command_id,
+                reason: reason.into(),
+            },
+            Err(err) => {
+                tracing::error!("a message was not kept: {err}");
+                Told::Rejected {
+                    command_id,
+                    reason: ErrorCode::ServerError.message().into(),
+                }
+            }
+        };
+        if let Some(window) = self.windows.get(&connection) {
+            window.tell(&told);
+        }
+    }
+
+    /// Passes a message on, or says why not.
+    async fn try_to_say(&self, from: Uuid, new: NewMessage) -> Result<Option<&'static str>> {
+        if self.reader(from).is_none() {
+            return Ok(Some("Only spectators and storytellers can write here."));
+        }
+        let text = new.chat.trim();
+        let length = text.chars().count();
+        if length == 0 || length > CHAT_MAX || text.chars().any(char::is_control) {
+            return Ok(Some("Write 1 to 500 characters."));
+        }
+        let now = self.web.clock.now();
+        let message = ChatMessage {
+            id: new.id,
+            from,
+            name: self.around.names.get(&from).cloned().unwrap_or_default(),
+            text: text.into(),
+            at: now.timestamp_millis(),
+        };
+        let mut conn = self.web.db.get().await?;
+        if chat::too_fast(&mut conn, self.saved.id, from, now).await? {
+            return Ok(Some("Wait a moment before writing more."));
+        }
+        if chat::keep(&mut conn, self.saved.id, &message).await? {
+            let told = Told::Chat {
+                afresh: false,
+                messages: vec![message],
+            };
+            for window in self.windows.values() {
+                if self.reader(window.viewer.account).is_some() {
+                    window.tell(&told);
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    async fn answer(&mut self, request: Request) -> Going {
+        match request {
+            Request::Join { viewer, joined } => {
+                let _ = joined.send(self.join(viewer));
+                Ok(())
+            }
+            Request::Leave(connection) => {
+                self.windows.remove(&connection);
+                Ok(())
+            }
+            Request::Enter { account, entered } => {
+                let (answer, going) = self.enter(account).await;
+                let _ = entered.send(answer);
+                going
+            }
+            Request::Do {
+                connection,
+                asked,
+                done,
+            } => {
+                let outcome = self.carry_out(connection, asked).await;
+                let _ = done.send(());
+                outcome
+            }
+            Request::Say {
+                connection,
+                message,
+                done,
+            } => {
+                self.say(connection, message).await;
+                let _ = done.send(());
+                Ok(())
+            }
+            Request::Look => self.check().await,
+            Request::Stop(code) => Err(Stopped(code)),
+        }
+    }
+
+    fn join(&mut self, viewer: Viewer) -> Result<(u64, mpsc::Receiver<Out>)> {
+        if self.saved.session.part_of(viewer.account).is_none() {
+            return Err(ErrorCode::NotFound.into());
+        }
+        let theirs = self.windows.iter();
+        let theirs = theirs.filter(|(_, window)| window.viewer.account == viewer.account);
+        let mut theirs: Vec<u64> = theirs.map(|(id, _)| *id).collect();
+        theirs.sort();
+        if theirs.len() >= MOST_WINDOWS
+            && let Some(oldest) = self.windows.remove(&theirs[0])
+        {
+            oldest.close(closed::TOO_MANY);
+        }
+        let (out, told) = mpsc::channel(WAITING);
+        self.next += 1;
+        let window = Window {
+            viewer,
+            out,
+            sent: 0,
+            last: None,
+            chat: None,
+        };
+        self.windows.insert(self.next, window);
+        Ok((self.next, told))
+    }
+
+    async fn enter(&mut self, account: Uuid) -> (Result<()>, Going) {
+        let session = &self.saved.session;
+        let now = self.now();
+        if session.part_of(account).is_some() {
+            return (Ok(()), Ok(()));
+        }
+        if session.removed.contains(&account) {
+            return (Err(ErrorCode::RemovedFromSession.into()), Ok(()));
+        }
+        // Someone who has left makes place for someone new.
+        let spectators = session.people.iter();
+        let spectators: Vec<Uuid> = spectators
+            .filter(|(_, person)| person.part == Part::Spectator)
+            .map(|(id, _)| *id)
+            .collect();
+        let mut session = session.clone();
+        if spectators.len() >= MOST_SPECTATORS {
+            let away = |id: &Uuid| Some((*self.around.away.get(id)?, *id));
+            match spectators.iter().filter_map(away).min() {
+                Some((_, longest)) => session = session.forget(longest, now),
+                None => return (Err(ErrorCode::SessionFull.into()), Ok(())),
+            }
+        }
+        let Some(session) = session.enter(account, now) else {
+            return (Err(ErrorCode::SessionLocked.into()), Ok(()));
+        };
+        if let Err(stopped) = self.keep(session).await {
+            let why = Error::Internal("someone could not be let in".into());
+            return (Err(why), Err(stopped));
+        }
+        self.learn_names().await;
+        (Ok(()), Ok(()))
+    }
+
+    async fn learn_names(&mut self) {
+        let session = &self.saved.session;
+        let people: Vec<Uuid> = session
+            .people
+            .keys()
+            .chain(&session.removed)
+            .copied()
+            .collect();
+        let names = async { store::names(&mut *self.web.db.get().await?, &people).await };
+        match names.await {
+            Ok(names) => self.around.names = names,
+            Err(err) => tracing::warn!("people's names could not be read: {err}"),
+        }
+    }
+
+    /// Sends everyone their view, if it changed.
+    fn show(&mut self) {
+        let now = self.now();
+        let Self {
+            saved,
+            windows,
+            around,
+            ..
+        } = self;
+        windows.retain(|_, window| {
+            let account = window.viewer.account;
+            let Some(view) = saved.session.view(&saved.content, account, around) else {
+                let removed = saved.session.removed.contains(&account);
+                window.close(if removed {
+                    closed::REMOVED
+                } else {
+                    closed::GONE
+                });
+                return false;
+            };
+            let shown = (view, saved.code.clone());
+            if window.last.as_ref() == Some(&shown) {
+                return true;
+            }
+            window.sent += 1;
+            let told = Told::View {
+                number: window.sent,
+                now,
+                code: shown.1.clone(),
+                content: saved.content_name.clone(),
+                view: shown.0.clone(),
+            };
+            window.last = Some(shown);
+            window.tell(&told)
+        });
+    }
+
+    fn close_windows(&mut self, which: impl Fn(&Viewer) -> bool) {
+        self.windows.retain(|_, window| {
+            let close = which(&window.viewer);
+            if close {
+                window.close(closed::SIGNED_OUT);
+            }
+            !close
+        });
+    }
+
+    /// Looks whether everyone here still may be, and whether the session does.
+    async fn check(&mut self) -> Going {
+        let looked = async {
+            let mut conn = self.web.db.get().await?;
+            let asked: Vec<Uuid> = self.windows.values().map(|w| w.viewer.device).collect();
+            let good = devices::still_good(&mut conn, &asked, self.web.clock.now()).await?;
+            if self.saved.gone_since.is_none() {
+                // Another server that starts thinks nobody is here.
+                store::storyteller_here(&mut conn, self.saved.id).await?;
+            }
+            let found = store::look(&mut conn, self.saved.id).await?;
+            Ok::<_, Error>((good, found))
+        };
+        match looked.await {
+            Ok((good, found)) => {
+                self.close_windows(|viewer| !good.contains(&viewer.device));
+                match found {
+                    None => {
+                        let late = self.around.ends_at.is_some_and(|ends| ends <= self.now());
+                        Err(Stopped(if late {
+                            closed::STORYTELLER_GONE
+                        } else {
+                            closed::GONE
+                        }))
+                    }
+                    Some((version, _)) if version != self.saved.version => {
+                        Err(Stopped(closed::RECONNECT))
+                    }
+                    Some((_, code)) => {
+                        self.saved.code = code;
+                        self.learn_names().await;
+                        Ok(())
+                    }
+                }
+            }
+            Err(err) => {
+                tracing::warn!("open sessions could not be checked: {err}");
+                Ok(())
+            }
+        }
+    }
+
+    async fn carry_out(&mut self, connection: u64, asked: Asked) -> Going {
+        let Some(window) = self.windows.get(&connection) else {
+            return Ok(());
+        };
+        let viewer = window.viewer;
+        let command_id = asked.command_id;
+        let answer = match self.try_out(viewer, asked).await {
+            Ok(Some(answer)) => answer,
+            Ok(None) => {
+                self.close_windows(|one| one.device == viewer.device);
+                return Ok(());
+            }
+            Err(unsaved) => return Err(unsaved.stopped()),
+        };
+        // The change comes before its answer.
+        self.settle().await?;
+        let told = match answer {
+            Answer::Accepted => Told::Accepted { command_id },
+            Answer::Refused(Refusal::Warned(warnings)) => Told::Warning {
+                command_id,
+                warnings,
+            },
+            Answer::Refused(Refusal::Rejected(rejection)) => Told::Rejected {
+                command_id,
+                reason: rejection.to_string(),
+            },
+        };
+        if let Some(window) = self.windows.get(&connection) {
+            window.tell(&told);
+        }
+        Ok(())
+    }
+
+    /// Does what was asked and saves it. `None` if their device was
+    /// signed out.
+    async fn try_out(
+        &mut self,
+        viewer: Viewer,
+        asked: Asked,
+    ) -> std::result::Result<Option<Answer>, Unsaved> {
+        let now = self.web.clock.now();
+        let good = {
+            let mut conn = self.web.db.get().await.map_err(Error::from)?;
+            devices::still_good(&mut conn, &[viewer.device], now).await?
+        };
+        if good.is_empty() {
+            return Ok(None);
+        }
+        let saved = &self.saved;
+        if saved.session.part_of(viewer.account).is_none() {
+            return Ok(Some(Answer::Refused(Rejection::NotAllowed.into())));
+        }
+        if saved.recent.contains(&asked.command_id) {
+            return Ok(Some(Answer::Accepted));
+        }
+        let changed = saved.session.handle(
+            &saved.content,
+            viewer.account,
+            &asked.command,
+            &asked.acknowledged,
+            &mut Given {
+                now: now.timestamp_millis(),
+                random: &mut rand::random,
+                around: &self.around,
+            },
+        );
+        let session = match changed {
+            Ok(session) => session,
+            Err(refusal) => return Ok(Some(Answer::Refused(refusal))),
+        };
+        let mut recent = saved.recent.clone();
+        recent.push(asked.command_id);
+        let extra = recent.len().saturating_sub(REMEMBERED);
+        recent.drain(..extra);
+        self.save(session, recent).await?;
+        Ok(Some(Answer::Accepted))
+    }
+}
+
+enum Answer {
+    Accepted,
+    Refused(Refusal),
+}
+
+enum Unsaved {
+    /// Another server or request changed the session first.
+    Overtaken,
+    Failed(Error),
+}
+
+impl Unsaved {
+    /// Everyone connects again, reads what the database has, and repeats what
+    /// wasn't confirmed.
+    fn stopped(self) -> Stopped {
+        if let Self::Failed(err) = self {
+            // Whether it was saved is unknown.
+            tracing::error!("a change to a session was not confirmed: {err}");
+        }
+        Stopped(closed::RECONNECT)
+    }
+}
+
+impl From<Error> for Unsaved {
+    fn from(err: Error) -> Self {
+        Self::Failed(err)
+    }
+}

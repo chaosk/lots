@@ -16,8 +16,8 @@ use lots::clock::Clock;
 use lots::config::Config;
 use lots::discord::Discord;
 use lots::email::{Mailer, Outbox};
-use lots::rooms::{self, Rooms};
 use lots::serve::{self, Web};
+use lots::sessions::{self, Sessions};
 use lots::store::{self, Connection};
 use lots_types::{ErrorBody, ErrorCode, Me};
 use reqwest::redirect::Policy;
@@ -121,7 +121,7 @@ impl TestApp {
                 let db = store::pool(&database_url(), Some(&schema)).await.unwrap();
                 let web = Web {
                     mailer: Mailer::Outbox(outbox),
-                    rooms: Rooms::new(clock.now()),
+                    sessions: Sessions::new(clock.now()),
                     db,
                     clock,
                     discord: config
@@ -132,7 +132,7 @@ impl TestApp {
                         .unwrap(),
                     config: Arc::new(config),
                 };
-                rooms::start(&web, &database_url(), Some(&schema))
+                sessions::start(&web, &database_url(), Some(&schema))
                     .await
                     .unwrap();
                 let app = serve::router(web.clone(), Router::new())
@@ -216,7 +216,7 @@ impl TestApp {
                 .unwrap(),
             url: self.url.clone(),
             origin: Some(self.url.clone()),
-            session: None,
+            device: None,
             cookies,
             address: None,
         }
@@ -235,14 +235,14 @@ impl TestApp {
             .batch_execute(&format!(
                 "INSERT INTO accounts (id, display_name, created_at)
                    VALUES ('{account}', '{name}', '{now}');
-                 INSERT INTO sessions VALUES
+                 INSERT INTO devices VALUES
                    ('{}', '{account}', '\\x{hash}', '{now}', '{now}', 'test');",
                 Uuid::now_v7()
             ))
             .await
             .unwrap();
         let mut browser = self.browser();
-        browser.session = Some(format!("lots_session={code}"));
+        browser.device = Some(format!("lots_device={code}"));
         browser
     }
 
@@ -300,8 +300,8 @@ pub struct Browser {
     url: String,
     /// The site its requests say they come from.
     pub origin: Option<String>,
-    /// A cookie set by hand, for a session no request created.
-    session: Option<String>,
+    /// A cookie set by hand, for a device that no request signed in.
+    device: Option<String>,
     cookies: Arc<reqwest::cookie::Jar>,
     /// The address it connects from, as the proxy reports it.
     pub address: Option<String>,
@@ -316,8 +316,8 @@ impl Browser {
         if let Some(address) = &self.address {
             request = request.header("x-forwarded-for", address);
         }
-        if let Some(session) = &self.session {
-            request = request.header("cookie", session);
+        if let Some(device) = &self.device {
+            request = request.header("cookie", device);
         }
         request
     }

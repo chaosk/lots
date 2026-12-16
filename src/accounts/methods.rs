@@ -8,7 +8,7 @@ use diesel_async::{AsyncConnection, RunQueryDsl};
 use lots_types::{ErrorCode, Me};
 use uuid::Uuid;
 
-use super::sessions::SignedIn;
+use super::devices::SignedIn;
 use super::store;
 use crate::error::Result;
 use crate::schema::{accounts, sign_in_methods};

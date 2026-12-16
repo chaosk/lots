@@ -16,7 +16,7 @@ Messages travel inside the views from feature 003, so they follow the same rules
 
 **Primary Dependencies**: As in features 001 to 003. Nothing new is planned
 
-**Storage**: PostgreSQL: the room's state, plus one history table
+**Storage**: PostgreSQL: the session's state, plus one history table
 
 **Testing**: `cargo test` with proptest for the core; server tests that record real connections;
 Playwright with several browsers at once
@@ -42,7 +42,7 @@ Checked against constitution 1.0.0.
 | II. Hidden information | Pass | Pass. Messages exist only in the views allowed to show them. Recipients have separate IDs. Notifications are silent and stay on the page |
 | III. The storyteller decides | Pass | Pass. Presets are starting points, replies are never interpreted, and warnings can be overridden |
 | IV. Games are data | Pass | Pass. Presets come from the pack or character |
-| V. Rooms are independent | Pass | Pass. The room's task handles its messages. History rows belong to one room |
+| V. Sessions are independent | Pass | Pass. The session's task handles its messages. History rows belong to one session |
 | VI. Core rules tested first | Pass | Pass. Sending, replying, expiry, presets and copies are in `lots-core` |
 | VII. Start simple | Pass | Pass. One table and one request are new. No new service or dependency |
 
@@ -67,8 +67,8 @@ core/src/
 ├── messages/             # Blocks, deliveries, replies, board copies, filling in presets
 ├── content/              # Presets in packs and characters
 └── view/                 # Messages in the player and board views
-src/rooms/                # History table and request
-app/src/room/messages/    # Writing, reading, replying, history, board copy editor
+src/sessions/                # History table and request
+app/src/session/messages/    # Writing, reading, replying, history, board copy editor
 content/example/          # Original example presets
 migrations/
 tests/
@@ -81,7 +81,7 @@ e2e/tests/
 
 1. The storyteller picks players, then a preset or single blocks. The browser fills in presets and shows
    the preview with the same component that the player will see.
-2. The room's task checks that it is night, that each seat has a person and that the blocks are valid.
+2. The session's task checks that it is night, that each seat has a person and that the blocks are valid.
    It creates one delivery per person and saves.
 3. Recipients' views now contain the delivery, so their browsers show a notification. Other views are
    the same as before, so nothing is sent.
@@ -101,7 +101,7 @@ e2e/tests/
 Features 001 to 003 come first.
 
 1. Core: blocks, deliveries, replies, expiry and views, with the tests for leaks
-2. Sending, reading and replying, saved in the room
+2. Sending, reading and replying, saved in the session
 3. Presets, with examples in the example pack
 4. Several recipients, history and the warning before ending the night
 5. Board copies

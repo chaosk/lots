@@ -3,7 +3,8 @@
 mod support;
 
 use chrono::Duration;
-use lots_types::{ErrorCode, Me};
+use lots_types::{ErrorCode, LinkUsed, Me};
+use serde_json::json;
 use support::{TestApp, error, refused};
 
 #[tokio::test(flavor = "multi_thread")]
@@ -38,6 +39,25 @@ async fn a_link_signs_in_the_device_it_is_opened_on() {
     assert_eq!(opened.confirm(&code).await.status(), 200);
     assert_eq!(opened.get("/api/me").await.status(), 200);
     assert_eq!(asked.get("/api/me").await.status(), 401);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_leads_back_to_the_page_it_was_asked_for_on() {
+    let app = TestApp::start().await;
+    let cases = [
+        ("/sessions/k7mr-2xpd", "/sessions/k7mr-2xpd"),
+        ("", "/"),
+        ("https://elsewhere.example/", "/"),
+        ("//elsewhere.example/", "/"),
+    ];
+    for (number, (asked, leads_to)) in cases.into_iter().enumerate() {
+        let (browser, address) = (app.browser(), format!("ada{number}@example.com"));
+        let body = json!({ "address": address, "return": asked });
+        assert_eq!(browser.post("/api/auth/email", &body).await.status(), 202);
+        let used = browser.confirm(&app.code_sent_to(&address)).await;
+        let used: LinkUsed = used.json().await.unwrap();
+        assert_eq!(used.return_page, leads_to, "{asked}");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -168,7 +188,7 @@ async fn a_mail_failure_is_reported() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn signing_in_again_replaces_this_browsers_session() {
+async fn signing_in_again_signs_the_browser_out_first() {
     let app = TestApp::start().await;
     let browser = app.signed_in("Ada").await;
     app.email_sign_in(&browser, "bo@example.com").await;

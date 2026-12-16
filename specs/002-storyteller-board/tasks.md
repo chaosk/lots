@@ -18,9 +18,9 @@
 
 Every story depends on this phase.
 
-- [x] T004 Create the tables for content, library entries and saved games, following `data-model.md` Saved room.version, Saved room.format version and Saved room.storyteller gone since, in `migrations/20261217090000_games/`, and describe them in `src/schema.rs`
+- [x] T004 Create the tables for content, library entries and saved games, following `data-model.md` Saved session.version, Saved session.format version and Saved session.storyteller gone since, in `migrations/20261217090000_games/`, and describe them in `src/schema.rs`
 - [x] T005 [P] Define parts, commands, warnings and refusals from contracts/api.md in `core/src/part.rs` and `core/src/command.rs`
-- [x] T006 [P] Define the live messages and HTTP bodies from contracts/api.md in `types/src/rooms.rs`
+- [x] T006 [P] Define the live messages and HTTP bodies from contracts/api.md in `types/src/sessions.rs`
 
 ## Phase 3: Import a rules pack and a script (User Story 1, P1)
 
@@ -31,7 +31,7 @@ Every story depends on this phase.
 - [x] T007 [P] [US1] Write failing tests for packs, scripts, combining them, night order and every refusal in contracts/rules-pack.md and contracts/script.md in `core/tests/content.rs`
 - [x] T008 [P] [US1] Write failing tests for saving, listing and deleting files, limits, and refusing other people and admins (FR-038 to FR-041) in `tests/library.rs`
 - [x] T009 [US1] Read, check and combine packs and scripts in `core/src/content/`
-- [x] T010 [US1] Save, list and delete files in `src/rooms/library.rs`
+- [x] T010 [US1] Save, list and delete files in `src/sessions/library.rs`
 - [x] T011 [US1] Build the library page, importing from the device or pasted text, in `app/src/pages/library.rs`
 - [x] T012 [US1] Test importing good and broken files in `e2e/tests/library.spec.ts`
 
@@ -42,12 +42,12 @@ Every story depends on this phase.
 **Independent test**: Set up a game for eight people and confirm that every seat has one of the chosen characters.
 
 - [x] T013 [P] [US2] Write failing tests for seats, shuffling, choosing, assigning, dealing and bluffs, following `data-model.md` Game.chosen assignments, Game.bluffs, Seat.dealt character and Seat.alignment, in `core/tests/setup.rs`
-- [x] T014 [P] [US2] Write failing tests for starting, opening, listing, replacing and deleting games, for who may connect, for commands sent twice, for views numbered per connection and for closing on sign-out, block and deletion (FR-038 to FR-043) in `tests/rooms.rs` and `tests/live.rs`
+- [x] T014 [P] [US2] Write failing tests for starting, opening, listing, replacing and deleting games, for who may connect, for commands sent twice, for views numbered per connection and for closing on sign-out, block and deletion (FR-038 to FR-043) in `tests/sessions.rs` and `tests/live.rs`
 - [x] T015 [US2] Implement seats, setup and dealing in `core/src/game/`
 - [x] T016 [US2] Build the board view in `core/src/view.rs`
-- [x] T017 [US2] Save games with a version check in `src/rooms/store.rs`, and run each in one task in `src/rooms/live.rs`
-- [x] T018 [US2] Connect browsers and check their session and part for every command in `src/rooms/socket.rs`
-- [x] T019 [US2] List, start, replace and delete games over HTTP in `src/rooms/mod.rs`
+- [x] T017 [US2] Save games with a version check in `src/sessions/store.rs`, and run each in one task in `src/sessions/live.rs`
+- [x] T018 [US2] Connect browsers and check their device and part for every command in `src/sessions/socket.rs`
+- [x] T019 [US2] List, start, replace and delete games over HTTP in `src/sessions/mod.rs`
 - [x] T020 [US2] Keep the browser in step, read-only while disconnected, in `app/src/board/link.rs`
 - [x] T021 [US2] Build the game list in `app/src/pages/home.rs` (now T052), and the board with its circle, seat and setup panels in `app/src/pages/board.rs` and `app/src/board/`
 - [x] T022 [US2] Test setting up and dealing, by mouse, touch and keyboard, in `e2e/tests/board-setup.spec.ts`
@@ -78,7 +78,7 @@ Every story depends on this phase.
 - [x] T033 [P] [US6] Write failing tests for going back, cancelling, the reveal, and saving and reopening at any point in `core/tests/recovery.rs`
 - [x] T034 [P] [US6] Write failing tests for restarts during a vote, and for deleting games 15 minutes after the storyteller has gone, with running countdowns kept and a minute of grace after a restart (FR-044), in `tests/restart.rs`
 - [x] T035 [US6] Implement going back and the reveal in `core/src/game/`
-- [x] T036 [US6] Delete abandoned games in `src/rooms/sweep.rs`
+- [x] T036 [US6] Delete abandoned games in `src/sessions/sweep.rs`
 - [x] T037 [US6] Build the reveal and result in `app/src/board/reveal.rs`
 - [x] T038 [US6] Test losing the connection, stopping the server during a vote and the reveal in `e2e/tests/board-recovery.spec.ts`
 
@@ -89,28 +89,28 @@ Every story depends on this phase.
 - [x] T041 [US7] Add travellers and mutators to the board in `app/src/board/`
 - [x] T042 [US7] Test a day with both kinds of vote in `e2e/tests/board-day.spec.ts`
 
-## Phase 10: Create a room, then choose its files (User Story 8, P1)
+## Phase 10: Create a session, then choose its files (User Story 8, P1)
 
 Added on 2026-12-16, after the server was built. It changes the server work in T004, T014 and T017 to T019, and
-the pages in T011 and T021. "Games" became "rooms" wherever the lasting thing is meant.
+the pages in T011 and T021. "Games" became "sessions" wherever the lasting thing is meant.
 
-**Goal**: One button opens a room, and everything else happens inside it.
+**Goal**: One button opens a session, and everything else happens inside it.
 
-**Independent test**: With a new account, create a room without touching anything, use the example files and deal.
+**Independent test**: With a new account, create a session without touching anything, use the example files and deal.
 
-- [x] T047 [P] [US8] Write failing tests for tidying, refusing and making room codes in `types/src/rooms.rs`
-- [x] T048 [P] [US8] Write failing tests for a game without files, and for keeping seats and names when files change, in `core/tests/rooms.rs`
-- [x] T049 [P] [US8] Write failing tests for creating rooms, taken codes, limits, the example files, remembering the last files (FR-047), confirming only a real loss (FR-023) and codes that can't be told apart (FR-040, FR-049) in `tests/rooms.rs`
-- [x] T050 [US8] Implement room codes in `types/src/rooms.rs`, and games without files in `core/src/game/`
-- [x] T051 [US8] Turn saved games into rooms, following `data-model.md` Room.code, Room.pack, script and Last choice, in `migrations/20261218090000_rooms/` and `src/rooms/`
-- [x] T052 [US8] Create, reopen and delete rooms on the front page in `app/src/pages/home.rs`
-- [x] T053 [US8] Choose, import and change files inside the room in `app/src/board/files.rs`
-- [x] T054 [US8] Test a new member's first room, typed and taken codes, and the remembered files in `e2e/tests/rooms.spec.ts`
+- [x] T047 [P] [US8] Write failing tests for tidying, refusing and making session codes in `types/src/sessions.rs`
+- [x] T048 [P] [US8] Write failing tests for a game without files, and for keeping seats and names when files change, in `core/tests/sessions.rs`
+- [x] T049 [P] [US8] Write failing tests for creating sessions, taken codes, limits, the example files, remembering the last files (FR-047), confirming only a real loss (FR-023) and codes that can't be told apart (FR-040, FR-049) in `tests/sessions.rs`
+- [x] T050 [US8] Implement session codes in `types/src/sessions.rs`, and games without files in `core/src/game/`
+- [x] T051 [US8] Turn saved games into sessions, following `data-model.md` Session.code, Session.pack, script and Last choice, in `migrations/20261218090000_rooms/` and `src/sessions/`
+- [x] T052 [US8] Create, reopen and delete sessions on the front page in `app/src/pages/home.rs`
+- [x] T053 [US8] Choose, import and change files inside the session in `app/src/board/files.rs`
+- [x] T054 [US8] Test a new member's first session, typed and taken codes, and the remembered files in `e2e/tests/sessions.spec.ts`
 
 ## Phase 10b: Looking at files (US1, added after the first try-out)
 
 - [x] T055 [US1] Write failing tests for showing and downloading files (FR-050, FR-051), also for other people's (FR-040), in `core/tests/content.rs` and `tests/library.rs`
-- [x] T056 [US1] Show and download files in `core/src/content/script.rs` and `src/rooms/library.rs`
+- [x] T056 [US1] Show and download files in `core/src/content/script.rs` and `src/sessions/library.rs`
 - [x] T057 [US1] Build the pages in `app/src/pages/file.rs`, and test them in `e2e/tests/library.spec.ts` and `e2e/tests/board-accessibility.spec.ts`
 
 ## Phase 10c: Shortcuts and quicker setup (US2, added after the first try-out)
@@ -136,10 +136,10 @@ the pages in T011 and T021. "Games" became "rooms" wherever the lasting thing is
 - [x] T067 [US2] Draw a true circle (FR-007), and swap or move seats by where they are dropped (FR-031), with tests, in `app/src/board/geometry.rs` and `app/src/board/circle.rs`
 - [x] T068 [US3] Open and close the lists without buttons of their own (FR-061) in `app/src/board/sheets.rs`
 - [x] T069 [US2] Put the controls on the left in the order of their keys (FR-063), mutators in a part of their own in `app/src/board/mutators.rs`, and leave seats without a character empty (FR-064) in `app/src/board/faces.rs`
-- [x] T070 [US8] Replace the site's header inside rooms, hide the room's code and copy its link (FR-062), and show a lost connection beside the phase (FR-060), in `app/src/board/mod.rs` and `app/src/board/faces.rs`
+- [x] T070 [US8] Replace the site's header inside sessions, hide the session's code and copy its link (FR-062), and show a lost connection beside the phase (FR-060), in `app/src/board/mod.rs` and `app/src/board/faces.rs`
 - [x] T071 [US2] Choose characters at a glance in place of the circle (FR-055) in `app/src/board/setup.rs`
 - [x] T072 [US6] End the game from its own button and question (FR-033) in `app/src/board/reveal.rs`
-- [x] T073 Test all of it in `e2e/tests/board-setup.spec.ts`, `board-keys.spec.ts`, `board-recovery.spec.ts` and `rooms.spec.ts`
+- [x] T073 Test all of it in `e2e/tests/board-setup.spec.ts`, `board-keys.spec.ts`, `board-recovery.spec.ts` and `sessions.spec.ts`
 
 ## Phase 10g: Rules for pairs of characters (US1 and US2, added after the second try-out)
 
@@ -157,7 +157,7 @@ the pages in T011 and T021. "Games" became "rooms" wherever the lasting thing is
 
 ## Phase 10i: Characters, bluffs and mutators (US2, added after the fourth try-out)
 
-- [x] T081 [US2] Say "character" instead of "role" everywhere, and "assign" instead of "deal" on the screen (FR-070), with a migration for stored files and rooms in `migrations/20261219090000_characters/`
+- [x] T081 [US2] Say "character" instead of "role" everywhere, and "assign" instead of "deal" on the screen (FR-070), with a migration for stored files and sessions in `migrations/20261219090000_characters/`
 - [x] T082 [US2] Show bluffs and mutators in sheets on the left of the circle (FR-067, FR-068) in `app/src/board/sheets.rs`, instead of in the controls and the middle of the circle
 - [x] T083 [US2] Choose bluffs in the same view as characters (FR-067) in `app/src/board/setup.rs`, with tests in `e2e/tests/board-setup.spec.ts`
 - [x] T084 [US2] Let a rules pack say which teams see bluffs (FR-069), with failing tests first in `core/tests/content.rs`
@@ -171,9 +171,9 @@ the pages in T011 and T021. "Games" became "rooms" wherever the lasting thing is
 
 - [x] T087 [US3] Open tonight's or the next night's order with O (FR-052) in `app/src/board/keys.rs`, with a test in `e2e/tests/board-sheets.spec.ts`
 
-## Phase 10l: The room's code out of sight (US8, added after the fourth try-out)
+## Phase 10l: The session's code out of sight (US8, added after the fourth try-out)
 
-- [x] T088 [US8] Move the code and its link from the top of the screen to a dialog (FR-062) in `app/src/board/about.rs`, with a test in `e2e/tests/rooms.spec.ts`
+- [x] T088 [US8] Move the code and its link from the top of the screen to a dialog (FR-062) in `app/src/board/about.rs`, with a test in `e2e/tests/sessions.spec.ts`
 
 ## Phase 10m: Controls that make way (US2 to US5, added after the fourth try-out)
 
@@ -198,7 +198,7 @@ Setup -> Foundations -> Import (US1) -> Set up and deal (US2)
                                           |-> Night (US3) -> Deaths (US4)
                                           |-> Day (US5) -> Travellers (US7)
                                           `-> Recovery (US6), after US3 and US5
-Import and set up -> Rooms (US8)
+Import and set up -> Sessions (US8)
 All stories -> Finish
 ```
 
@@ -213,5 +213,5 @@ All stories -> Finish
 
 1. **First useful version**: Phases 1 to 6. A storyteller can deal, run nights and mark deaths.
 2. **A full rehearsal**: add the day, the reveal and travellers.
-3. **One-button rooms**: Phase 10.
+3. **One-button sessions**: Phase 10.
 4. **Ready for feature 003**: Phase 11.

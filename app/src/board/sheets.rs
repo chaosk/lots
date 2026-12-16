@@ -1,27 +1,31 @@
 //! Sheets beside the circle. On its right are the characters of this script and
-//! the order of the nights, and on its left this game's bluffs and mutators. Each
-//! opens as a list of names, then with its text, then closes.
+//! the order of the nights, and on its left this game's bluffs and mutators. Most
+//! open as a list of names, then with its text, then close.
 
 use leptos::ev::MouseEvent;
 use leptos::prelude::*;
 use leptos::web_sys::Element;
-use lots_types::rooms::command::{Command, StepKey};
-use lots_types::rooms::content::{Character, Content, TeamKind};
-use lots_types::rooms::game::{Change, Phase};
-use lots_types::rooms::view::Board;
+use lots_types::sessions::command::{Command, StepKey};
+use lots_types::sessions::content::{Character, Content, TeamKind};
+use lots_types::sessions::game::{Change, Phase};
+use lots_types::sessions::view::Board;
 use uuid::Uuid;
 use wasm_bindgen::JsCast;
 
-use super::desk::{Desk, Picking, has_bluffs};
-use super::faces::Picture;
+use super::chat;
+use super::desk::{Desk, Picking};
+use super::faces::{Picture, longest};
 use super::fields::Check;
 use super::pairs::ScriptPairs;
+use super::seen::Kind;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sheet {
     Characters,
     FirstNight,
     OtherNights,
+    /// What spectators and storytellers write.
+    Chat,
     Bluffs,
     Mutators,
 }
@@ -32,6 +36,7 @@ impl Sheet {
             Self::Characters => "Characters",
             Self::FirstNight => "First night",
             Self::OtherNights => "Other nights",
+            Self::Chat => "Spectators",
             Self::Bluffs => "Bluffs",
             Self::Mutators => "Mutators",
         }
@@ -76,11 +81,12 @@ impl Column {
 }
 
 /// Whether the circle keeps a useful size between two open sheets. On narrow
-/// screens they are below it.
-fn has_space_for_both() -> bool {
+/// screens they are below it. Bluffs take little space.
+fn has_space_for_both(bluffs: bool) -> bool {
     let width = window().inner_width().ok();
     let width = width.and_then(|width| width.as_f64()).unwrap_or_default();
-    !(992.0..1500.0).contains(&width)
+    let enough = if bluffs { 1200.0 } else { 1500.0 };
+    !(992.0..enough).contains(&width)
 }
 
 #[derive(Clone, Copy)]
@@ -112,17 +118,24 @@ impl Sheets {
         let (column, other) = self.columns(sheet);
         column.open.set(Some(sheet));
         column.wide.set(wide);
-        if !has_space_for_both() {
+        let bluffs = self.left.open.get_untracked() == Some(Sheet::Bluffs);
+        if !has_space_for_both(bluffs) {
             other.open.set(None);
         }
     }
 
-    /// Opens a sheet, then widens it, then closes it.
+    pub fn is_open(self, sheet: Sheet) -> bool {
+        let (column, _) = self.columns(sheet);
+        column.open.get() == Some(sheet)
+    }
+
+    /// Opens a sheet, then widens it, then closes it. Messages and bluffs have
+    /// nothing more to show when wide.
     pub fn press(self, sheet: Sheet) {
         let (column, _) = self.columns(sheet);
         let wide = if column.open.get_untracked() != Some(sheet) {
             false
-        } else if column.wide.get_untracked() {
+        } else if column.wide.get_untracked() || matches!(sheet, Sheet::Chat | Sheet::Bluffs) {
             column.open.set(None);
             return;
         } else {
@@ -162,20 +175,76 @@ impl Sheets {
 pub fn RightSheets() -> impl IntoView {
     let desk: Desk = expect_context();
     let phase = desk.phase();
-    desk.sheets.follow(phase);
+    let has_files = !desk.content().is_none();
+    let nights = has_files && desk.sees_all();
+    if nights {
+        desk.sheets.follow(phase);
+    }
+    let unread = chat::unread(desk);
+    let chats = chats(desk);
+    let right = desk.sheets.right;
+    Effect::new(move |_| {
+        if !chats.get() && desk.sheets.is_open(Sheet::Chat) {
+            right.open.set(None);
+        }
+    });
     // One key for both, so it is shown on the one that it opens now.
     let night_key =
         move |sheet| Signal::derive(move || (Sheet::of_phase(phase.get()) == sheet).then_some("O"));
     view! {
         <div class="sheets" class:open=is_open(desk.sheets.right) class:wide=desk.sheets.right.wide>
             <div class="rail" role="group" aria-label="Sheets">
-                <SheetTab sheet=Sheet::Characters key=Signal::stored(Some("C"))/>
-                <SheetTab sheet=Sheet::FirstNight key=night_key(Sheet::FirstNight)/>
-                <SheetTab sheet=Sheet::OtherNights key=night_key(Sheet::OtherNights)/>
+                {has_files
+                    .then(|| {
+                        view! { <SheetTab sheet=Sheet::Characters key=Signal::stored(Some("C"))/> }
+                    })}
+                {nights
+                    .then(|| {
+                        view! {
+                            <SheetTab sheet=Sheet::FirstNight key=night_key(Sheet::FirstNight)/>
+                            <SheetTab sheet=Sheet::OtherNights key=night_key(Sheet::OtherNights)/>
+                        }
+                    })}
+                <Show when=move || chats.get()>
+                    <SheetTab sheet=Sheet::Chat unread/>
+                </Show>
             </div>
             <Opened column=desk.sheets.right/>
         </div>
     }
+}
+
+/// Only what spectators write, for when the rest would give something away.
+#[component]
+pub fn ChatColumn() -> impl IntoView {
+    let desk: Desk = expect_context();
+    let column = desk.sheets.right;
+    if !untrack(|| desk.sheets.is_open(Sheet::Chat)) {
+        column.open.set(None);
+    }
+    let unread = chat::unread(desk);
+    let chats = chats(desk);
+    view! {
+        <Show when=move || chats.get()>
+            <div class="sheets" class:open=is_open(column)>
+                <div class="rail" role="group" aria-label="Sheets">
+                    <SheetTab sheet=Sheet::Chat unread/>
+                </div>
+                <Opened column/>
+            </div>
+        </Show>
+    }
+}
+
+/// Whether there is anyone to write to. At a table there are no spectators.
+fn chats(desk: Desk) -> Memo<bool> {
+    Memo::new(move |_| match desk.kind {
+        Kind::Player => false,
+        Kind::Storyteller => {
+            desk.board().spectators > 0 || desk.link.chat.with(|chat| !chat.is_empty())
+        }
+        Kind::Watcher | Kind::Spectator => true,
+    })
 }
 
 /// Only there while this game has something for it.
@@ -183,14 +252,14 @@ pub fn RightSheets() -> impl IntoView {
 pub fn LeftSheets() -> impl IntoView {
     let desk: Desk = expect_context();
     let column = desk.sheets.left;
-    let bluffs = desk.part(has_bluffs);
+    let bluffs = Memo::new(move |_| desk.has_bluffs());
     let mutators = desk.part(|board| !board.mutators.is_empty());
     Effect::new(move |before: Option<bool>| {
         let now = bluffs.get();
         // They are the next thing to choose once everyone has a character. But
         // they don't take the place of a sheet that someone opened.
-        let free = has_space_for_both() || desk.sheets.right.open.get_untracked().is_none();
-        if now && before == Some(false) && free {
+        let free = has_space_for_both(true) || desk.sheets.right.open.get_untracked().is_none();
+        if now && before == Some(false) && free && desk.runs() {
             desk.sheets.open(Sheet::Bluffs, false);
         }
         now
@@ -227,7 +296,13 @@ fn is_open(column: Column) -> impl Fn() -> bool {
 }
 
 #[component]
-fn SheetTab(sheet: Sheet, #[prop(optional)] key: Signal<Option<&'static str>>) -> impl IntoView {
+fn SheetTab(
+    sheet: Sheet,
+    #[prop(optional)] key: Signal<Option<&'static str>>,
+    /// Messages that arrived since.
+    #[prop(optional, into)]
+    unread: Signal<usize>,
+) -> impl IntoView {
     let desk: Desk = expect_context();
     let (column, _) = desk.sheets.columns(sheet);
     let shown = move || key.get().filter(|_| desk.shortcuts.get());
@@ -240,6 +315,17 @@ fn SheetTab(sheet: Sheet, #[prop(optional)] key: Signal<Option<&'static str>>) -
             on:click=move |_| desk.sheets.press(sheet)
         >
             <span>{sheet.name()}</span>
+            {move || {
+                let count = unread.get();
+                (count > 0)
+                    .then(|| {
+                        view! {
+                            <strong class="unread" aria-label=format!("{count} new")>
+                                {count}
+                            </strong>
+                        }
+                    })
+            }}
             {move || shown().map(|key| view! { <kbd aria-hidden="true">{key}</kbd> })}
         </button>
     }
@@ -248,12 +334,7 @@ fn SheetTab(sheet: Sheet, #[prop(optional)] key: Signal<Option<&'static str>>) -
 #[component]
 fn Opened(column: Column) -> impl IntoView {
     let desk: Desk = expect_context();
-    let select = move || {
-        desk.chosen.set(None);
-        desk.picking.set(Some(Picking::Bluffs));
-    };
     // Anywhere on a sheet is like its tab, except on what does something else.
-    // Bluffs are there to be chosen.
     let click = move |event: MouseEvent, sheet: Sheet| {
         let target = event.target();
         let target = target.and_then(|target| target.dyn_into::<Element>().ok());
@@ -263,7 +344,7 @@ fn Opened(column: Column) -> impl IntoView {
         });
         match sheet {
             _ if busy => {}
-            Sheet::Bluffs => select(),
+            Sheet::Bluffs | Sheet::Chat => {}
             sheet => desk.sheets.press(sheet),
         }
     };
@@ -272,14 +353,16 @@ fn Opened(column: Column) -> impl IntoView {
             view! {
                 <section
                     class="sheet"
-                    class:selects=sheet == Sheet::Bluffs
+                    class:tray=sheet == Sheet::Bluffs
+                    class:talks=sheet == Sheet::Chat
                     aria-label=sheet.name()
                     on:click=move |event| click(event, sheet)
                 >
                     {match sheet {
                         Sheet::Characters => view! { <CharacterSheet/> }.into_any(),
-                        Sheet::Bluffs => view! { <BluffSheet select/> }.into_any(),
+                        Sheet::Bluffs => view! { <BluffTray/> }.into_any(),
                         Sheet::Mutators => view! { <MutatorSheet/> }.into_any(),
+                        Sheet::Chat => view! { <chat::ChatSheet/> }.into_any(),
                         night => view! { <NightSheet night/> }.into_any(),
                     }}
                 </section>
@@ -308,27 +391,66 @@ fn CharacterSheet() -> impl IntoView {
     }
 }
 
-/// What a player is told that nobody has. Choosing happens in place of the circle.
+/// What a player is told that nobody has, as tokens. On a player's own screen,
+/// they write down what they were told. Choosing happens in place of the circle.
 #[component]
-fn BluffSheet(select: impl Fn() + Copy + Send + Sync + 'static) -> impl IntoView {
+fn BluffTray() -> impl IntoView {
     let desk: Desk = expect_context();
     let bluffs = desk.part(|board| board.bluffs.clone());
     let wanted = desk.part(|board| board.bluffs_wanted as usize);
+    let fixed = desk.kind == Kind::Watcher;
+    let select = move |_| {
+        desk.chosen.set(None);
+        desk.picking.set(Some(Picking::Bluffs));
+    };
+    let token = move |id: &String| {
+        let content = desk.content();
+        let character = content.character(id)?.clone();
+        let color = content.team_of(id).map(|team| team.color.clone());
+        let name = character.name.clone();
+        let ability = character.ability.clone();
+        let label = format!("{name}, change bluffs");
+        let picture = Signal::stored(Some((character, String::new())));
+        Some(view! {
+            <li>
+                <button
+                    type="button"
+                    class="disc"
+                    disabled=fixed
+                    title=ability
+                    aria-label=label
+                    style:--team=color
+                    on:click=select
+                >
+                    <Picture character=picture/>
+                    <span class="character" style:--longest=longest(&name)>
+                        {name.clone()}
+                    </span>
+                </button>
+            </li>
+        })
+    };
+    let tokens = move || bluffs.with(|bluffs| bluffs.iter().map(token).collect_view());
     let missing = move || {
         let missing = wanted.get().saturating_sub(bluffs.with(Vec::len));
-        (missing > 0).then(|| view! { <p class="note">{format!("Choose {missing} more.")}</p> })
-    };
-    let named = move || {
-        let content = desk.content();
-        let bluffs = bluffs.get().into_iter();
-        let characters = bluffs.filter_map(|id| content.character(&id).cloned());
-        let characters = characters.collect::<Vec<_>>();
-        view! { <Named characters wide=desk.sheets.left.wide/> }
+        let empty = move |_| {
+            view! {
+                <button
+                    type="button"
+                    class="disc empty"
+                    disabled=fixed
+                    aria-label="Choose a bluff"
+                    on:click=select
+                >
+                    <span aria-hidden="true">{(!fixed).then_some("+")}</span>
+                </button>
+            }
+        };
+        (0..missing).map(empty).collect_view()
     };
     view! {
-        {named}
+        <ul>{tokens}</ul>
         {missing}
-        <button type="button" class="quiet" on:click=move |_| select()>"Select bluffs"</button>
     }
 }
 
@@ -414,7 +536,7 @@ fn lines(board: &Board, content: &Content, night: Sheet) -> Vec<Line> {
         let holders = board.seats.iter();
         let holders =
             holders.filter(|seat| step.character && seat.character.as_ref() == Some(&step.id));
-        let mut add = |seat: Option<&lots_types::rooms::game::Seat>, here, mutator| {
+        let mut add = |seat: Option<&lots_types::sessions::game::Seat>, here, mutator| {
             let key = StepKey {
                 id: step.id.clone(),
                 seat: seat.map(|seat| seat.id),
@@ -516,7 +638,7 @@ fn Step(step: StepKey, lines: Memo<Vec<Line>>) -> impl IntoView {
         >
             <div class="what">
                 <Show
-                    when=move || due.get()
+                    when=move || due.get() && desk.runs()
                     fallback=move || view! { <strong>{name}</strong> }
                 >
                     <label>

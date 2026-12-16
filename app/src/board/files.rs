@@ -1,12 +1,12 @@
-//! Choosing what a room plays: saved files, new ones or the example.
+//! Choosing what a session plays: saved files, new ones or the example.
 
 use leptos::ev::ClipboardEvent;
 use leptos::html::Section;
 use leptos::prelude::*;
 use leptos::web_sys::Element;
 use lots_types::ErrorCode;
-use lots_types::rooms::game::Phase;
-use lots_types::rooms::{Files, Imported, LibraryEntry};
+use lots_types::sessions::game::Phase;
+use lots_types::sessions::{Files, Imported, LibraryEntry};
 use uuid::Uuid;
 use wasm_bindgen::JsCast;
 
@@ -43,7 +43,7 @@ pub fn FilesPanel() -> impl IntoView {
     let find = |list: &Option<Vec<LibraryEntry>>, is: &dyn Fn(&LibraryEntry) -> bool| {
         list.as_ref()?.iter().find(|entry| is(entry)).cloned()
     };
-    // What was picked just now, or what the room has, or the newest.
+    // What was picked just now, or what the session has, or the newest.
     let script = Memo::new(move |_| {
         let picked = chosen_script.get();
         scripts.with(|list| {
@@ -89,9 +89,9 @@ pub fn FilesPanel() -> impl IntoView {
     let asking = RwSignal::new(None::<Files>);
     let choose = move |files: Files, confirmed: bool| {
         asking.set(None);
-        let code = desk.link.code();
+        let session = desk.link.id();
         let request = async move {
-            match api::choose_files(&code, files, confirmed).await {
+            match api::choose_files(session, files, confirmed).await {
                 Err(problem) if problem.code == ErrorCode::ConfirmFirst => Ok(Some(files)),
                 answer => answer.map(|()| None),
             }

@@ -9,9 +9,9 @@ sign in. `scripts/check` runs every automated check.
 
 Use a new account and the files in `content/example/`.
 
-1. **Create a room** without touching the code. It opens without files. Choose "Use the example", then
-   delete the room. Create another: it starts with the example files and says so.
-2. **Change the files** inside the room: import the example pack and script from the device, then a
+1. **Create a session** without touching the code. It opens without files. Choose "Use the example",
+   then delete the session. Create another: it starts with the example files and says so.
+2. **Change the files** inside the session: import the example pack and script from the device, then a
    script with an unknown ID, a duplicate and an undefined team. All three problems are listed and
    nothing is saved. Characters show the right teams and colours.
 3. **Seat eight players.** With the circle's controls (1) open, add seats, and select each to name it. Drop
@@ -19,7 +19,7 @@ Use a new account and the files in `content/example/`.
    shuffle. Open another part of the controls and confirm that dragging does nothing.
 4. **Choose characters** (5) with the wrong number. All characters are in view at once, by name. Assigning
    them is refused with a reason. Fix it and assign them: the circle comes back, with everyone's character,
-   and a sheet for the bluffs opens on its left. Select it: the characters in play can't be chosen. Choose two.
+   and a tray for the bluffs opens on its left. Select a place in it: the characters in play can't be chosen. Choose two.
 5. **Add the mutator** (4) that allows chosen assignments, choose two players' characters and assign
    again. Those two
    stay, and the rest are random.
@@ -35,11 +35,11 @@ Use a new account and the files in `content/example/`.
 11. **Go back** to the previous phase within 30 seconds. After 30 seconds, the option is gone.
 12. **Stop the server during an open vote**, restart it and reload. Nothing confirmed is lost.
 13. **End the game** (G) and say who won. The reveal starts. Cancel it, start again and finish. Every character and the winning side are shown.
-14. **Open the room's address from another account**, then from an admin's, then one with a code that no
-    room has. All three look the same. Create a room with the first room's code: it is taken, and what
-    you typed stays.
+14. **Open the session's address from another account**, then from an admin's, then one with a code
+    that no session has. All three look the same. Create a session with the first session's code: it
+    is taken, and what you typed stays.
 15. **Sign out in a second tab** while the board is open. The board closes within five seconds.
-16. **Choose other files** during a game. The app asks first. The room keeps its code, and the players keep
-    their seats and names.
+16. **Choose other files** during a game. The app asks first. The session keeps its code, and the
+    players keep their seats and names.
 
 Expected behaviour is defined in [spec.md](spec.md) and [data-model.md](data-model.md).

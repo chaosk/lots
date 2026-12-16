@@ -29,6 +29,23 @@ impl Game {
         };
         rule.required(living, self.seats.len() as u32)
     }
+
+    /// Ends a vote as it stands. An execution vote spends the final votes of the
+    /// dead who took part.
+    pub(super) fn close(&mut self, nomination: Uuid) {
+        let mut votes = self.nominations.iter_mut();
+        let Some(vote) = votes.find(|vote| vote.id == nomination) else {
+            return;
+        };
+        vote.state = VoteState::Closed;
+        if vote.kind == VoteKind::Execution {
+            for seat in &mut self.seats {
+                if seat.dead && vote.voters.contains(&seat.id) {
+                    seat.final_vote_spent = true;
+                }
+            }
+        }
+    }
 }
 
 impl Table<'_, '_> {
@@ -98,6 +115,7 @@ impl Table<'_, '_> {
             voters: Vec::new(),
             required: self.game.required(self.content, kind),
             state: VoteState::Open,
+            pointer: None,
         };
         self.game.nominations.push(vote);
         Ok(())
@@ -120,15 +138,8 @@ impl Table<'_, '_> {
     }
 
     pub(super) fn close_vote(&mut self, nomination: Uuid) -> Outcome {
-        let vote = self.open(nomination)?.clone();
-        self.open(nomination)?.state = VoteState::Closed;
-        if vote.kind == VoteKind::Execution {
-            for seat in &mut self.game.seats {
-                if seat.dead && vote.voters.contains(&seat.id) {
-                    seat.final_vote_spent = true;
-                }
-            }
-        }
+        self.open(nomination)?;
+        self.game.close(nomination);
         Ok(())
     }
 }

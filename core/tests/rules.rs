@@ -153,14 +153,14 @@ fn play(luck: u64, moves: Vec<Move>, mut check: impl FnMut(&Table, &Game, &Comma
     }
     for one in moves {
         table.now += i64::from(one.1) * 500;
-        let command = command(&table.game, one);
-        let before = table.game.clone();
+        let command = command(&table.session.game, one);
+        let before = table.session.game.clone();
         match table.ask(TELLER, &command, &[]) {
-            Ok(game) => table.game = game,
+            Ok(session) => table.session = session,
             Err(Refusal::Warned(warnings)) => {
                 // One of these may be rejected for another reason in between:
                 // never, since nothing else happened.
-                table.game = table.ask(TELLER, &command, &warnings).unwrap();
+                table.session = table.ask(TELLER, &command, &warnings).unwrap();
             }
             Err(Refusal::Rejected(_)) => {}
         }
@@ -180,7 +180,7 @@ proptest! {
     #[test]
     fn every_game_stays_in_order(luck: u64, moves in moves()) {
         play(luck, moves, |table, before, command| {
-            let game = &table.game;
+            let game = &table.session.game;
             assert!(game.seats.len() <= 20);
             assert!(game.nominations.iter().filter(|vote| vote.state == VoteState::Open).count() <= 1);
             for seat in &game.seats {
@@ -215,11 +215,11 @@ proptest! {
     #[test]
     fn a_travellers_seat_has_a_travellers_character(luck: u64, moves in moves()) {
         play(luck, moves, |table, _, _| {
-            for seat in &table.game.seats {
+            for seat in &table.session.game.seats {
                 assert_eq!(seat.traveller, seat.character.as_deref() == Some("pedlar"));
             }
-            let nominee = table.game.open_vote().map(|vote| (vote.kind, vote.nominee));
-            let Some((kind, Some(nominee))) = nominee.map(|(kind, id)| (kind, table.game.seat(id))) else { return };
+            let nominee = table.session.game.open_vote().map(|vote| (vote.kind, vote.nominee));
+            let Some((kind, Some(nominee))) = nominee.map(|(kind, id)| (kind, table.session.game.seat(id))) else { return };
             assert_eq!(kind == VoteKind::Exile, nominee.traveller);
         });
     }
@@ -228,8 +228,8 @@ proptest! {
     fn only_exiles_are_for_travellers(luck: u64, moves in moves()) {
         play(luck, moves, |table, before, command| {
             let Command::Nominate { nominee, .. } = command else { return };
-            let Some(vote) = table.game.open_vote().filter(|_| before.open_vote().is_none()) else { return };
-            let traveller = table.game.seat(*nominee).unwrap().traveller;
+            let Some(vote) = table.session.game.open_vote().filter(|_| before.open_vote().is_none()) else { return };
+            let traveller = table.session.game.seat(*nominee).unwrap().traveller;
             assert_eq!(vote.kind == VoteKind::Exile, traveller);
         });
     }
@@ -237,9 +237,9 @@ proptest! {
     #[test]
     fn saving_and_reopening_changes_nothing(luck: u64, moves in moves()) {
         play(luck, moves, |table, _, _| {
-            let saved = serde_json::to_vec(&table.game).unwrap();
-            assert_eq!(serde_json::from_slice::<Game>(&saved).unwrap(), table.game);
-            let view = table.game.view(&table.content, TELLER).unwrap();
+            let saved = serde_json::to_vec(&table.session.game).unwrap();
+            assert_eq!(serde_json::from_slice::<Game>(&saved).unwrap(), table.session.game);
+            let view = table.see(TELLER).unwrap();
             let sent = serde_json::to_vec(&view).unwrap();
             assert_eq!(serde_json::from_slice::<View>(&sent).unwrap(), view);
         });
@@ -252,25 +252,25 @@ proptest! {
             let sent = serde_json::to_string(command).unwrap();
             assert_eq!(&serde_json::from_str::<Command>(&sent).unwrap(), command);
             let mut again = Table::new();
-            again.game = before.clone();
+            again.session.game = before.clone();
             assert_eq!(
                 again.ask(stranger, command, &[]),
                 Err(Refusal::Rejected(Rejection::NotAllowed))
             );
-            assert!(table.game.view(&table.content, stranger).is_none());
+            assert!(table.see(stranger).is_none());
         });
     }
 
     #[test]
     fn the_winner_never_leaks(luck: u64, moves in moves()) {
         play(luck, moves, |table, _, _| {
-            let Some(reveal) = &table.game.reveal else { return };
+            let Some(reveal) = &table.session.game.reveal else { return };
             // The same view, whoever won.
-            let mut other = table.game.clone();
+            let mut other = table.session.clone();
             let side = if reveal.winner == Side::Good { Side::Evil } else { Side::Good };
-            other.reveal.as_mut().unwrap().winner = side;
+            other.game.reveal.as_mut().unwrap().winner = side;
             if !reveal.winner_shown {
-                assert_eq!(other.view(&table.content, TELLER), table.game.view(&table.content, TELLER));
+                assert_eq!(other.view(&table.content, TELLER, &table.around), table.see(TELLER));
             }
         });
     }

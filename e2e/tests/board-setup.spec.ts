@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { addPlayers, circle, deal, EIGHT, roomFor, seat, showTab } from "./board";
+import { addPlayers, CHARACTERS, circle, deal, EIGHT, sessionFor, seat, showTab } from "./board";
 import { expect, expectAccessible, test } from "./support";
 
 async function middle(page: Page, name: string) {
@@ -36,7 +36,7 @@ async function settled(page: Page) {
 }
 
 test("seats move by mouse, only while the circle is being edited", async ({ page, address }) => {
-  await roomFor(page, address);
+  await sessionFor(page, address);
   await settled(page);
   await drag(page, await middle(page, "Ada"), await middle(page, "Dee"));
   await expect.poll(() => circle(page)).toEqual(["Dee", "Bo", "Cy", "Ada", "Eli", "Fen", "Gus", "Hal"]);
@@ -96,7 +96,7 @@ test("seats move by mouse, only while the circle is being edited", async ({ page
 
 test("seats move by touch", async ({ page, address, browserName, hasTouch }) => {
   test.skip(browserName !== "chromium" || !hasTouch, "only Chromium can be sent real touches");
-  await roomFor(page, address);
+  await sessionFor(page, address);
   await settled(page);
   const [from, to] = [await middle(page, "Ada"), await middle(page, "Cy")];
   const touches = await page.context().newCDPSession(page);
@@ -114,7 +114,7 @@ test("seats move by touch", async ({ page, address, browserName, hasTouch }) => 
 });
 
 test("a wrong number of characters isn't assigned, and the right one is", async ({ page, address }) => {
-  await roomFor(page, address);
+  await sessionFor(page, address);
   await showTab(page, "Characters");
   await page.getByRole("button", { name: "Cook", exact: true }).click();
   await page.getByRole("button", { name: "Assign characters" }).click();
@@ -140,23 +140,25 @@ test("a wrong number of characters isn't assigned, and the right one is", async 
 });
 
 test("bluffs have a sheet, and are chosen like characters", async ({ page, address }) => {
-  await roomFor(page, address);
+  await sessionFor(page, address);
   const left = page.getByRole("group", { name: "This game" });
   await expect(left).toHaveCount(0);
   await deal(page);
 
-  // It opens by itself, and is empty.
+  // It opens by itself, with a place for each, and is no larger than that.
   const sheet = page.getByRole("region", { name: "Bluffs", exact: true });
-  await expect(sheet).toContainText("Choose 2 more.");
+  const empty = sheet.getByRole("button", { name: "Choose a bluff" });
+  await expect(empty).toHaveCount(2);
   await expect(sheet.getByRole("listitem")).toHaveCount(0);
-  await sheet.getByText("Choose 2 more.").click();
+  expect((await sheet.boundingBox())!.height).toBeLessThan(250);
+  await empty.first().click();
   const picker = page.getByRole("region", { name: "Select bluffs" });
   const tile = (name: string | RegExp) => picker.getByRole("button", { name });
   await expect(picker.getByText("0 of 2")).toBeVisible();
   await expect(seat(page, "Ada")).toHaveCount(0);
   await expect(tile("Cook In play")).toBeDisabled();
   await tile("Signaller").click();
-  await expect(sheet).toContainText("Choose 1 more.");
+  await expect(empty).toHaveCount(1);
   // Several can play a Deckhand, but as a bluff it is named once.
   await tile("Deckhand").click();
   await expect(picker.getByText("2 of 2")).toBeVisible();
@@ -172,11 +174,10 @@ test("bluffs have a sheet, and are chosen like characters", async ({ page, addre
   await expect(seat(page, "Ada")).toBeVisible();
   await expect(sheet.getByRole("listitem")).toHaveText(["Signaller", "Netmender"]);
 
-  // Its tab shows their text, and then closes it.
-  const text = "learn the character of one living player";
-  await expect(sheet.getByText(text)).toHaveCount(0);
-  await left.getByRole("button", { name: "Bluffs" }).click();
-  await expect(sheet.getByText(text)).toBeVisible();
+  await expect(empty).toHaveCount(0);
+  await expectAccessible(page);
+
+  // Its tab closes it.
   await left.getByRole("button", { name: "Bluffs" }).click();
   await expect(sheet).toHaveCount(0);
 
@@ -184,7 +185,7 @@ test("bluffs have a sheet, and are chosen like characters", async ({ page, addre
   await page.getByRole("button", { name: "Start the first night" }).click();
   await expect(page.getByRole("button", { name: "Start day 1" })).toBeVisible();
   await left.getByRole("button", { name: "Bluffs" }).click();
-  await sheet.getByRole("button", { name: "Select bluffs" }).click();
+  await sheet.getByRole("button", { name: "Signaller" }).click();
   await tile("Signaller").click();
   await expect(sheet.getByRole("listitem")).toHaveText(["Netmender"]);
   await tile("Done").click();
@@ -192,7 +193,7 @@ test("bluffs have a sheet, and are chosen like characters", async ({ page, addre
 });
 
 test("small games have no bluffs", async ({ page, address }) => {
-  await roomFor(page, address, EIGHT.slice(0, 5));
+  await sessionFor(page, address, EIGHT.slice(0, 5));
   await showTab(page, "Characters");
   for (const name of ["Lampkeeper", "Cook", "Mapmaker", "Ferrier", "Saboteur"]) {
     await page.getByRole("button", { name, exact: true }).click();
@@ -203,7 +204,7 @@ test("small games have no bluffs", async ({ page, address }) => {
 });
 
 test("with the right mutator, some characters are assigned by hand", async ({ page, address }) => {
-  await roomFor(page, address);
+  await sessionFor(page, address);
   await deal(page);
   await expect(page.getByRole("heading", { name: "Who gets what" })).toHaveCount(0);
   await showTab(page, "Mutators");
@@ -219,7 +220,7 @@ test("with the right mutator, some characters are assigned by hand", async ({ pa
 });
 
 test("a seat's menu does everything that dragging does", async ({ page, address }) => {
-  await roomFor(page, address, ["Ada", "Bo", "Cy", "Dee"]);
+  await sessionFor(page, address, ["Ada", "Bo", "Cy", "Dee"]);
   await seat(page, "Ada").click();
   await page.getByLabel("Swap with").selectOption({ label: "Cy" });
   await expect.poll(() => circle(page)).toEqual(["Cy", "Bo", "Ada", "Dee"]);
@@ -232,4 +233,16 @@ test("a seat's menu does everything that dragging does", async ({ page, address 
   await expect.poll(() => circle(page)).toEqual(["Cy", "Bo", "Dee"]);
   // Its panel went with it.
   await addPlayers(page, ["Eli"]);
+});
+
+test("assigning right after choosing the last character shows the circle", async ({ page, address }) => {
+  await sessionFor(page, address);
+  await showTab(page, "Characters");
+  await expect(page.getByRole("region", { name: "Choose characters" })).toBeVisible();
+  // All within a moment, so nothing has been answered yet.
+  await page.evaluate((names) => {
+    const press = (name: string) => [...document.querySelectorAll("button")].find((one) => one.innerText.trim() === name)!.click();
+    for (const name of [...names, "Assign characters"]) press(name);
+  }, CHARACTERS);
+  for (const name of EIGHT) await expect(seat(page, name)).toHaveAttribute("aria-label", /, \w/);
 });

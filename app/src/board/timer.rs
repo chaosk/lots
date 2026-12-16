@@ -1,8 +1,8 @@
 //! The countdown. Reaching zero changes nothing.
 
 use leptos::prelude::*;
-use lots_types::rooms::command::Command;
-use lots_types::rooms::game;
+use lots_types::sessions::command::Command;
+use lots_types::sessions::game;
 
 use super::desk::Desk;
 use super::fields::Choose;
@@ -32,15 +32,29 @@ pub fn Timer() -> impl IntoView {
         all.map(|(seconds, count, unit)| (seconds.to_string(), format!("{count} {unit}")))
             .collect::<Vec<_>>()
     };
+    // Everyone sees it, and only storytellers change it.
+    let time = move || {
+        view! {
+            <span class="left" class:over=move || left.get() == 0 role="timer">
+                {move || format!("{}:{:02}", left.get() / 60, left.get() % 60)}
+            </span>
+        }
+    };
+    if !desk.runs() {
+        return view! {
+            <Show when=move || !stopped.get()>
+                <div class="timer" role="group" aria-label="Timer">{time()}</div>
+            </Show>
+        }
+        .into_any();
+    }
     view! {
         <div class="timer" role="group" aria-label="Timer">
             <Show
                 when=move || stopped.get()
                 fallback=move || {
                     view! {
-                        <span class="left" class:over=move || left.get() == 0 role="timer">
-                            {move || format!("{}:{:02}", left.get() / 60, left.get() % 60)}
-                        </span>
+                        {time()}
                         <button
                             type="button"
                             class="quiet"
@@ -82,4 +96,5 @@ pub fn Timer() -> impl IntoView {
             </Show>
         </div>
     }
+    .into_any()
 }

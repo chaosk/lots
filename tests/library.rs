@@ -6,7 +6,7 @@ mod support;
 use diesel::QueryableByName;
 use diesel::sql_types::BigInt;
 use diesel_async::RunQueryDsl;
-use lots_types::rooms::{FileDetails, Imported, LibraryEntry};
+use lots_types::sessions::{FileDetails, Imported, LibraryEntry};
 use lots_types::{ErrorBody, ErrorCode};
 use serde_json::{Value, json};
 use support::live::{PACK, SCRIPT};
@@ -118,7 +118,7 @@ async fn a_refused_file_lists_every_problem_and_saves_nothing() {
 async fn files_up_to_the_limit_fit_through() {
     let app = TestApp::start().await;
     let ada = app.signed_in("Ada").await;
-    // Line breaks take twice the room on the way.
+    // Line breaks take twice the session on the way.
     let padded = format!("{PACK}{}", "\n".repeat(2 * 1024 * 1024 - PACK.len()));
     assert_eq!(
         ada.post("/api/packs", &json!({ "text": padded }))
@@ -180,7 +180,7 @@ async fn only_named_members_have_a_library() {
     let stranger = app.browser();
     let nameless = app.browser();
     app.email_sign_in(&nameless, "new@example.com").await;
-    for path in ["/api/packs", "/api/scripts", "/api/rooms"] {
+    for path in ["/api/packs", "/api/scripts", "/api/sessions"] {
         refused(
             401,
             ErrorCode::SignedOut,

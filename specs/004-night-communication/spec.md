@@ -18,7 +18,7 @@ The storyteller builds a message from blocks and sends it to a player, who is no
 
 **Why this priority**: Without it, storytellers need another app to pass on what players learn at night.
 
-**Independent Test**: At night, send one player a message with a phrase, a number and a character, and check what everyone in the room receives.
+**Independent Test**: At night, send one player a message with a phrase, a number and a character, and check what everyone in the session receives.
 
 **Acceptance Scenarios**:
 
@@ -144,7 +144,7 @@ The storyteller edits a copy of the board and sends it to a player.
 - **FR-002**: A message MUST be made of blocks in any order: preset phrase, good or evil, yes or no, acknowledgement, number, players, characters, own text, or a board copy.
 - **FR-003**: Storytellers MUST see exactly what the recipient will see before sending.
 - **FR-004**: Recipients MUST be notified. The notification MUST be silent unless that person has turned sound on.
-- **FR-005**: A message MUST only give information. It MUST NOT change the board, the player's own screen or the night order. A message with bluffs does not fill in the player's list for them ([003](../003-remote-rooms/spec.md), FR-048): the player does.
+- **FR-005**: A message MUST only give information. It MUST NOT change the board, the player's own screen or the night order. A message with bluffs does not fill in the player's list for them ([003](../003-remote-sessions/spec.md), FR-048): the player does.
 - **FR-006**: Recipients MUST NOT be told that a message had other recipients, or who sent it if there are several storytellers.
 - **FR-007**: Storytellers MUST see whether each recipient has opened a message.
 
@@ -166,7 +166,7 @@ The storyteller edits a copy of the board and sends it to a player.
 - **FR-015**: Players MUST be able to reopen the current night's messages to them. When the night ends, these MUST be removed from their screens and no longer sent.
 - **FR-016**: Storytellers MUST be able to see all messages and replies of the current game at any time, with their night, sender, recipients and times.
 - **FR-017**: A person's messages MUST stay with that person, not the seat.
-- **FR-018**: Messages MUST be deleted when the room is deleted or a new game starts.
+- **FR-018**: Messages MUST be deleted when the session is deleted or a new game starts.
 
 **Board copy**
 
@@ -205,7 +205,7 @@ The storyteller edits a copy of the board and sends it to a player.
 
 ## Assumptions
 
-- Remote rooms (003) come first. Messages go to people in seats, over the same connection.
+- Remote sessions (003) come first. Messages go to people in seats, over the same connection.
 - The 5-minute limit on text chats does not apply here. The owner described these messages as available until the night ends.
 - Storytellers can see whether a message was opened, and players can reopen a message and send more replies. The owner confirmed both on 2026-12-16.
 - Storytellers see each other's sent messages, but not what another is still writing.

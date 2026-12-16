@@ -478,7 +478,7 @@ fn leaving_setup_without_characters_warns() {
 fn only_people_in_the_game_can_do_or_see_anything() {
     let mut table = Table::dealt(5);
     let stranger = Uuid::from_u128(2);
-    assert!(table.game.view(&table.content, stranger).is_none());
+    assert!(table.see(stranger).is_none());
     assert_eq!(
         table.ask(stranger, &Command::Deal, &[]),
         Err(Refusal::Rejected(Rejection::NotAllowed))

@@ -21,8 +21,9 @@ A JSON object describing a game. See the [schema](rules-pack.schema.json) and a 
 
 `id`, `name`, `color` (`#rrggbb`) and `kind`:
 
-- `player`: ordinary players. Also needs `side`: `good` or `evil`. With the optional `"seesBluffs": true`,
-  its players get a place to note bluffs on their own screens ([003](../../003-remote-rooms/spec.md)).
+- `player`: ordinary players. Also needs `side`: `good` or `evil`. With the optional `"seesBluffs":
+  true`, its players get a place to note bluffs on their own screens
+  ([003](../../003-remote-sessions/spec.md)).
 - `traveller`: can join or leave at any time. Has no side.
 - `mutator`: changes the rules and belongs to no player. Has no side.
 

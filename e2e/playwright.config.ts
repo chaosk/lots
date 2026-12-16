@@ -43,6 +43,8 @@ const lots = (address: string, database: string, settings: Record<string, string
   },
 });
 
+const remote = /(sessions|joining|playing|voting|coming-back|notes|storytellers|reveal|spectators|pictures)\.spec\.ts$/;
+
 export default defineConfig({
   testDir: "tests",
   globalSetup: "./first-admin.ts",
@@ -61,7 +63,12 @@ export default defineConfig({
       name: "webkit",
       // Recording a trace breaks the pages' security policy in WebKit.
       use: { browserName: "webkit", viewport: { width: 1180, height: 820 }, hasTouch: true, trace: "off" },
-      testMatch: /(board-.*|library|rooms)\.spec\.ts$/,
+      testMatch: [/(board-.*|library)\.spec\.ts$/, remote],
+    },
+    {
+      name: "firefox",
+      use: { browserName: "firefox", viewport: { width: 1280, height: 800 } },
+      testMatch: remote,
     },
   ],
   webServer: [

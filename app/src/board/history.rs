@@ -1,7 +1,7 @@
 //! Every nomination of the game, in a table that opens over the board.
 
 use leptos::prelude::*;
-use lots_types::rooms::game::{Nomination, VoteKind, VoteState};
+use lots_types::sessions::game::{Nomination, VoteKind, VoteState};
 
 use super::desk::{Desk, time};
 use super::dialogs::Ask;

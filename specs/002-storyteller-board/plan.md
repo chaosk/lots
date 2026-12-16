@@ -4,10 +4,10 @@
 
 ## Summary
 
-Build the storyteller's private board: create a room, choose a rules pack and a script in it, seat
+Build the storyteller's private board: create a session, choose a rules pack and a script in it, seat
 players, assign characters, run nights and days, and reveal the result.
 
-One Rust server keeps each open room in memory and saves its latest state after every change. A
+One Rust server keeps each open session in memory and saves its latest state after every change. A
 Rust core library holds every rule and has no network or storage code. The browser app, also in Rust, shows the
 view the server sends and sends commands back. Remote play later adds new kinds of viewer to
 the same design.
@@ -44,10 +44,10 @@ Checked against constitution 1.0.0.
 | Principle | Before research | After design |
 |---|---|---|
 | I. No third-party content | Pass | Pass. Fixtures and the example pack are invented. Validators are written from the documented field names; the publisher's schema file is not copied, because its repository has no detected licence |
-| II. Hidden information | Pass | Pass. Views are built on the server for one viewer, and sent only when that view changes. Another account's rooms return "not found", for admins too. Only creating a room with a code that is in use says so, with a limit on tries. Every command is checked against the person's part in the game |
+| II. Hidden information | Pass | Pass. Views are built on the server for one viewer, and sent only when that view changes. Another account's sessions return "not found", for admins too. Only creating a session with a code that is in use says so, with a limit on tries. Every command is checked against the person's part in the game |
 | III. The storyteller decides | Pass | Pass. Hints never change state. Warnings can always be overridden |
 | IV. Games are data | Pass | Pass. Teams, counts, sizes, vote requirements and extra night steps live in the pack. A test searches the core for built-in team or character IDs |
-| V. Rooms are independent | Pass | Pass. One task owns each room, and the database rejects a second writer |
+| V. Sessions are independent | Pass | Pass. One task owns each session, and the database rejects a second writer |
 | VI. Core rules tested first | Pass | Pass. All rules are in `lots-core`, tested through commands and views |
 | VII. Start simple | Pass | Pass. One server program, using the crates set up by feature 001 plus `lots-core` |
 
@@ -80,8 +80,8 @@ core/                     # lots-core. Rules only: no network, storage, clock or
 │   └── view.rs           # What one viewer may see
 └── tests/
 types/                    # Messages shared by server and browser
-src/rooms/                # Open rooms, saving, HTTP and WebSocket
-app/src/pages/            # Front page with rooms, the room and the library
+src/sessions/                # Open sessions, saving, HTTP and WebSocket
+app/src/pages/            # Front page with sessions, the session and the library
 app/src/board/            # Circle, files, night, day and reveal
 migrations/
 tests/
@@ -96,7 +96,7 @@ rendering live game state on the server adds nothing and risks mismatches.
 ## How It Works
 
 1. The browser sends a command, such as "close this vote", with a unique command ID.
-2. The task that owns the room checks that the sender is still signed in and that their part in
+2. The task that owns the session checks that the sender is still signed in and that their part in
    the game allows the command. It then passes the command to the core, along with the time and any
    random numbers it needs.
 3. The core returns the new game state, a rejection, or warnings the storyteller can override.
@@ -107,32 +107,33 @@ rendering live game state on the server adds nothing and risks mismatches.
 Step 5 is what keeps later hidden changes silent. A player whose view is the same as before
 receives nothing.
 
-## Rooms and Their Files
+## Sessions and Their Files
 
-- A room is a row with a code, an owner and a game. It may have no files yet. The core treats a game
-  without files as one with no teams and no characters, where only the circle and the timer work.
+- A session is a row with a code, an owner and a game. It may have no files yet. The core treats a
+  game without files as one with no teams and no characters, where only the circle and the timer
+  work.
 - Choosing other files starts a new game in the same row, with the same seats and names.
-- The last files someone chose are remembered beside their library, because rooms are soon deleted. A
-  new room starts with them. Deleting either file forgets the choice.
-- The browser picks the random code, so that people see it before they create the room. The database
-  decides whether a code is free, in the same step that takes it.
+- The last files someone chose are remembered beside their library, because sessions are soon
+  deleted. A new session starts with them. Deleting either file forgets the choice.
+- The browser picks the random code, so that people see it before they create the session. The
+  database decides whether a code is free, in the same step that takes it.
 
 ## Who Can Do What
 
-- A game records who takes part and as what. In this feature that is one storyteller, the room's owner.
-- A room is found by its code and its owner together, so someone else's code and an unused one take the
-  same path and get the same answer.
+- A game records who takes part and as what. In this feature that is one storyteller, the session's owner.
+- A session is found by its code and its owner together, so someone else's code and an unused one
+  take the same path and get the same answer.
 - The core decides which commands each part allows, so tests cover every command. The server
   supplies who is asking and never trusts the browser's word for it.
-- Ending a session, blocking or deleting an account tells every server through PostgreSQL
-  `LISTEN/NOTIFY`, which closes that person's connections. Checking the session with each command
+- Signing out a device, blocking or deleting an account tells every server through PostgreSQL
+  `LISTEN/NOTIFY`, which closes that person's connections. Checking the device with each command
   covers a missed notice, and a check every few seconds closes idle boards.
 
 ## How Later Features Fit
 
 | Feature | What it adds | What stays the same |
 |---|---|---|
-| 003 Remote play | Joining at the room's address, player and spectator parts with their own views and commands, live vote pointer, occupants for seats | Rooms, their codes, commands, views, stable seat IDs |
+| 003 Remote play | Joining at the session's address, player and spectator parts with their own views and commands, live vote pointer, occupants for seats | Sessions, their codes, commands, views, stable seat IDs |
 | 004 Night communication | Messages with named recipients | Views decide who receives them |
 | 005 Voice and video | A media adapter that follows conversation events | Core has no media code |
 | 006 Neighbour text | Uses circle order from the game state | Seats and views |
@@ -144,8 +145,8 @@ Feature 001 (accounts) comes first. It sets up the workspace, database, server a
 
 1. Content: packs, scripts, validation, example files
 2. Core game: seats, dealing, phases, night order, votes, reveal
-3. Server: rooms, storage, one task per room, API
-4. Browser: creating a room, choosing files in it, circle, night, day, reveal
+3. Server: sessions, storage, one task per session, API
+4. Browser: creating a session, choosing files in it, circle, night, day, reveal
 5. Recovery, accessibility and full rehearsal
 
 ## Risks

@@ -17,7 +17,7 @@ pictures. The trial that the constitution requires is done, and its results are 
 **Primary Dependencies**: LiveKit server 1.14; its browser library `livekit-client` 2.26, bundled with esbuild; its
 Rust library `livekit-api` 0.12. All are Apache 2.0 except esbuild, which is MIT and used only when building
 
-**Storage**: PostgreSQL: who is where, in the room's state. Sound and pictures are never stored
+**Storage**: PostgreSQL: who is where, in the session's state. Sound and pictures are never stored
 
 **Testing**: `cargo test` with proptest for the core; server tests with a recorder in place of LiveKit; Playwright with
 a real LiveKit, in Chromium on the computer and in Chromium, Firefox and WebKit in a container
@@ -43,7 +43,7 @@ Checked against constitution 1.0.1.
 | II. Hidden information | Open: could a night chat stay hidden? | Pass. Conversations are separate at the server. The trial's recording of a night chat becomes a permanent test |
 | III. The storyteller decides | Pass | Pass. Storytellers can enter, mute and call back. They are warned before ending a night with a chat open |
 | IV. Games are data | Pass | Pass. Nothing depends on a character or pack |
-| V. Rooms are independent | Pass | Pass. Each room has its own conversations and its own line of orders. LiveKit can grow to several servers by itself |
+| V. Sessions are independent | Pass | Pass. Each session has its own conversations and its own line of orders. LiveKit can grow to several servers by itself |
 | VI. Core rules tested first | Pass | Pass. Moving, requests, following and permissions are in `lots-core`, without sound |
 | VII. Start simple | Pass | Pass. LiveKit is a second service, as the constitution already decides. It is optional to run |
 
@@ -68,9 +68,9 @@ core/src/
 ├── talk/                 # Conversations, locations, requests, following, what each person may send
 └── view/                 # Conversations in every view, night chats in two
 src/voice/
-├── mod.rs                # The interface, and each room's line of orders
+├── mod.rs                # The interface, and each session's line of orders
 └── livekit.rs            # The only Rust code that knows LiveKit
-app/src/room/voice/       # Devices, conversations, cameras at seats, requests
+app/src/session/voice/       # Devices, conversations, cameras at seats, requests
 voice/                    # The JavaScript adapter, the gate and LiveKit's configuration
 tests/                    # Orders, permissions, night views
 e2e/tests/voice/          # Real LiveKit, and the night recording
@@ -80,9 +80,9 @@ e2e/tests/voice/          # Real LiveKit, and the night recording
 
 ## How It Works
 
-1. On entering a room, a person is placed in the main circle. Their browser loads the voice file, gets a pass and
+1. On entering a session, a person is placed in the main circle. Their browser loads the voice file, gets a pass and
    listens.
-2. Every move is a command to the room's task. The core checks it and works out who is where and what they may send.
+2. Every move is a command to the session's task. The core checks it and works out who is where and what they may send.
    The task saves it, sends the views, and puts the differences in line as orders for LiveKit.
 3. Passes only allow listening. LOTS allows sending once the browser has arrived, so an old pass is never enough to
    speak.
@@ -91,8 +91,8 @@ e2e/tests/voice/          # Real LiveKit, and the night recording
 5. **Night chat**: the two browsers open a second connection and send silence to the circle. LOTS gives LiveKit
    no order about the main circle.
 6. **Night ends**: night chats close first. Then the day is announced and cameras may return.
-7. If LiveKit stops, the line of orders waits and the room says that voice is missing. When it returns, LOTS opens the
-   conversations again from the room's state and sends new passes.
+7. If LiveKit stops, the line of orders waits and the session says that voice is missing. When it returns, LOTS opens the
+   conversations again from the session's state and sends new passes.
 
 ## Changes to Earlier Features
 
@@ -127,7 +127,7 @@ After step 5, a group can play a whole game without another app.
 | iPhones treat microphones and background sound differently | Step 1 tries real phones before anything depends on them |
 | The page's security policy blocks the voice file or the gate | Step 1. Both come from LOTS's own address |
 | Someone's network blocks UDP | LiveKit falls back to TCP on port 7881. Very strict networks need its relay on port 443, which the hosting guide describes as optional |
-| The server's connection is too slow | The server sends each person their own copy of everything, 120-150 Mbit/s in the trial's full room. A group of 12 with cameras needs roughly 20, by estimate. The guide says so, and cameras can be limited |
+| The server's connection is too slow | The server sends each person their own copy of everything, 120-150 Mbit/s in the trial's full session. A group of 12 with cameras needs roughly 20, by estimate. The guide says so, and cameras can be limited |
 | An update to LiveKit starts telling others something new | Versions are fixed, and the night recording test runs on every update |
 
 ## Complexity Tracking

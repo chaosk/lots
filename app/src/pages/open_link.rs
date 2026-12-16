@@ -13,7 +13,7 @@ pub fn SignInLink() -> impl IntoView {
         <Title text="Sign in · LOTS"/>
         <section class="card">
             <h1>"Sign in to LOTS"</h1>
-            <UseLink button="Sign in" next="/">
+            <UseLink button="Sign in">
                 "This signs you in on this device."
             </UseLink>
             <p>
@@ -43,7 +43,7 @@ pub fn AddressLink() -> impl IntoView {
                     }
                 }
             >
-                <UseLink button="Add address" next="/account">
+                <UseLink button="Add address">
                     "This lets you sign in to the account called " <strong>{name}</strong>
                     " with it."
                 </UseLink>
@@ -55,9 +55,10 @@ pub fn AddressLink() -> impl IntoView {
     }
 }
 
-/// Reads the code from the address, and uses it on a click.
+/// Reads the code from the address, and uses it on a click. Then the page that
+/// they asked for the link on is next.
 #[component]
-fn UseLink(button: &'static str, next: &'static str, children: ChildrenFn) -> impl IntoView {
+fn UseLink(button: &'static str, children: ChildrenFn) -> impl IntoView {
     let task = Task::new();
     let code = RwSignal::new(None::<String>);
     let looked = RwSignal::new(false);
@@ -67,7 +68,9 @@ fn UseLink(button: &'static str, next: &'static str, children: ChildrenFn) -> im
     });
     let confirm = move |_| {
         if let Some(code) = code.get_untracked() {
-            task.run(api::confirm_link(code), move |_| api::load(next));
+            task.run(api::confirm_link(code), |used| {
+                api::load(&used.return_page);
+            });
         }
     };
     view! {

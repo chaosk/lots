@@ -41,7 +41,7 @@ async fn nothing_else_works_without_a_name() {
     refused(
         403,
         ErrorCode::NameNeeded,
-        error(browser.get("/api/me/sessions").await).await,
+        error(browser.get("/api/me/devices").await).await,
     );
     // Leaving is always possible.
     assert_eq!(browser.post("/api/auth/sign-out", &()).await.status(), 204);

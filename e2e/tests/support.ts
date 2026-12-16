@@ -1,39 +1,83 @@
 import { randomInt, randomUUID } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
-import { test as base, expect, type Page } from "@playwright/test";
+import { test as base, type BrowserContext, expect, type Page } from "@playwright/test";
 
 const MAIL = "http://127.0.0.1:8025";
 
-export const test = base.extend<{ address: string; strict: void }>({
+const caller = () => {
+  const part = () => randomInt(1, 255);
+  return { "X-Forwarded-For": `10.${part()}.${part()}.${part()}` };
+};
+
+// What browsers say about a page that was left while it was still loading.
+const LEFT: Record<string, RegExp> = {
+  webkit: /TypeError: (Load failed|Importing a module script failed\.)$/,
+  firefox: /The operation was aborted\. $/,
+};
+// Not about LOTS: files that a page is still about to use, what Playwright does
+// in the page, and the pretend Discord.
+const NOISE = /The resource .* was preloaded|Layout was forced before|form was submitted in the windows-1252/;
+
+/** Collects what goes wrong quietly in a browser. */
+function watch(context: BrowserContext, browserName: string): string[] {
+  const problems: string[] = [];
+  const left = LEFT[browserName];
+  context.on("weberror", (error) => {
+    const { name, message } = error.error();
+    if (!left?.test(message) && !left?.test(`${name}: ${message}`)) problems.push(message);
+  });
+  context.on("console", (message) => {
+    // Refusals are part of many tests.
+    const expected = /^(Failed to load resource|WebSocket connection to)/;
+    const text = message.text();
+    if (!["error", "warning"].includes(message.type())) return;
+    if (!expected.test(text) && !NOISE.test(text) && !/AbortError: The operation was aborted/.test(text)) problems.push(text);
+  });
+  return problems;
+}
+
+type Fixtures = {
+  address: string;
+  strict: void;
+  /** Another person, in a browser of their own, who has signed in with this name. */
+  guest: (name: string) => Promise<Page>;
+};
+
+export const test = base.extend<Fixtures>({
   // A caller address of this test's own.
-  extraHTTPHeaders: async ({}, use) => {
-    const part = () => randomInt(1, 255);
-    await use({ "X-Forwarded-For": `10.${part()}.${part()}.${part()}` });
-  },
+  extraHTTPHeaders: async ({}, use) => use(caller()),
   address: async ({}, use) => use(`player-${randomUUID()}@example.test`),
   // Nothing may go wrong quietly: script errors, hydration mismatches and
   // things the content security policy refused all fail the test.
   strict: [
     async ({ context, browserName }, use) => {
-      const problems: string[] = [];
-      context.on("weberror", (error) => {
-        // WebKit's word for a page that was left while it was still loading.
-        const left = "Unhandled Promise Rejection: TypeError: Load failed";
-        const text = error.error().message;
-        if (browserName !== "webkit" || !left.endsWith(text)) problems.push(text);
-      });
-      context.on("console", (message) => {
-        // Refusals are part of many tests, and WebKit is early to complain
-        // about files that the page is still about to use.
-        const expected = /^(Failed to load resource|WebSocket connection to|The resource .* was preloaded)/;
-        const text = message.text();
-        if (["error", "warning"].includes(message.type()) && !expected.test(text)) problems.push(text);
-      });
+      const problems = watch(context, browserName);
       await use();
       expect(problems).toEqual([]);
     },
     { auto: true },
   ],
+  guest: async ({ browser, browserName, contextOptions, baseURL, viewport, hasTouch }, use) => {
+    const opened: [BrowserContext, string[]][] = [];
+    await use(async (name) => {
+      const context = await browser.newContext({
+        ...contextOptions,
+        baseURL,
+        viewport,
+        hasTouch,
+        extraHTTPHeaders: caller(),
+      });
+      opened.push([context, watch(context, browserName)]);
+      const page = await context.newPage();
+      await signIn(page, `guest-${randomUUID()}@example.test`);
+      await chooseName(page, name);
+      return page;
+    });
+    for (const [context, problems] of opened) {
+      await context.close();
+      expect(problems).toEqual([]);
+    }
+  },
 });
 
 export { expect };

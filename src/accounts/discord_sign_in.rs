@@ -14,7 +14,7 @@ use uuid::Uuid;
 
 use super::email_links::{LINK, SIGN_IN};
 use super::limits::{self, Caller};
-use super::{codes, cookies, sessions, store};
+use super::{codes, cookies, devices, store};
 use crate::discord::Discord;
 use crate::error::{Error, Result};
 use crate::schema::discord_attempts;
@@ -48,7 +48,7 @@ pub async fn start_linking(
 ) -> Result<Response> {
     let person = {
         let mut conn = web.db.get().await?;
-        sessions::find(&mut conn, &headers, &web.config, web.clock.now()).await?
+        devices::find(&mut conn, &headers, &web.config, web.clock.now()).await?
     };
     match person {
         Some(person) => begin(&web, &caller, Some(person.account.id), ACCOUNT_PAGE).await,
@@ -111,8 +111,8 @@ pub async fn finish(
     };
     let forget = cookies::write(&web.config, COOKIE, "", 0);
     let response = match done {
-        Ok(session) => {
-            let cookies = session.map(|cookie| AppendHeaders([(header::SET_COOKIE, cookie)]));
+        Ok(cookie) => {
+            let cookies = cookie.map(|cookie| AppendHeaders([(header::SET_COOKIE, cookie)]));
             (cookies, Redirect::to(&page)).into_response()
         }
         Err(problem) => explain(&page, problem)?,
@@ -134,7 +134,7 @@ async fn take(web: &Web, code: &str) -> Result<Option<(Option<Uuid>, String)>> {
     .optional()?)
 }
 
-/// Gives the cookie for a new session, unless Discord was only being added.
+/// Gives the cookie for this device, unless Discord was only being added.
 async fn complete(
     web: &Web,
     discord: &Discord,
@@ -145,7 +145,7 @@ async fn complete(
     let id = discord.who_approved(code, &callback(web)).await?;
     let now = web.clock.now();
     let mut conn = web.db.get().await?;
-    let person = sessions::find(&mut conn, headers, &web.config, now).await?;
+    let person = devices::find(&mut conn, headers, &web.config, now).await?;
     conn.transaction(async |conn| {
         if let Some(adding) = adding {
             // They may have signed out, or in as someone else, meanwhile.
@@ -156,7 +156,7 @@ async fn complete(
             return Ok(None);
         }
         let account = store::find_or_create(conn, MethodKind::Discord, &id, now).await?;
-        sessions::start(conn, account, headers, &web.config, now)
+        devices::start(conn, account, headers, &web.config, now)
             .await
             .map(Some)
     })
@@ -182,7 +182,7 @@ fn explain(page: &str, problem: Error) -> Result<Response> {
 
 /// A page of ours to return to, or the front page. Anything unusual in the
 /// address could lead a browser to another site.
-fn safe_page(raw: &str) -> &str {
+pub fn safe_page(raw: &str) -> &str {
     let plain = |c: char| c.is_ascii_alphanumeric() || "/-_.?=&".contains(c);
     let usable = raw.starts_with('/')
         && !raw.starts_with("//")

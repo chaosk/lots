@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { addPlayers, circle, createRoom, deal, EIGHT, member, nominate, openVote, roomFor, seat, showTab } from "./board";
+import { addPlayers, circle, createSession, deal, EIGHT, member, nominate, openVote, sessionFor, seat, showTab } from "./board";
 import { expect, expectAccessible, tabTo, test } from "./support";
 
 const SIZES = [
@@ -23,7 +23,7 @@ test.describe("at every size", () => {
   test("preparing a game passes automated checks", async ({ page, address }) => {
     await member(page, address);
     await check(page);
-    await createRoom(page);
+    await createSession(page);
     await expect(page.getByRole("button", { name: "Use the example" })).toBeVisible();
     await check(page);
     await page.getByRole("button", { name: "Use the example" }).click();
@@ -58,7 +58,7 @@ test.describe("at every size", () => {
   });
 
   test("playing and ending a game passes automated checks", async ({ page, address }) => {
-    await roomFor(page, address);
+    await sessionFor(page, address);
     await deal(page);
     await page.getByRole("button", { name: "Start the first night" }).click();
     await expect(page.getByRole("button", { name: "Start day 1" })).toBeVisible();
@@ -105,7 +105,7 @@ test("a game is set up with only a keyboard", async ({ page, address, browserNam
     await tabTo(page, "button", name);
     await page.keyboard.press("Enter");
   };
-  await press("Create room");
+  await press("Create session");
   await press("Use the example");
   const names = ["Ada", "Bo", "Cy", "Dee", "Eli"];
   await press("Add a seat");

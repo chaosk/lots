@@ -4,7 +4,7 @@ pub mod file;
 pub mod home;
 pub mod library;
 pub mod open_link;
-pub mod room;
+pub mod session;
 pub mod sign_in;
 pub mod welcome;
 

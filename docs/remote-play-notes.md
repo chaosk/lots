@@ -7,14 +7,15 @@ Items marked *(assumed)* were not stated and need confirming.
 ## Joining a game (003)
 
 - Anyone can have an account on the server, but an account alone shows no games.
-- Creating a room takes one button. Its code is filled in at random, and can be changed first. The
-  storyteller chooses the rules pack and script inside the room. They start as the ones from the last
-  game that storyteller ran.
-- The room's address contains the code. Anyone signed in who has the link can enter as
+- Creating a session takes one button. Its code is filled in at random, and can be changed first.
+  The storyteller chooses the rules pack and script inside the session. They start as the ones from
+  the last game that storyteller ran.
+- The session's address contains the code. Anyone signed in who has the link can enter as
   a spectator and take an empty seat.
 - There is no public list of games.
-- Rooms are not permanent. The server deletes a room and its game once its storytellers have been gone
-  for 15 minutes. Anyone still there is taken out and told why. Leaving, closing the page and losing the connection are the same.
+- Sessions are not permanent. The server deletes a session and its game once its storytellers have
+  been gone for 15 minutes. Anyone still there is taken out and told why. Leaving, closing the page
+  and losing the connection are the same.
 - Storytellers can remove someone, replace the link so the old one stops working, and lock
   the game to newcomers. People already in a locked game can still reconnect.
 - Limit how many games one account can have open, because sign-up is open to anyone.
@@ -77,7 +78,7 @@ Items marked *(assumed)* were not stated and need confirming.
 ## Seats and storytellers (003)
 
 - A disconnected player can reconnect to their seat.
-- People can be in a room without a seat, as spectators. They see only public information.
+- People can be in a session without a seat, as spectators. They see only public information.
 - Leaving a seat makes a player a spectator, so they can no longer talk.
 - Spectators have their own text chat, which players cannot see. They have no other way to
   communicate. Storytellers can read and write in it, but nobody can delete messages.

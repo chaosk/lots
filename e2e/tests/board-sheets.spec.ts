@@ -1,8 +1,8 @@
-import { deal, roomFor, seat, startNight } from "./board";
+import { deal, sessionFor, seat, startNight } from "./board";
 import { expect, test } from "./support";
 
 test("C shows the characters on the script, then their text, then hides them", async ({ page, address }) => {
-  await roomFor(page, address);
+  await sessionFor(page, address);
   const sheet = page.getByRole("region", { name: "Characters", exact: true });
   await expect(sheet).toHaveCount(0);
   await page.keyboard.press("c");
@@ -27,7 +27,7 @@ test("C shows the characters on the script, then their text, then hides them", a
 });
 
 test("a night's sheet names who has each character", async ({ page, address }) => {
-  await roomFor(page, address);
+  await sessionFor(page, address);
   const tabs = page.getByRole("group", { name: "Sheets" });
   const first = page.getByRole("region", { name: "First night" });
   const fogsinger = first.getByRole("listitem").filter({ hasText: "Fogsinger" });
@@ -60,7 +60,7 @@ test("a night's sheet names who has each character", async ({ page, address }) =
 });
 
 test("O shows the order of tonight or the next night", async ({ page, address }) => {
-  await roomFor(page, address);
+  await sessionFor(page, address);
   const first = page.getByRole("region", { name: "First night" });
   const other = page.getByRole("region", { name: "Other nights" });
   await page.keyboard.press("o");
@@ -82,7 +82,7 @@ test("O shows the order of tonight or the next night", async ({ page, address })
 });
 
 test("the corner shows how the game stands", async ({ page, address }) => {
-  await roomFor(page, address);
+  await sessionFor(page, address);
   const alive = page.getByRole("button", { name: "8 of 8 players alive" });
   const usual = page.getByRole("tooltip");
   await expect(usual).toHaveCount(0);

@@ -1,8 +1,8 @@
-import { circle, nominate, openVote, roomFor, seat, showTab, startDay, startNight, vote } from "./board";
+import { circle, nominate, openVote, sessionFor, seat, showTab, startDay, startNight, vote } from "./board";
 import { expect, expectAccessible, test } from "./support";
 
 test("votes are counted, and listed in the vote history", async ({ page, address }) => {
-  await roomFor(page, address);
+  await sessionFor(page, address);
   await startDay(page);
   const history = page.getByRole("dialog", { name: "Vote history" });
   const open = page.getByRole("button", { name: "Votes", exact: true });
@@ -48,7 +48,7 @@ test("votes are counted, and listed in the vote history", async ({ page, address
 });
 
 test("a traveller is exiled by everyone, at no cost", async ({ page, address }) => {
-  await roomFor(page, address);
+  await sessionFor(page, address);
   await startNight(page);
   await seat(page, "Cy").click();
   await page.getByRole("button", { name: "Mark dead" }).click();
@@ -102,7 +102,7 @@ test("a traveller is exiled by everyone, at no cost", async ({ page, address }) 
 });
 
 test("a traveller's character makes a seat a traveller's, before and after assigning", async ({ page, address }) => {
-  await roomFor(page, address);
+  await sessionFor(page, address);
   await page.getByRole("button", { name: "Add a seat" }).click();
   await showTab(page, "Characters");
   await expect(page.getByText("0 of 9 characters chosen.")).toBeVisible();
@@ -135,7 +135,7 @@ test("a traveller's character makes a seat a traveller's, before and after assig
 
 test("the timer counts down, pauses and changes nothing at zero", async ({ page, address }) => {
   await page.clock.install();
-  await roomFor(page, address, ["Ada", "Bo"]);
+  await sessionFor(page, address, ["Ada", "Bo"]);
   await page.getByLabel("Start a timer").selectOption({ label: "3 s" });
   await expect(page.getByRole("timer")).toHaveText("0:03");
   await page.getByRole("button", { name: "Stop" }).click();
@@ -159,7 +159,7 @@ test("the timer counts down, pauses and changes nothing at zero", async ({ page,
 });
 
 test("characters and sides are corrected apart, and mutators come and go", async ({ page, address }) => {
-  await roomFor(page, address);
+  await sessionFor(page, address);
   await startDay(page);
   await seat(page, "Ada").click();
   await page.getByText("Character, side and final vote").click();

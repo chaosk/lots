@@ -1,11 +1,11 @@
-import { deal, member, PACK, roomFor, showTab } from "./board";
+import { deal, member, PACK, sessionFor, showTab } from "./board";
 import { expect, test } from "./support";
 
 const RULE = "The Mapmaker counts a player followed by gulls as a Wrecker.";
 const NAMES = "Gull Feeder and Mapmaker";
 
 test("the characters sheet ends with the script's pair rules", async ({ page, address }) => {
-  await roomFor(page, address);
+  await sessionFor(page, address);
   const sheet = page.getByRole("region", { name: "Characters", exact: true });
   await page.keyboard.press("c");
   await expect(sheet.getByRole("heading", { name: "Pair rules" })).toBeVisible();
@@ -28,7 +28,7 @@ test("the characters sheet ends with the script's pair rules", async ({ page, ad
 });
 
 test("the storyteller is told about a pair that is chosen, and in play", async ({ page, address }) => {
-  await roomFor(page, address);
+  await sessionFor(page, address);
   const side = page.getByRole("complementary");
   await showTab(page, "Characters");
   await page.getByRole("button", { name: "Gull Feeder", exact: true }).click();

@@ -57,8 +57,8 @@
 
 ## Identity
 
-- **Decision**: Use the accounts and sessions from feature 001. Games, packs and scripts store
-  their owner's account ID.
+- **Decision**: Use the accounts and signed-in devices from feature 001. Games, packs and scripts
+  store their owner's account ID.
 - **Rationale**: The owner chose to build accounts first, so no temporary identity is needed.
 
 ## Randomness and time

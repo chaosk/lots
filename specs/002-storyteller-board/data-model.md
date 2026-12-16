@@ -12,9 +12,9 @@ Formats: [rules-pack.md](contracts/rules-pack.md) and [script.md](contracts/scri
 |---|---|---|
 | Content | hash, kind, JSON | Never changes. Identified by its hash |
 | Library entry | id, owner, content hash, name, added at | What the storyteller sees and deletes |
-| Last choice | owner, pack entry, script entry | One per account. Set whenever its owner chooses files in a room, and forgotten when either entry is deleted |
+| Last choice | owner, pack entry, script entry | One per account. Set whenever its owner chooses files in a session, and forgotten when either entry is deleted |
 
-Deleting a library entry leaves the content in place while any room uses it (FR-027).
+Deleting a library entry leaves the content in place while any session uses it (FR-027).
 
 ### Resolved script
 
@@ -27,24 +27,25 @@ The result of combining one pack with one script:
 - **Night steps**: first-night and other-night orders, already ordered.
 - **Unsupported features**: listed for the storyteller.
 
-## Room
+## Session
 
-A room holds one game at a time and outlasts it.
+A session holds one game at a time and outlasts it.
 
 | Field | Type | Notes |
 |---|---|---|
-| id | ID | Never shown. Open boards and, later, people in the room belong to it |
-| code | text, 4-40 characters | The address. Small letters, digits and single hyphens. Unique among rooms |
-| owner | account ID | At most 3 rooms each |
+| id | ID | Never shown. Open boards and, later, people in the session belong to it |
+| code | text, 4-40 characters | The address. Small letters, digits and single hyphens. Unique among sessions |
+| owner | account ID | At most 3 sessions each |
 | pack, script | optional content hash | Both or neither. From the owner's last choice, if there is one |
-| script name | optional text | For the list of rooms |
+| script name | optional text | For the list of sessions |
 | game | Game | There from the start. Without files, only the circle and the timer work |
 
 Codes are tidied before they are used or looked up: capitals become small letters, runs of spaces and
 hyphens become one hyphen, and hyphens at either end go.
 
-Choosing other files keeps the room and puts a new game in it. Each seat keeps its ID, name and place, and
-loses everything else. Travellers become ordinary seats. If that changes anything else, it needs confirmation.
+Choosing other files keeps the session and puts a new game in it. Each seat keeps its ID, name and
+place, and loses everything else. Travellers become ordinary seats. If that changes anything else,
+it needs confirmation.
 
 ## Game
 
@@ -144,13 +145,13 @@ warnings acknowledged carries it out.
 Clearing all seats and replacing the files of a game that has begun to be set up also need confirmation, as does shuffling seats after
 Setup. The server supplies the random order, as it does for assigning characters.
 
-## Saved room
+## Saved session
 
-One row per room, replaced after every confirmed change.
+One row per session, replaced after every confirmed change.
 
 | Field | Notes |
 |---|---|
-| the room's own fields | See [Room](#room) |
+| the session's own fields | See [Session](#session) |
 | created at | |
 | version | Goes up by one with each change. A save with an outdated version is refused |
 | format version | Lets later releases read older games |

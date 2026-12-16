@@ -2,7 +2,7 @@
 
 use leptos::html::Dialog;
 use leptos::prelude::*;
-use lots_types::rooms::command::Warning;
+use lots_types::sessions::command::Warning;
 use uuid::Uuid;
 
 use super::desk::Desk;
@@ -69,6 +69,10 @@ fn explain(desk: Desk, warning: &Warning) -> String {
         }
         Warning::ClearsSeats => {
             "Every seat will be gone, with its character, markers and everything else.".into()
+        }
+        Warning::ClearsGame => {
+            "This clears the game. Everyone keeps their seat and name, and everything else goes."
+                .into()
         }
         Warning::ShufflesGame => "The game is under way. Everyone gets a new place.".into(),
     }

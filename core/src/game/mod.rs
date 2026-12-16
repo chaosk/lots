@@ -2,6 +2,7 @@
 
 mod circle;
 mod day;
+mod live_vote;
 mod night;
 mod reveal;
 mod seats;
@@ -15,7 +16,9 @@ use uuid::Uuid;
 
 use crate::command::{Command, Refusal, Rejection, Says, StepKey, Warning};
 use crate::content::{Content, Side};
-use crate::part::Part;
+use crate::session::Around;
+
+pub use live_vote::{PACE_MS, Pointer, Run};
 
 /// The most people a circle holds.
 pub const MOST_SEATS: usize = 20;
@@ -27,6 +30,17 @@ pub struct Given<'a> {
     /// Milliseconds since 1970.
     pub now: i64,
     pub random: &'a mut dyn FnMut() -> u64,
+    pub around: &'a Around,
+}
+
+impl Given<'_> {
+    pub(crate) fn new_id(&mut self) -> Uuid {
+        let (high, low) = ((self.random)(), (self.random)());
+        let mut bytes = [0; 16];
+        bytes[..8].copy_from_slice(&high.to_be_bytes());
+        bytes[8..].copy_from_slice(&low.to_be_bytes());
+        uuid::Builder::from_random_bytes(bytes).into_uuid()
+    }
 }
 
 /// Everything about one game. It is saved whole after every change, so fields
@@ -34,7 +48,6 @@ pub struct Given<'a> {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Game {
-    pub parts: BTreeMap<Uuid, Part>,
     /// Clockwise.
     pub seats: Vec<Seat>,
     /// Names of seats that have left, for the history.
@@ -130,6 +143,9 @@ pub struct Nomination {
     /// Fixed when the vote closes, so later deaths don't rewrite history.
     pub required: u32,
     pub state: VoteState,
+    /// Once the pointer has started. Votes can also be recorded without it.
+    #[serde(default)]
+    pub pointer: Option<Pointer>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -184,11 +200,16 @@ pub struct WayBack {
     pub nominations: Vec<Nomination>,
 }
 
+impl Default for Game {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Game {
-    /// An empty game with one storyteller.
-    pub fn new(storyteller: Uuid) -> Self {
+    /// An empty game.
+    pub fn new() -> Self {
         Self {
-            parts: BTreeMap::from([(storyteller, Part::Storyteller)]),
             seats: Vec::new(),
             gone: BTreeMap::new(),
             mutators: Vec::new(),
@@ -209,11 +230,10 @@ impl Game {
     pub fn start_over(&self) -> Self {
         let seats = self.seats.iter();
         Self {
-            parts: self.parts.clone(),
             seats: seats
                 .map(|seat| Seat::new(seat.id, seat.name.clone()))
                 .collect(),
-            ..Self::new(Uuid::nil())
+            ..Self::new()
         }
     }
 
@@ -222,28 +242,21 @@ impl Game {
         *self != self.start_over()
     }
 
-    pub fn part_of(&self, account: Uuid) -> Option<Part> {
-        self.parts.get(&account).copied()
-    }
-
     /// The game after a command, or why nothing happened.
     pub fn handle(
         &self,
         content: &Content,
-        who: Uuid,
         command: &Command,
         acknowledged: &[Warning],
         given: &mut Given,
     ) -> Result<Self, Refusal> {
-        if !self.part_of(who).is_some_and(|part| part.allows(command)) {
-            return Err(Rejection::NotAllowed.into());
-        }
         if content.is_none() && !needs_no_files(command) {
             return Err(Rejection::NoFiles.into());
         }
-        self.check_moment(command)?;
+        let game = self.catch_up(given.now).unwrap_or_else(|| self.clone());
+        game.check_moment(command)?;
         let mut table = Table {
-            game: self.clone(),
+            game,
             content,
             given,
             warnings: Vec::new(),
@@ -300,6 +313,13 @@ impl Game {
             return Err(Rejection::OnlyInSetup);
         }
         Ok(())
+    }
+
+    /// Puts someone's name on a seat.
+    pub(crate) fn name_seat(&mut self, id: Uuid, name: &str) {
+        if let Some(seat) = self.seats.iter_mut().find(|seat| seat.id == id) {
+            seat.name = name.into();
+        }
     }
 
     pub fn seat(&self, id: Uuid) -> Option<&Seat> {
@@ -423,6 +443,14 @@ impl Table<'_, '_> {
                 Ok(())
             }
 
+            StartPointer {
+                nomination,
+                per_seat_ms,
+                countdown,
+            } => self.start_pointer(*nomination, *per_seat_ms, *countdown),
+            PausePointer { nomination } => self.pause_pointer(*nomination),
+            ResumePointer { nomination } => self.resume_pointer(*nomination),
+
             StartTimer { seconds } => self.start_timer(*seconds),
             PauseTimer => self.pause_timer(),
             ResumeTimer => self.resume_timer(),
@@ -444,6 +472,8 @@ impl Table<'_, '_> {
                 Ok(())
             }
             FinishReveal => self.finish_reveal(),
+            // For people, not for the game. See `Session::handle`.
+            _ => Err(Rejection::NotAllowed),
         }
     }
 
@@ -456,11 +486,7 @@ impl Table<'_, '_> {
     }
 
     fn new_id(&mut self) -> Uuid {
-        let (high, low) = ((self.given.random)(), (self.given.random)());
-        let mut bytes = [0; 16];
-        bytes[..8].copy_from_slice(&high.to_be_bytes());
-        bytes[8..].copy_from_slice(&low.to_be_bytes());
-        uuid::Builder::from_random_bytes(bytes).into_uuid()
+        self.given.new_id()
     }
 
     /// Puts things in a random order, every order as likely as any other.

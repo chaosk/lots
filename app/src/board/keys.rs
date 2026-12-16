@@ -1,39 +1,61 @@
 //! Keyboard shortcuts. People who play elsewhere online know most of them
 //! already.
 
+use std::time::Duration;
+
 use leptos::ev::KeyboardEvent;
 use leptos::prelude::*;
 use leptos::web_sys::{Element, Storage};
-use lots_types::rooms::game::Phase;
+use lots_types::sessions::command::Command;
+use lots_types::sessions::game::Phase;
+use lots_types::sessions::part::Part;
+use lots_types::sessions::view::Board;
 use wasm_bindgen::JsCast;
 
-use super::desk::{Desk, Picking, Tab, voting};
+use super::desk::{Desk, Picking, Tab, open_vote, voting};
 use super::dialogs::Ask;
+use super::seen::Kind;
 use super::sheets::Sheet;
 use crate::api;
 
 /// Where a browser remembers that someone doesn't want them.
 const STORED: &str = "lots-shortcuts";
 
-const KEYS: [(&str, &str); 9] = [
-    ("1", "Arrange the circle. Again to hide the controls"),
-    ("2", "The rules pack and script. Again to hide them"),
-    ("4", "Mutators. Again to hide them"),
+/// A key, what it does, and who has it.
+type Key = (&'static str, &'static str, fn(Desk) -> bool);
+
+const KEYS: [Key; 11] = [
+    (
+        "1",
+        "Arrange the circle. Again to hide the controls",
+        Desk::runs,
+    ),
+    (
+        "2",
+        "The rules pack and script. Again to hide them",
+        Desk::runs,
+    ),
+    ("4", "Mutators. Again to hide them", Desk::runs),
     (
         "5",
         "Choose the characters, and again for the circle. During the game, like C",
+        Desk::runs,
     ),
     (
         "C",
         "The script's characters. Again for their text, and again to hide them",
+        |_| true,
     ),
     (
         "O",
         "The order of tonight or the next night. Again for its text, and again to hide it",
+        Desk::sees_all,
     ),
-    ("G", "End the game, once it is under way"),
-    ("L", "Leave the room"),
-    ("?", "This list"),
+    ("V", "Raise or lower your hand in a vote", Desk::plays),
+    ("S", "What spectators write", |desk| !desk.plays()),
+    ("G", "End the game, once it is under way", Desk::runs),
+    ("L", "Leave the session", |_| true),
+    ("?", "This list", |_| true),
 ];
 
 fn storage() -> Option<Storage> {
@@ -81,21 +103,26 @@ fn press(desk: Desk, event: &KeyboardEvent) {
     let code = event.code();
     let digit = code.strip_prefix("Digit").filter(|_| !event.shift_key());
     let key = event.key().to_lowercase();
-    let board = desk.link.board.get_untracked();
-    let Some(board) = board else {
+    if desk.link.seen.with_untracked(Option::is_none) {
         return;
-    };
+    }
+    let board = untrack(|| desk.board());
+    let (runs, files) = (desk.runs(), !desk.content().is_none());
     match key.as_str() {
         "?" => desk.help.set(true),
         "l" => desk.leaving.set(true),
+        "s" if !desk.plays() => desk.sheets.press(Sheet::Chat),
         // The rest isn't on the screen during the final reveal.
         _ if board.reveal.is_some() => return,
-        "g" if !matches!(board.phase, Phase::Setup | Phase::Ended) && !voting(&board) => {
+        "v" if desk.plays() => raise(desk, &board),
+        "g" if runs && !matches!(board.phase, Phase::Setup | Phase::Ended) && !voting(&board) => {
             desk.ending.set(true);
         }
-        "c" if !desk.content().is_none() => desk.sheets.press(Sheet::Characters),
-        "o" if !desk.content().is_none() => desk.sheets.press(Sheet::of_phase(board.phase)),
+        "c" if files => desk.sheets.press(Sheet::Characters),
+        "o" if files && desk.sees_all() => desk.sheets.press(Sheet::of_phase(board.phase)),
         key => match digit.unwrap_or(key) {
+            "5" if files && !runs => desk.sheets.press(Sheet::Characters),
+            _ if !runs => return,
             "1" => desk.toggle(Tab::Circle),
             "2" => desk.toggle(Tab::Game),
             "4" => desk.toggle(Tab::Mutators),
@@ -112,6 +139,17 @@ fn press(desk: Desk, event: &KeyboardEvent) {
         },
     }
     event.prevent_default();
+}
+
+/// Puts this player's hand up or down. The server knows whether that still
+/// counts.
+fn raise(desk: Desk, board: &Board) {
+    let own = untrack(|| desk.you().own.as_ref().map(|own| own.seat));
+    let vote = open_vote(board).filter(|vote| vote.pointer.is_some());
+    if let (Some(seat), Some(vote)) = (own, vote) {
+        let raised = !vote.voters.contains(&seat);
+        desk.send(Command::RaiseHand { raised });
+    }
 }
 
 /// What every key does, and a way to switch them off.
@@ -132,7 +170,8 @@ pub fn Help() -> impl IntoView {
             <dl class="keys">
                 {KEYS
                     .into_iter()
-                    .map(|(key, what)| {
+                    .filter(|(_, _, has)| has(desk))
+                    .map(|(key, what, _)| {
                         view! {
                             <dt><kbd>{key}</kbd></dt>
                             <dd>{what}</dd>
@@ -155,12 +194,39 @@ pub fn Help() -> impl IntoView {
 #[component]
 pub fn Leaving() -> impl IntoView {
     let desk: Desk = expect_context();
+    let after = move || {
+        let board = desk.board();
+        let people = board.managing.iter().flat_map(|managing| &managing.people);
+        let mut others = people.filter(|person| !person.you && person.away.is_none());
+        match desk.kind {
+            Kind::Storyteller if others.any(|one| one.part == Part::Storyteller) => {
+                "The other storytellers carry on. You can come back with the same link."
+            }
+            Kind::Storyteller => {
+                "It stays for 15 minutes. If you aren't back by then, it is deleted."
+            }
+            Kind::Player => {
+                "Your seat becomes free for others. Closing the page instead keeps it for \
+                 3 minutes."
+            }
+            Kind::Watcher | Kind::Spectator => "You can come back with the same link.",
+        }
+    };
+    let leave = move |_| {
+        if !desk.plays() || !desk.link.state.get_untracked().is_open() {
+            return api::load("/");
+        }
+        desk.send(Command::LeaveSeat);
+        // Going at once could lose it on the way. The seat is free in a few
+        // minutes even if it never arrives.
+        set_timeout(|| api::load("/"), Duration::from_millis(300));
+    };
     view! {
-        <Ask open=desk.leaving close=move |()| desk.leaving.set(false) label="Leave the room">
-            <h2>"Leave the room?"</h2>
-            <p>"It stays for 15 minutes. If you aren't back by then, it is deleted."</p>
+        <Ask open=desk.leaving close=move |()| desk.leaving.set(false) label="Leave the session">
+            <h2>"Leave the session?"</h2>
+            <p>{after}</p>
             <div class="actions">
-                <button type="button" on:click=|_| api::load("/")>"Leave"</button>
+                <button type="button" on:click=leave>"Leave"</button>
                 <button type="button" class="quiet" on:click=move |_| desk.leaving.set(false)>
                     "Stay"
                 </button>

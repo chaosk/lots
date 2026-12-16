@@ -1,0 +1,64 @@
+//! Sessions are temporary: one goes 15 minutes after its storyteller has left.
+
+use std::time::Duration;
+
+use chrono::{DateTime, TimeDelta, Utc};
+use diesel::prelude::*;
+use diesel_async::RunQueryDsl;
+use lots_types::sessions::closed;
+use uuid::Uuid;
+
+use super::store;
+use crate::error::Result;
+use crate::schema::sessions;
+use crate::serve::Web;
+
+pub const KEPT_FOR: TimeDelta = TimeDelta::minutes(15);
+/// After starting, how long the server waits for storytellers to return.
+const GRACE: TimeDelta = TimeDelta::minutes(1);
+const LOOK_EVERY: Duration = Duration::from_secs(10);
+
+/// Whoever was connected until the server stopped is gone now. Countdowns that
+/// were already running go on.
+pub async fn start_countdowns(web: &Web) -> Result<()> {
+    diesel::update(sessions::table.filter(sessions::storyteller_gone_since.is_null()))
+        .set(sessions::storyteller_gone_since.eq(web.clock.now()))
+        .execute(&mut web.db.get().await?)
+        .await?;
+    Ok(())
+}
+
+pub async fn forever(web: Web) {
+    let mut look = tokio::time::interval(LOOK_EVERY);
+    loop {
+        look.tick().await;
+        if let Err(err) = remove_abandoned(&web).await {
+            tracing::warn!("abandoned sessions were not removed: {err}");
+        }
+    }
+}
+
+/// When a session will be deleted, if its storyteller stays away.
+pub fn deleted_at(web: &Web, gone_since: DateTime<Utc>) -> DateTime<Utc> {
+    (gone_since + KEPT_FOR).max(web.sessions.started_at() + GRACE)
+}
+
+pub async fn remove_abandoned(web: &Web) -> Result<()> {
+    let now = web.clock.now();
+    if now < web.sessions.started_at() + GRACE {
+        return Ok(());
+    }
+    let mut conn = web.db.get().await?;
+    let gone: Vec<Uuid> =
+        diesel::delete(sessions::table.filter(sessions::storyteller_gone_since.le(now - KEPT_FOR)))
+            .returning(sessions::id)
+            .get_results(&mut conn)
+            .await?;
+    for session in &gone {
+        web.sessions.stop(*session, closed::STORYTELLER_GONE);
+    }
+    if !gone.is_empty() {
+        store::drop_unused_texts(&mut conn).await?;
+    }
+    Ok(())
+}

@@ -1,8 +1,8 @@
 //! Rules for two characters that are on the same script.
 
 use leptos::prelude::*;
-use lots_types::rooms::content::PairRule;
-use lots_types::rooms::view::Board;
+use lots_types::sessions::content::PairRule;
+use lots_types::sessions::view::Board;
 
 use super::desk::Desk;
 

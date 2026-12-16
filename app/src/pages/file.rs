@@ -4,8 +4,8 @@
 use leptos::prelude::*;
 use leptos_meta::Title;
 use leptos_router::hooks::use_params_map;
-use lots_types::rooms::FileDetails;
-use lots_types::rooms::content::{
+use lots_types::sessions::FileDetails;
+use lots_types::sessions::content::{
     Character, Content, Counted, NightStep, Requirement, Side, TeamKind,
 };
 
@@ -368,10 +368,10 @@ fn CharacterItem<'a>(character: &'a Character, content: &'a Content) -> impl Int
         view! {
             <Show when=move || !failed.get()>
                 <img
+                    referrerpolicy="no-referrer"
+                    loading="lazy"
                     src=link.clone()
                     alt=""
-                    loading="lazy"
-                    referrerpolicy="no-referrer"
                     on:error=move |_| failed.set(true)
                 />
             </Show>

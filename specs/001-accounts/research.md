@@ -5,10 +5,10 @@
 - **Decision**: Follow the owner's `marian` project: diesel 2.4, diesel_async with deadpool,
   Leptos built by cargo-leptos, axum, chrono and version 7 UUIDs.
 - **Rationale**: The owner chose diesel_async and pointed to `marian`. It already solves Discord
-  sign-in, sessions, page security, migrations and database tests in this stack.
+  sign-in, devices, page security, migrations and database tests in this stack.
 - **What is kept**: no libpq or OpenSSL, migrations built into the program, one Postgres schema per
   test, and a content security policy that allows only the page's own scripts.
-- **What differs**: LOTS adds email sign-in, stores only hashes of session codes, and asks Discord
+- **What differs**: LOTS adds email sign-in, stores only hashes of sign-in codes, and asks Discord
   for `identify` alone.
 - **Alternatives considered**: sqlx (the first plan; queries are checked against a running
   database rather than the schema in code).
@@ -37,7 +37,7 @@
   use them up.
 - **Delivery**: Standard SMTP, so any email provider works.
 
-## Sessions
+## Signed-in devices
 
 - **Decision**: A random 256-bit code in a secure, HTTP-only, SameSite cookie. The database stores
   its hash, and each request checks it.

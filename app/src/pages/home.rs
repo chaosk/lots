@@ -3,9 +3,10 @@ use leptos::prelude::*;
 use leptos_meta::Title;
 use leptos_router::hooks::use_navigate;
 use lots_types::ErrorCode;
-use lots_types::rooms::RoomSummary;
-use lots_types::rooms::content::Side;
-use lots_types::rooms::game::Phase;
+use lots_types::sessions::content::Side;
+use lots_types::sessions::game::Phase;
+use lots_types::sessions::part::Part;
+use lots_types::sessions::{SessionSummary, clean_session_code};
 
 use super::{ForMembers, Task, Trouble, typed};
 use crate::{Person, api};
@@ -23,36 +24,39 @@ pub fn Front() -> impl IntoView {
 #[component]
 fn Home() -> impl IntoView {
     let task = Task::new();
-    let rooms = RwSignal::new(None::<Vec<RoomSummary>>);
+    let sessions = RwSignal::new(None::<Vec<SessionSummary>>);
     let refresh = RwSignal::new(0);
     Effect::new(move |_| {
         refresh.track();
-        task.run_latest(api::rooms(), move |list| rooms.set(Some(list)));
+        task.run_latest(api::sessions(), move |list| sessions.set(Some(list)));
     });
-    let none = move || rooms.with(|rooms| rooms.as_ref().is_some_and(Vec::is_empty));
+    let none = move || sessions.with(|sessions| sessions.as_ref().is_some_and(Vec::is_empty));
     view! {
         <Title text="Home · LOTS"/>
         <div class="wide">
             <header class="head">
                 <h1>"Hello, " {own_name}</h1>
             </header>
-            <CreateRoom/>
+            <div class="halves">
+                <CreateSession/>
+                <EnterSession/>
+            </div>
             <section class="card">
-                <h2>"Your rooms"</h2>
+                <h2>"Your sessions"</h2>
                 <Show when=none>
-                    <p>"You have no rooms at the moment."</p>
+                    <p>"You have no sessions at the moment."</p>
                 </Show>
                 <ul class="rows">
                     <For
-                        each=move || rooms.get().unwrap_or_default()
-                        key=|room| (room.code.clone(), room.deleted_at.clone())
-                        let(room)
+                        each=move || sessions.get().unwrap_or_default()
+                        key=|session| (session.code.clone(), session.deleted_at.clone())
+                        let(session)
                     >
-                        <RoomRow room refresh/>
+                        <SessionRow session refresh/>
                     </For>
                 </ul>
                 <p class="note">
-                    "A room is deleted 15 minutes after its storyteller leaves. \
+                    "A session is deleted 15 minutes after its storyteller leaves. \
                      Your rules packs and scripts stay in your library."
                 </p>
                 <Trouble task/>
@@ -64,7 +68,7 @@ fn Home() -> impl IntoView {
 /// One press is enough. The code is there already, for whoever doesn't want to
 /// think of one.
 #[component]
-fn CreateRoom() -> impl IntoView {
+fn CreateSession() -> impl IntoView {
     let task = Task::new();
     let field = NodeRef::<Input>::new();
     let offered = StoredValue::new(String::new());
@@ -72,7 +76,7 @@ fn CreateRoom() -> impl IntoView {
         if let Some(field) = field.get()
             && field.value().is_empty()
         {
-            offered.set_value(api::random_room_code());
+            offered.set_value(api::random_session_code());
             field.set_value(&offered.get_value());
         }
     });
@@ -83,25 +87,25 @@ fn CreateRoom() -> impl IntoView {
         let their_own = code != offered.get_value();
         let request = async move {
             loop {
-                match api::create_room(code).await {
+                match api::create_session(code).await {
                     // Nobody chose this one, so another will do.
                     Err(problem) if problem.code == ErrorCode::CodeTaken && !their_own => {
-                        code = api::random_room_code();
+                        code = api::random_session_code();
                     }
                     answer => return answer,
                 }
             }
         };
         let navigate = navigate.clone();
-        task.run(request, move |room| {
-            navigate(&format!("/rooms/{}", room.code), Default::default());
+        task.run(request, move |session| {
+            navigate(&format!("/sessions/{}", session.code), Default::default());
         });
     };
     view! {
         <section class="card">
-            <h2>"Create a room"</h2>
+            <h2>"Create a session"</h2>
             <form class="create" on:submit=create>
-                <label for="code">"Room code"</label>
+                <label for="code">"Session code"</label>
                 <input
                     id="code"
                     node_ref=field
@@ -111,7 +115,7 @@ fn CreateRoom() -> impl IntoView {
                     required
                     aria-describedby="code-help"
                 />
-                <button type="submit" disabled=move || task.waits()>"Create room"</button>
+                <button type="submit" disabled=move || task.waits()>"Create session"</button>
             </form>
             <Trouble task/>
             <p class="note" id="code-help">
@@ -121,17 +125,53 @@ fn CreateRoom() -> impl IntoView {
     }
 }
 
+/// For whoever got a code rather than a link.
 #[component]
-fn RoomRow(room: RoomSummary, refresh: RwSignal<u32>) -> impl IntoView {
+fn EnterSession() -> impl IntoView {
+    let task = Task::new();
+    let field = NodeRef::<Input>::new();
+    let navigate = use_navigate();
+    let enter = move |event: leptos::ev::SubmitEvent| {
+        event.prevent_default();
+        match clean_session_code(&typed(field)) {
+            // The session says whether there is one.
+            Ok(code) => navigate(&format!("/sessions/{code}"), Default::default()),
+            Err(problem) => task.refuse(problem),
+        }
+    };
+    view! {
+        <section class="card">
+            <h2>"Enter a session"</h2>
+            <form class="create" on:submit=enter>
+                <label for="enter-code">"Code from the storyteller"</label>
+                <input
+                    id="enter-code"
+                    node_ref=field
+                    autocomplete="off"
+                    autocapitalize="none"
+                    spellcheck="false"
+                    required
+                />
+                <button type="submit" disabled=move || task.waits()>"Enter"</button>
+            </form>
+            <Trouble task/>
+            <p class="note">"You watch at first, and can sit down in any empty seat."</p>
+        </section>
+    }
+}
+
+#[component]
+fn SessionRow(session: SessionSummary, refresh: RwSignal<u32>) -> impl IntoView {
     let task = Task::new();
     let asking = RwSignal::new(false);
-    let code = StoredValue::new(room.code.clone());
+    let code = StoredValue::new(session.code.clone());
+    let id = session.id;
     let remove = move |_| {
-        task.run(api::delete_room(code.get_value()), move |()| {
+        task.run(api::delete_session(id), move |()| {
             refresh.update(|count| *count += 1)
         })
     };
-    let state = match (room.phase, room.winner) {
+    let state = match (session.phase, session.winner) {
         (Phase::Setup, _) => "Being set up".into(),
         (Phase::Night { number }, _) => format!("Night {number}"),
         (Phase::Day { number }, _) => format!("Day {number}"),
@@ -139,21 +179,27 @@ fn RoomRow(room: RoomSummary, refresh: RwSignal<u32>) -> impl IntoView {
         (Phase::Ended, Some(Side::Evil)) => "Ended, evil won".into(),
         (Phase::Ended, None) => "Ended".into(),
     };
-    let players = match room.players.len() {
+    let players = match session.players.len() {
         0 => "nobody seated".into(),
         1 => "1 player".into(),
         count => format!("{count} players"),
     };
-    let script = room.script.unwrap_or_else(|| "No script yet".into());
-    let until = room.deleted_at.map_or_else(
+    let part = match session.part {
+        Part::Storyteller => "",
+        Part::Player { .. } => "You have a seat · ",
+        Part::Spectator => "You watch · ",
+    };
+    let owner = session.owner;
+    let script = session.script.unwrap_or_else(|| "No script yet".into());
+    let until = session.deleted_at.map_or_else(
         || "Open now".into(),
         |at| format!("Kept until {}", api::time_of_day(&at)),
     );
     view! {
         <li>
             <span>
-                <strong class="code">{room.code}</strong>
-                <span class="note">{format!("{script} · {state} · {players}")}</span>
+                <strong class="code">{session.code}</strong>
+                <span class="note">{format!("{part}{script} · {state} · {players}")}</span>
                 <span class="note">{until}</span>
             </span>
             <Show
@@ -164,19 +210,24 @@ fn RoomRow(room: RoomSummary, refresh: RwSignal<u32>) -> impl IntoView {
                         <span class="actions">
                             <a
                                 class="button"
-                                href=format!("/rooms/{code}")
+                                href=format!("/sessions/{code}")
                                 aria-label=format!("Reopen {code}")
                             >
                                 "Reopen"
                             </a>
-                            <button
-                                type="button"
-                                class="danger"
-                                aria-label=format!("Delete {code}")
-                                on:click=move |_| asking.set(true)
-                            >
-                                "Delete"
-                            </button>
+                            {owner
+                                .then(|| {
+                                    view! {
+                                        <button
+                                            type="button"
+                                            class="danger"
+                                            aria-label=format!("Delete {code}")
+                                            on:click=move |_| asking.set(true)
+                                        >
+                                            "Delete"
+                                        </button>
+                                    }
+                                })}
                         </span>
                     }
                 }

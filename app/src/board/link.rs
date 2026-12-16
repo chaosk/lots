@@ -1,4 +1,4 @@
-//! The live connection to a room. What the server confirmed is what the board
+//! The live connection to a session. What the server confirmed is what the board
 //! shows. While the connection is lost, the board can only be read.
 
 use std::collections::VecDeque;
@@ -9,19 +9,26 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos::web_sys::{CloseEvent, MessageEvent, WebSocket};
 use lots_types::ErrorCode;
-use lots_types::rooms::command::{Command, Warning};
-use lots_types::rooms::content::Content;
-use lots_types::rooms::view::{Board, View};
-use lots_types::rooms::{Asked, Told, closed};
+use lots_types::sessions::command::{Command, Warning};
+use lots_types::sessions::content::Content;
+use lots_types::sessions::view::View;
+use lots_types::sessions::{Asked, ChatMessage, NewMessage, Said, Told, closed};
 use uuid::Uuid;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
 
+use super::clock::Clock;
+use super::seen::{Kind, Seen};
 use crate::api;
 
-/// A command without an answer for this long means that the line is dead.
+/// Something said without an answer for this long means that the line is dead.
 const ANSWER_WITHIN_MS: f64 = 6000.0;
 const TICK: Duration = Duration::from_millis(250);
+/// How often to ask for the server's time: often at first, to get one quick
+/// answer, and then to notice when the line is dead.
+const ASK_SOON_MS: f64 = 250.0;
+const ASK_LATER_MS: f64 = 10_000.0;
+const SOON: u32 = 6;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum State {
@@ -29,35 +36,73 @@ pub enum State {
     Open,
     /// Trying to get back.
     Lost,
-    /// The room isn't there, or isn't theirs.
-    Gone,
+    /// They aren't in the session, or no longer. `Link::why` says more.
+    Out,
+}
+
+impl State {
+    pub fn is_open(self) -> bool {
+        self == Self::Open
+    }
+}
+
+/// Why someone isn't in the session.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Why {
+    /// No session has this code, or it isn't there any more.
+    NoSession,
+    /// The server's words, such as that the session is locked.
+    KeptOut(String),
+    Removed,
+    Deleted,
+    StorytellerGone,
+    OpenElsewhere,
 }
 
 #[derive(Clone, Copy)]
 pub struct Link {
-    code: StoredValue<String>,
+    /// What opens the session. A storyteller can change it.
+    pub code: RwSignal<String>,
+    /// What the session is called inside. This never changes.
+    id: StoredValue<Option<Uuid>>,
     pub state: RwSignal<State>,
-    pub board: RwSignal<Option<Arc<Board>>>,
+    pub why: RwSignal<Why>,
+    pub seen: RwSignal<Option<Seen>>,
     pub content: RwSignal<Option<Arc<Content>>>,
     /// Why the last command was refused.
     pub refused: RwSignal<Option<String>>,
     /// How many commands were refused, so that fields can go back.
     pub refusals: RwSignal<u32>,
+    /// How many commands were answered, either way. The views that they led to
+    /// come first.
+    pub answers: RwSignal<u32>,
     /// A command that breaks a usual rule, waiting for a yes.
     pub doubt: RwSignal<Option<(Command, Vec<Warning>)>>,
+    /// What spectators and storytellers write, as far as this person may see it.
+    pub chat: RwSignal<Vec<ChatMessage>>,
+    /// A message that was refused, and why.
+    pub unsent: RwSignal<Option<(String, String)>>,
     /// The time on the server, several times a second.
     pub now: RwSignal<i64>,
-    ahead: RwSignal<i64>,
+    ahead: StoredValue<i64>,
     line: StoredValue<Line, LocalStorage>,
 }
 
 #[derive(Default)]
 struct Line {
     socket: Option<Socket>,
-    /// Commands without an answer, and when each was last sent.
-    waiting: VecDeque<(Asked, f64)>,
+    /// What has no answer yet, and when each was last sent.
+    waiting: VecDeque<(Said, f64)>,
     /// Which files `Link::content` holds.
     content: String,
+    /// What to show once its files are here.
+    next: Option<(String, View)>,
+    clock: Clock,
+    /// Questions about the time on this connection, and when the last one was
+    /// asked and whether it was answered.
+    asked: u32,
+    asked_at: f64,
+    answered: bool,
     /// Connections that failed in a row.
     failures: u32,
 }
@@ -76,7 +121,15 @@ impl Drop for Socket {
     }
 }
 
-/// Only has to differ from this room's other recent commands.
+fn id_of(said: &Said) -> Option<Uuid> {
+    match said {
+        Said::Ping { .. } => None,
+        Said::Asked(asked) => Some(asked.command_id),
+        Said::Chat(message) => Some(message.id),
+    }
+}
+
+/// Only has to differ from this session's other recent commands.
 fn new_id() -> Uuid {
     let part = || (js_sys::Math::random() * 4_294_967_296.0) as u32;
     let parts = [part(), part(), part(), part()].map(u32::to_be_bytes);
@@ -86,21 +139,26 @@ fn new_id() -> Uuid {
 }
 
 impl Link {
-    /// Connects to a room, until the page that asked goes away.
+    /// Connects to a session, until the page that asked goes away.
     pub fn open(code: String) -> Self {
         let link = Self {
-            code: StoredValue::new(code),
+            code: RwSignal::new(code),
+            id: StoredValue::new(None),
             state: RwSignal::new(State::Opening),
-            board: RwSignal::new(None),
+            why: RwSignal::new(Why::NoSession),
+            seen: RwSignal::new(None),
             content: RwSignal::new(None),
             refused: RwSignal::new(None),
             refusals: RwSignal::new(0),
+            answers: RwSignal::new(0),
             doubt: RwSignal::new(None),
+            chat: RwSignal::new(Vec::new()),
+            unsent: RwSignal::new(None),
             now: RwSignal::new(js_sys::Date::now() as i64),
-            ahead: RwSignal::new(0),
+            ahead: StoredValue::new(0),
             line: StoredValue::new_local(Line::default()),
         };
-        link.connect();
+        link.enter();
         if let Ok(ticking) = set_interval_with_handle(move || link.tick(), TICK) {
             on_cleanup(move || ticking.clear());
         }
@@ -110,8 +168,51 @@ impl Link {
         link
     }
 
-    pub fn code(self) -> String {
-        self.code.get_value()
+    pub fn id(self) -> Uuid {
+        self.id.get_value().unwrap_or_default()
+    }
+
+    /// The server's clock at this moment.
+    pub fn time(self) -> i64 {
+        js_sys::Date::now() as i64 + self.ahead.try_get_value().unwrap_or_default()
+    }
+
+    fn out(self, why: Why) {
+        self.why.set(why);
+        self.state.set(State::Out);
+    }
+
+    /// Asks to be let in, which newcomers are as spectators.
+    fn enter(self) {
+        let code = self.code.get_untracked();
+        spawn_local(async move {
+            let answer = api::enter_session(&code).await;
+            // They may have gone elsewhere in the meantime.
+            if self.state.try_get_untracked().is_none() {
+                return;
+            }
+            match answer {
+                Ok(entered) => {
+                    self.id.set_value(Some(entered.id));
+                    self.connect();
+                }
+                Err(problem) => match problem.code {
+                    ErrorCode::NotFound => self.out(Why::NoSession),
+                    ErrorCode::RemovedFromSession => self.out(Why::Removed),
+                    // That one takes them to sign in.
+                    ErrorCode::SignedOut => {}
+                    ErrorCode::ServerError => set_timeout(
+                        move || {
+                            if self.state.try_get_untracked().is_some() {
+                                self.enter();
+                            }
+                        },
+                        Duration::from_secs(2),
+                    ),
+                    _ => self.out(Why::KeptOut(problem.message)),
+                },
+            }
+        });
     }
 
     fn connect(self) {
@@ -120,8 +221,7 @@ impl Link {
             return;
         };
         let protocol = if protocol == "https:" { "wss" } else { "ws" };
-        let code = api::encode(&self.code());
-        let address = format!("{protocol}://{host}/api/rooms/{code}/live");
+        let address = format!("{protocol}://{host}/api/sessions/{}/live", self.id());
         let Ok(socket) = WebSocket::new(&address) else {
             return self.lost(0);
         };
@@ -142,6 +242,7 @@ impl Link {
                 _message: message,
                 _close: close,
             });
+            (line.asked, line.asked_at, line.answered) = (0, 0.0, true);
         });
     }
 
@@ -151,17 +252,20 @@ impl Link {
         };
         match code {
             closed::SIGNED_OUT => return api::reload(),
-            closed::GONE => return self.state.set(State::Gone),
+            closed::REMOVED => return self.out(Why::Removed),
+            closed::GONE => return self.out(Why::Deleted),
+            closed::STORYTELLER_GONE => return self.out(Why::StorytellerGone),
+            closed::TOO_MANY => return self.out(Why::OpenElsewhere),
             _ => {}
         }
-        if was == State::Gone {
+        if was == State::Out {
             return;
         }
         if was == State::Open {
             self.state.set(State::Lost);
         } else {
             // The browser doesn't say why it couldn't connect, so ask.
-            self.look_for_the_room();
+            self.look_for_the_session();
         }
         let failures = self
             .line
@@ -179,7 +283,7 @@ impl Link {
         set_timeout(
             move || {
                 let here = self.state.try_get_untracked();
-                if here.is_some_and(|state| state != State::Gone) {
+                if here.is_some_and(|state| state != State::Out) {
                     self.connect();
                 }
             },
@@ -187,12 +291,13 @@ impl Link {
         );
     }
 
-    fn look_for_the_room(self) {
+    fn look_for_the_session(self) {
         spawn_local(async move {
             // Someone signed out is sent to sign in.
-            let found = api::room_content(&self.code()).await;
-            if matches!(found, Err(problem) if problem.code == ErrorCode::NotFound) {
-                self.state.try_set(State::Gone);
+            let found = api::session_content(self.id()).await;
+            let gone = matches!(found, Err(problem) if problem.code == ErrorCode::NotFound);
+            if gone && self.state.try_get_untracked().is_some() {
+                self.out(Why::NoSession);
             }
         });
     }
@@ -200,21 +305,47 @@ impl Link {
     fn hear(self, told: Told) {
         match told {
             Told::View {
-                now, content, view, ..
+                now,
+                code,
+                content,
+                view,
+                ..
             } => {
-                let View::Storyteller(board) = view;
-                self.ahead.set(now - js_sys::Date::now() as i64);
-                self.now.set(now);
+                // Before the first answer about the time, this has to do.
+                if self.line.with_value(|line| line.clock.ahead().is_none()) {
+                    self.ahead.set_value(now - js_sys::Date::now() as i64);
+                }
+                self.now.set(self.time());
+                self.follow_the_code(code);
                 let known = self.line.with_value(|line| line.content == content);
                 if known {
-                    self.show(board);
+                    self.show(view);
                 } else {
-                    self.fetch_content(content, board);
+                    self.fetch_content(content, view);
+                }
+            }
+            Told::Chat { afresh, messages } => self.chat.update(|chat| {
+                if afresh {
+                    chat.clear();
+                }
+                chat.extend(messages);
+            }),
+            Told::Pong { ping, now } => {
+                let here = js_sys::Date::now() as i64;
+                let ahead = self.line.try_update_value(|line| {
+                    line.answered = true;
+                    line.clock.heard(ping, now, here);
+                    line.clock.ahead()
+                });
+                if let Some(ahead) = ahead.flatten() {
+                    self.ahead.set_value(ahead);
                 }
             }
             Told::Accepted { command_id } => drop(self.answered(command_id)),
             Told::Rejected { command_id, reason } => {
-                self.answered(command_id);
+                if let Some(Said::Chat(message)) = self.answered(command_id) {
+                    return self.unsent.set(Some((message.chat, reason)));
+                }
                 self.refusals.update(|count| *count += 1);
                 self.refused.set(Some(reason));
             }
@@ -223,24 +354,50 @@ impl Link {
                 warnings,
             } => {
                 self.refusals.update(|count| *count += 1);
-                if let Some(asked) = self.answered(command_id) {
+                if let Some(Said::Asked(asked)) = self.answered(command_id) {
                     self.doubt.set(Some((asked.command, warnings)));
                 }
             }
         }
     }
 
+    /// The address stays right for whoever loads the page again.
+    fn follow_the_code(self, code: String) {
+        if self.code.get_untracked() == code {
+            return;
+        }
+        let address = format!("/sessions/{}", api::encode(&code));
+        if let Ok(history) = window().history() {
+            let state = history.state().unwrap_or_default();
+            let _ = history.replace_state_with_url(&state, "", Some(&address));
+        }
+        self.code.set(code);
+    }
+
     /// The board can't be drawn without its files.
-    fn fetch_content(self, name: String, board: Box<Board>) {
+    fn fetch_content(self, name: String, view: View) {
+        let fetching = self.line.try_update_value(|line| {
+            let before = line.next.replace((name.clone(), view));
+            before.is_some_and(|(before, _)| before == name)
+        });
+        if fetching != Some(false) {
+            return;
+        }
         spawn_local(async move {
-            match api::room_content(&self.code()).await {
+            let answer = api::session_content(self.id()).await;
+            let next = self.line.try_update_value(|line| match &line.next {
+                Some((next, _)) if *next == name => line.next.take(),
+                // Other files have been chosen in the meantime.
+                _ => None,
+            });
+            let Some(Some((name, view))) = next else {
+                return;
+            };
+            match answer {
                 Ok(content) => {
-                    if self.state.try_get_untracked().is_none() {
-                        return;
-                    }
                     self.line.update_value(|line| line.content = name);
                     self.content.set(Some(Arc::new(content)));
-                    self.show(board);
+                    self.show(view);
                 }
                 // Connecting again tries this again too.
                 Err(_) => {
@@ -251,8 +408,13 @@ impl Link {
         });
     }
 
-    fn show(self, board: Box<Board>) {
-        self.board.set(Some(Arc::new(*board)));
+    fn show(self, view: View) {
+        let seen = Seen::from(view);
+        if seen.you.kind == Kind::Player {
+            // Nothing of it stays once someone has sat down.
+            self.chat.set(Vec::new());
+        }
+        self.seen.set(Some(seen));
         if self.state.get_untracked() != State::Open {
             self.state.set(State::Open);
             // The server forgets nothing it confirmed, so what it heard before
@@ -262,35 +424,49 @@ impl Link {
                 let Line {
                     socket, waiting, ..
                 } = line;
-                for (asked, sent) in waiting {
+                for (said, sent) in waiting {
                     *sent = js_sys::Date::now();
-                    transmit(socket.as_ref(), asked);
+                    transmit(socket.as_ref(), said);
                 }
             });
         }
     }
 
-    fn answered(self, id: Uuid) -> Option<Asked> {
-        self.line
-            .try_update_value(|line| {
-                let at = line
-                    .waiting
-                    .iter()
-                    .position(|(asked, _)| asked.command_id == id)?;
-                line.waiting.remove(at).map(|(asked, _)| asked)
-            })
-            .flatten()
+    fn answered(self, id: Uuid) -> Option<Said> {
+        let said = self.line.try_update_value(|line| {
+            let mut waiting = line.waiting.iter();
+            let at = waiting.position(|(said, _)| id_of(said) == Some(id))?;
+            line.waiting.remove(at).map(|(said, _)| said)
+        });
+        self.answers.update(|count| *count += 1);
+        said.flatten()
     }
 
     fn tick(self) {
         let clock = js_sys::Date::now();
-        self.now.set(clock as i64 + self.ahead.get_untracked());
-        let dead = self.line.with_value(|line| {
-            line.waiting
-                .front()
-                .is_some_and(|(_, sent)| clock - sent > ANSWER_WITHIN_MS)
+        self.now.set(self.time());
+        if self.state.get_untracked() != State::Open {
+            return;
+        }
+        let dead = self.line.try_update_value(|line| {
+            let (said, late) = (line.waiting.front(), clock - ANSWER_WITHIN_MS);
+            if said.is_some_and(|(_, sent)| *sent < late) || !line.answered && line.asked_at < late
+            {
+                return true;
+            }
+            let next = if line.asked < SOON {
+                ASK_SOON_MS
+            } else {
+                ASK_LATER_MS
+            };
+            if line.answered && clock - line.asked_at >= next {
+                (line.asked, line.asked_at, line.answered) = (line.asked + 1, clock, false);
+                let ping = clock as i64;
+                transmit(line.socket.as_ref(), &Said::Ping { ping });
+            }
+            false
         });
-        if dead && self.state.get_untracked() == State::Open {
+        if dead == Some(true) {
             self.line.update_value(|line| line.socket = None);
             self.lost(0);
         }
@@ -311,20 +487,31 @@ impl Link {
             return;
         }
         self.refused.set(None);
-        let asked = Asked {
+        self.say(Said::Asked(Asked {
             command_id: new_id(),
             command,
             acknowledged,
-        };
+        }));
+    }
+
+    /// Writes to spectators and storytellers.
+    pub fn write(self, chat: String) {
+        self.unsent.set(None);
+        self.say(Said::Chat(NewMessage { id: new_id(), chat }));
+    }
+
+    fn say(self, said: Said) {
         self.line.update_value(|line| {
-            transmit(line.socket.as_ref(), &asked);
-            line.waiting.push_back((asked, js_sys::Date::now()));
+            transmit(line.socket.as_ref(), &said);
+            line.waiting.push_back((said, js_sys::Date::now()));
         });
     }
 }
 
-fn transmit(socket: Option<&Socket>, asked: &Asked) {
-    if let (Some(socket), Ok(text)) = (socket, serde_json::to_string(asked)) {
+/// Says nothing on a line that is closing. Commands go out again on the next.
+fn transmit(socket: Option<&Socket>, said: &Said) {
+    let open = socket.filter(|one| one.socket.ready_state() == web_sys::WebSocket::OPEN);
+    if let (Some(socket), Ok(text)) = (open, serde_json::to_string(said)) {
         let _ = socket.socket.send_with_str(&text);
     }
 }

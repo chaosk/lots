@@ -9,12 +9,13 @@ use chrono::TimeDelta;
 use diesel::prelude::*;
 use diesel_async::{AsyncConnection, RunQueryDsl};
 use lettre::Address;
-use lots_types::{ConfirmLinkRequest, EmailLinkRequest, ErrorCode, Me, MethodKind};
+use lots_types::{ConfirmLinkRequest, EmailLinkRequest, ErrorCode, LinkUsed, Me, MethodKind};
 use uuid::Uuid;
 
+use super::devices::SignedIn;
+use super::discord_sign_in::safe_page;
 use super::limits::{self, Caller};
-use super::sessions::SignedIn;
-use super::{codes, sessions, store};
+use super::{codes, devices, store};
 use crate::email::Mail;
 use crate::error::{Error, Result};
 use crate::schema::{accounts, email_links};
@@ -49,6 +50,7 @@ async fn send(web: &Web, caller: &Caller, body: Asked, adding: Option<Uuid>) -> 
     let Json(asked) = body.map_err(|_| ErrorCode::InvalidRequest)?;
     let purpose = if adding.is_some() { LINK } else { SIGN_IN };
     let address = clean_address(&asked.address)?;
+    let return_page = safe_page(&asked.return_page);
     let now = web.clock.now();
     let code = codes::new_code();
     let id = Uuid::now_v7();
@@ -75,6 +77,7 @@ async fn send(web: &Web, caller: &Caller, body: Asked, adding: Option<Uuid>) -> 
                     email_links::purpose.eq(purpose),
                     email_links::account_id.eq(adding),
                     email_links::expires_at.eq(now + LIFETIME),
+                    email_links::return_page.eq(return_page),
                 ))
                 .execute(conn)
                 .await?;
@@ -121,18 +124,22 @@ pub async fn confirm(
     let Json(asked) = body.map_err(|_| ErrorCode::InvalidRequest)?;
     let now = web.clock.now();
     let mut conn = web.db.get().await?;
-    let person = sessions::find(&mut conn, &headers, &web.config, now).await?;
+    let person = devices::find(&mut conn, &headers, &web.config, now).await?;
     // Refusing undoes the whole transaction, so the link can still be used.
-    let (cookie, me): (_, Me) = conn
+    let (cookie, me, return_page): (_, Me, String) = conn
         .transaction(async |conn| {
-            let (address, adding): (String, Option<Uuid>) = diesel::update(
+            let (address, adding, page): (String, Option<Uuid>, String) = diesel::update(
                 email_links::table
                     .filter(email_links::code_hash.eq(codes::hash(&asked.code)))
                     .filter(email_links::used_at.is_null())
                     .filter(email_links::expires_at.gt(now)),
             )
             .set(email_links::used_at.eq(now))
-            .returning((email_links::address, email_links::account_id))
+            .returning((
+                email_links::address,
+                email_links::account_id,
+                email_links::return_page,
+            ))
             .get_result(conn)
             .await
             .optional()?
@@ -145,20 +152,20 @@ pub async fn confirm(
                     ));
                 }
                 store::attach(conn, adding, MethodKind::Email, &address, now).await?;
-                return Ok((None, store::me(conn, person.account).await?));
+                return Ok((None, store::me(conn, person.account).await?, page));
             }
             let id = store::find_or_create(conn, MethodKind::Email, &address, now).await?;
-            let cookie = sessions::start(conn, id, &headers, &web.config, now).await?;
+            let cookie = devices::start(conn, id, &headers, &web.config, now).await?;
             let account = accounts::table
                 .find(id)
                 .select(store::Account::as_select())
                 .first(conn)
                 .await?;
-            Ok((Some(cookie), store::me(conn, account).await?))
+            Ok((Some(cookie), store::me(conn, account).await?, page))
         })
         .await?;
     let cookie = cookie.map(|cookie| [(header::SET_COOKIE, cookie)]);
-    Ok((cookie, Json(me)).into_response())
+    Ok((cookie, Json(LinkUsed { me, return_page })).into_response())
 }
 
 /// The address as it is stored and compared.

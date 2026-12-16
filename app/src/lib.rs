@@ -68,7 +68,7 @@ pub fn App() -> impl IntoView {
                     <Route path=path!("/library") view=pages::library::LibraryPage/>
                     <Route path=path!("/library/packs/:id") view=pages::file::PackPage/>
                     <Route path=path!("/library/scripts/:id") view=pages::file::ScriptPage/>
-                    <Route path=path!("/rooms/:code") view=pages::room::RoomPage/>
+                    <Route path=path!("/sessions/:code") view=pages::session::SessionPage/>
                     <Route path=path!("/account") view=pages::account::AccountPage/>
                     <Route path=path!("/account/email") view=pages::open_link::AddressLink/>
                     <ParentRoute path=path!("/admin") view=pages::admin::AdminFrame>
@@ -87,11 +87,12 @@ pub fn App() -> impl IntoView {
 #[cfg(feature = "ssr")]
 mod policy {
     use axum::http::HeaderValue;
-    use axum::http::header::CONTENT_SECURITY_POLICY;
+    use axum::http::header::{CONTENT_SECURITY_POLICY, REFERRER_POLICY};
     use leptos::prelude::use_context;
 
-    /// Sends what this page may load. Scripts run only with the nonce Leptos
-    /// puts on its own.
+    /// Sends what this page may load, and that other sites never hear its
+    /// address, which can hold a session's code. Scripts run only with the nonce
+    /// Leptos puts on its own.
     pub fn send() {
         let (Some(nonce), Some(response)) = (
             leptos::nonce::use_nonce(),
@@ -103,6 +104,7 @@ mod policy {
         if let Ok(value) = HeaderValue::from_str(&text(&nonce, watching)) {
             response.insert_header(CONTENT_SECURITY_POLICY, value);
         }
+        response.insert_header(REFERRER_POLICY, HeaderValue::from_static("same-origin"));
     }
 
     /// Scripts and rules packs may name pictures anywhere, over HTTPS.

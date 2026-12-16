@@ -4,7 +4,8 @@ mod support;
 
 use lots_core::command::{Command, Rejection, Warning};
 use lots_core::content::Side;
-use lots_core::game::{Game, Phase};
+use lots_core::game::Phase;
+use lots_core::session::Session;
 use support::{TELLER, Table, step};
 
 #[test]
@@ -152,12 +153,12 @@ fn a_game_reopens_exactly_as_it_was() {
     table.vote("P1", "P2", 4);
     table.nominate("P2", "Guest");
     table.tell(Command::StartTimer { seconds: 90 });
-    let saved = serde_json::to_string(&table.game).unwrap();
-    let opened: Game = serde_json::from_str(&saved).unwrap();
-    assert_eq!(opened, table.game);
+    let saved = serde_json::to_string(&table.session).unwrap();
+    let opened: Session = serde_json::from_str(&saved).unwrap();
+    assert_eq!(opened, table.session);
     assert_eq!(
-        opened.view(&table.content, TELLER),
-        table.game.view(&table.content, TELLER)
+        opened.view(&table.content, TELLER, &table.around),
+        table.see(TELLER)
     );
 }
 
@@ -167,13 +168,13 @@ fn one_acknowledged_warning_does_not_cover_another() {
     table.vote("P1", "P2", 2);
     table.mark("P1");
     let (one, two) = (table.id("P1"), table.id("P2"));
-    let before = table.game.clone();
+    let before = table.session.game.clone();
     let command = Command::Nominate {
         nominator: one,
         nominee: two,
     };
     let some = [Warning::DeadNominator { seat: one }];
     assert!(table.ask(TELLER, &command, &some).is_err());
-    assert_eq!(table.game, before);
+    assert_eq!(table.session.game, before);
     assert_eq!(table.insist(command).len(), 3);
 }

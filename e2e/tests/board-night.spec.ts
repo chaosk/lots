@@ -1,8 +1,8 @@
-import { deal, roomFor, seat, showTab, startNight } from "./board";
+import { deal, sessionFor, seat, showTab, startNight } from "./board";
 import { expect, test } from "./support";
 
 test("the night is run in the order of the files", async ({ page, address }) => {
-  await roomFor(page, address);
+  await sessionFor(page, address);
   // So that the test knows who is who.
   await showTab(page, "Mutators");
   await page.getByRole("button", { name: /^Calm Seas / }).click();
@@ -50,7 +50,7 @@ test("the night is run in the order of the files", async ({ page, address }) => 
 });
 
 test("markers are added, moved and removed", async ({ page, address }) => {
-  await roomFor(page, address);
+  await sessionFor(page, address);
   await startNight(page);
   await seat(page, "Cy").click();
   await page.getByRole("button", { name: "Watched Lampkeeper" }).click();
@@ -68,7 +68,7 @@ test("markers are added, moved and removed", async ({ page, address }) => {
 });
 
 test("deaths at night stay secret until they are announced", async ({ page, address }) => {
-  await roomFor(page, address);
+  await sessionFor(page, address);
   await startNight(page);
   const secret = /death not announced/;
   await seat(page, "Cy").click();
@@ -102,7 +102,7 @@ test("deaths at night stay secret until they are announced", async ({ page, addr
 
 test("the way back is open for half a minute", async ({ page, address }) => {
   await page.clock.install();
-  await roomFor(page, address);
+  await sessionFor(page, address);
   await startNight(page);
   await page.getByRole("checkbox", { name: "Fogsinger" }).check();
   await page.getByRole("button", { name: "Start day 1" }).click();

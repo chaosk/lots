@@ -2,15 +2,18 @@
 
 use leptos::html::Input;
 use leptos::prelude::*;
-use lots_types::rooms::command::Command;
-use lots_types::rooms::content::TeamKind;
-use lots_types::rooms::game::{Change, Phase};
+use lots_types::sessions::command::Command;
+use lots_types::sessions::content::TeamKind;
+use lots_types::sessions::game::{Change, Phase};
 use uuid::Uuid;
 
 use super::desk::{Desk, Nominating, side, side_name, side_value, sides};
+use super::faces::Pin;
 use super::fields::{Check, Choose, Select, options, with_none};
 use super::markers::{Cause, Markers};
+use super::own::Beliefs;
 use super::pairs::PairsWith;
+use super::seen::Kind;
 use crate::pages::typed;
 
 #[component]
@@ -80,16 +83,37 @@ fn Details(id: Uuid) -> impl IntoView {
         </p>
         <p class="note">{move || character.get().map(|character| character.ability)}</p>
         <PairsWith character=Signal::derive(move || seat.get()?.character)/>
-        <Life id/>
-        <Cause seat=id/>
-        <Show when=by_day>
-            <ByDay id/>
-        </Show>
-        <Markers seat=id/>
-        <Corrections id/>
-        <Show when=move || traveller.get() && !desk.arranges()>
-            <Remove id/>
-        </Show>
+        {match desk.kind {
+            Kind::Storyteller => {
+                view! {
+                    <Life id/>
+                    <Cause seat=id/>
+                    <Show when=by_day>
+                        <ByDay id/>
+                    </Show>
+                    <Markers seat=id/>
+                    <Corrections id/>
+                    <Show when=move || traveller.get() && !desk.arranges()>
+                        <Remove id/>
+                    </Show>
+                }
+                    .into_any()
+            }
+            Kind::Player => view! { <Beliefs id/> }.into_any(),
+            Kind::Watcher => {
+                view! {
+                    <div class="labels">
+                        {move || {
+                            let markers = seat.get().map(|seat| seat.markers);
+                            let markers = markers.unwrap_or_default().into_iter();
+                            markers.map(|marker| view! { <Pin says=marker.says/> }).collect_view()
+                        }}
+                    </div>
+                }
+                    .into_any()
+            }
+            Kind::Spectator => ().into_any(),
+        }}
     }
 }
 

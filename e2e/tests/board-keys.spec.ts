@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
-import { circle, createRoom, deal, member, PACK, roomFor, SCRIPT, seat, showTab } from "./board";
+import { circle, createSession, deal, member, PACK, sessionFor, SCRIPT, seat, showTab } from "./board";
 import { expect, expectAccessible, test } from "./support";
 
 const heading = (page: Page, name: string) => page.getByRole("heading", { name, exact: true });
 
 test("keys open each part of the board, but never while typing", async ({ page, address }) => {
-  await roomFor(page, address);
+  await sessionFor(page, address);
   await seat(page, "Cy").click();
   const field = page.getByRole("textbox", { name: "Name" });
   await field.fill("");
@@ -37,17 +37,17 @@ test("keys open each part of the board, but never while typing", async ({ page, 
   await expect(heading(page, "Rules pack and script")).toBeVisible();
 
   await page.keyboard.press("l");
-  await expect(page.getByRole("dialog", { name: "Leave the room" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Leave the session" })).toBeVisible();
   await page.keyboard.press("5");
   await page.getByRole("button", { name: "Stay" }).click();
   await expect(heading(page, "Rules pack and script")).toBeVisible();
   await page.keyboard.press("l");
   await page.getByRole("button", { name: "Leave", exact: true }).click();
-  await expect(heading(page, "Create a room")).toBeVisible();
+  await expect(heading(page, "Create a session")).toBeVisible();
 });
 
 test("the controls make way once the game starts, and whenever they are hidden", async ({ page, address }) => {
-  await roomFor(page, address);
+  await sessionFor(page, address);
   const controls = page.locator(".side");
   const button = page.getByRole("button", { name: "Setup", exact: true });
   const tabs = page.getByRole("group", { name: "Show" }).getByRole("button");
@@ -90,7 +90,7 @@ test("the controls make way once the game starts, and whenever they are hidden",
 });
 
 test("the final reveal has a key once the game is under way", async ({ page, address }) => {
-  await roomFor(page, address);
+  await sessionFor(page, address);
   await page.keyboard.press("Tab");
   await page.keyboard.press("g");
   await expect(heading(page, "The circle")).toBeVisible();
@@ -108,7 +108,7 @@ test("the final reveal has a key once the game is under way", async ({ page, add
 });
 
 test("shortcuts are listed, and can be switched off for good", async ({ page, address }) => {
-  await roomFor(page, address);
+  await sessionFor(page, address);
   await showTab(page, "Characters");
   await page.keyboard.press("?");
   const list = page.getByRole("dialog", { name: "Keyboard shortcuts" });
@@ -140,9 +140,9 @@ async function paste(page: Page, text: string) {
   }, text);
 }
 
-test("files are pasted straight into the room", async ({ page, address }) => {
+test("files are pasted straight into the session", async ({ page, address }) => {
   await member(page, address);
-  await createRoom(page);
+  await createSession(page);
   await expect(page.getByRole("button", { name: "Use the example" })).toBeVisible();
   const script = readFileSync(SCRIPT, "utf8");
   await paste(page, script);
@@ -171,7 +171,7 @@ test("files are pasted straight into the room", async ({ page, address }) => {
 });
 
 test("characters show how they change the setup", async ({ page, address }) => {
-  await roomFor(page, address);
+  await sessionFor(page, address);
   await page.keyboard.press("5");
   const tally = page.locator(".tally");
   await expect(tally).toContainText("Crew 0 of 6");
@@ -183,7 +183,7 @@ test("characters show how they change the setup", async ({ page, address }) => {
 });
 
 test("a character is counted only where several players can have it", async ({ page, address }) => {
-  await roomFor(page, address);
+  await sessionFor(page, address);
   await page.keyboard.press("5");
   const tally = page.locator(".tally");
   const picker = page.getByRole("region", { name: "Choose characters" });
@@ -228,7 +228,7 @@ test("a character is counted only where several players can have it", async ({ p
 });
 
 test("characters are chosen at a glance, in place of the circle", async ({ page, address }) => {
-  await roomFor(page, address);
+  await sessionFor(page, address);
   const picker = page.getByRole("region", { name: "Choose characters" });
   await page.keyboard.press("5");
   await expect(picker.getByRole("heading", { name: "Crew 0 of 6" })).toBeVisible();

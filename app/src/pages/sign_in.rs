@@ -33,7 +33,8 @@ fn Choose(address: RwSignal<String>, sent_to: RwSignal<Option<String>>) -> impl 
         let typed = typed(field);
         address.set(typed.clone());
         let to = typed.trim().to_string();
-        task.run(api::ask_for_link(typed), move |()| sent_to.set(Some(to)));
+        let request = api::ask_for_link(typed, page.get_untracked());
+        task.run(request, move |()| sent_to.set(Some(to)));
     };
     view! {
         <h1>"Sign in or sign up"</h1>

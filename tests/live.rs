@@ -5,8 +5,8 @@ mod support;
 
 use std::time::{Duration, Instant};
 
-use lots_types::rooms::command::{Command, Warning};
-use lots_types::rooms::{Told, closed};
+use lots_types::sessions::command::{Command, Warning};
+use lots_types::sessions::{Told, closed};
 use serde_json::json;
 use support::TestApp;
 use support::live::asking;
@@ -23,9 +23,9 @@ fn add(name: &str) -> Command {
 async fn commands_are_confirmed_and_shown_on_every_board() {
     let app = TestApp::start().await;
     let ada = app.signed_in("Ada").await;
-    let room = ada.start_room().await;
-    let mut laptop = ada.open(&room).await;
-    let mut tablet = ada.open(&room).await;
+    let session = ada.start_session().await;
+    let mut laptop = ada.open(&session).await;
+    let mut tablet = ada.open(&session).await;
     laptop.tell(add("Bo")).await;
     assert!(matches!(tablet.next().await, Ok(Told::View { .. })));
     assert_eq!(tablet.seat("Bo"), laptop.seat("Bo"));
@@ -48,12 +48,12 @@ async fn commands_are_confirmed_and_shown_on_every_board() {
 async fn views_are_counted_on_each_connection() {
     let app = TestApp::start().await;
     let ada = app.signed_in("Ada").await;
-    let room = ada.start_room().await;
-    let mut first = ada.open(&room).await;
+    let session = ada.start_session().await;
+    let mut first = ada.open(&session).await;
     first.seat_players(4).await;
     assert_eq!(first.number, 5);
     // `open` and `next` check that a connection counts 1, 2, 3 and so on.
-    let mut second = ada.open(&room).await;
+    let mut second = ada.open(&session).await;
     assert_eq!(second.number, 1);
     second.tell(add("P5")).await;
     assert_eq!(second.number, 2);
@@ -63,8 +63,8 @@ async fn views_are_counted_on_each_connection() {
 async fn the_same_command_counts_once() {
     let app = TestApp::start().await;
     let ada = app.signed_in("Ada").await;
-    let room = ada.start_room().await;
-    let mut board = ada.open(&room).await;
+    let session = ada.start_session().await;
+    let mut board = ada.open(&session).await;
     let asked = asking(add("Bo"));
     for _ in 0..3 {
         assert_eq!(
@@ -77,7 +77,7 @@ async fn the_same_command_counts_once() {
     assert_eq!(board.board.seats.len(), 1);
     // Also from another connection, after the game was put away and reopened.
     board.leave().await;
-    let mut board = ada.open(&room).await;
+    let mut board = ada.open(&session).await;
     board.ask(&asked).await;
     assert_eq!(board.board.seats.len(), 1);
 }
@@ -86,13 +86,13 @@ async fn the_same_command_counts_once() {
 async fn nonsense_closes_nothing_but_its_own_connection() {
     let app = TestApp::start().await;
     let ada = app.signed_in("Ada").await;
-    let room = ada.start_room().await;
-    let mut board = ada.open(&room).await;
-    let mut other = ada.open(&room).await;
+    let session = ada.start_session().await;
+    let mut board = ada.open(&session).await;
+    let mut other = ada.open(&session).await;
     other.send_text("{\"command\": \"explode\"}").await;
     other.closes().await;
     board.tell(add("Bo")).await;
-    let mut other = ada.open(&room).await;
+    let mut other = ada.open(&session).await;
     other.send_text(&"x".repeat(200_000)).await;
     other.closes().await;
     board.tell(add("Cy")).await;
@@ -104,9 +104,9 @@ async fn signing_out_closes_boards_within_five_seconds() {
     let (ada, _) = app.member("Ada", "ada@example.com").await;
     let elsewhere = app.browser();
     app.email_sign_in(&elsewhere, "ada@example.com").await;
-    let room = ada.start_room().await;
-    let mut board = ada.open(&room).await;
-    let mut stays = elsewhere.open(&room).await;
+    let session = ada.start_session().await;
+    let mut board = ada.open(&session).await;
+    let mut stays = elsewhere.open(&session).await;
     let asked = Instant::now();
     assert_eq!(ada.post("/api/auth/sign-out", &()).await.status(), 204);
     assert_eq!(board.closes().await, closed::SIGNED_OUT);
@@ -118,7 +118,7 @@ async fn signing_out_closes_boards_within_five_seconds() {
     // Another of their devices is still signed in.
     stays.tell(add("Bo")).await;
     // Signing that one out from here works the same way.
-    assert_eq!(elsewhere.delete("/api/me/sessions").await.status(), 204);
+    assert_eq!(elsewhere.delete("/api/me/devices").await.status(), 204);
     assert_eq!(stays.closes().await, closed::SIGNED_OUT);
 }
 
@@ -128,7 +128,7 @@ async fn blocking_and_deleting_an_account_close_its_boards() {
     let (ada, ada_id) = app.member("Ada", "ada@example.com").await;
     let (bo, _) = app.member("Bo", "bo@example.com").await;
     let (admin, _) = app.admin("Cy", "cy@example.com").await;
-    let (hers, theirs) = (ada.start_room().await, bo.start_room().await);
+    let (hers, theirs) = (ada.start_session().await, bo.start_session().await);
     let (mut ada_board, mut bo_board) = (ada.open(&hers).await, bo.open(&theirs).await);
 
     let asked = Instant::now();
@@ -153,13 +153,13 @@ async fn blocking_and_deleting_an_account_close_its_boards() {
 async fn a_missed_notice_still_closes_the_board() {
     let app = TestApp::start().await;
     let ada = app.signed_in("Ada").await;
-    let room = ada.start_room().await;
-    let mut board = ada.open(&room).await;
-    // Ends the session without anyone being told.
+    let session = ada.start_session().await;
+    let mut board = ada.open(&session).await;
+    // Signs the device out without anyone being told.
     use diesel_async::SimpleAsyncConnection;
     app.db()
         .await
-        .batch_execute("ALTER TABLE sessions DISABLE TRIGGER ALL; DELETE FROM sessions")
+        .batch_execute("ALTER TABLE devices DISABLE TRIGGER ALL; DELETE FROM devices")
         .await
         .unwrap();
     let asked = Instant::now();
@@ -173,12 +173,12 @@ async fn a_missed_notice_still_closes_the_board() {
 async fn an_idle_board_notices_a_missed_notice_too() {
     let app = TestApp::start().await;
     let ada = app.signed_in("Ada").await;
-    let room = ada.start_room().await;
-    let mut board = ada.open(&room).await;
+    let session = ada.start_session().await;
+    let mut board = ada.open(&session).await;
     use diesel_async::SimpleAsyncConnection;
     app.db()
         .await
-        .batch_execute("ALTER TABLE sessions DISABLE TRIGGER ALL; DELETE FROM sessions")
+        .batch_execute("ALTER TABLE devices DISABLE TRIGGER ALL; DELETE FROM devices")
         .await
         .unwrap();
     let asked = Instant::now();
@@ -194,21 +194,21 @@ async fn an_idle_board_notices_a_missed_notice_too() {
 async fn a_second_writer_is_refused() {
     let app = TestApp::start().await;
     let ada = app.signed_in("Ada").await;
-    let room = ada.start_room().await;
-    let mut board = ada.open(&room).await;
+    let session = ada.start_session().await;
+    let mut board = ada.open(&session).await;
     board.tell(add("Bo")).await;
     // Another server saved this game in the meantime.
     use diesel_async::SimpleAsyncConnection;
     app.db()
         .await
         .batch_execute(
-            "UPDATE rooms SET version = version + 1, state = replace(state, 'Bo', 'Dee')",
+            "UPDATE sessions SET version = version + 1, state = replace(state, '\"Bo\"', '\"Dee\"')",
         )
         .await
         .unwrap();
     board.send(&asking(add("Cy"))).await;
     assert_eq!(board.closes().await, closed::RECONNECT);
-    let board = ada.open(&room).await;
+    let board = ada.open(&session).await;
     let names: Vec<_> = board
         .board
         .seats

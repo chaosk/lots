@@ -4,9 +4,34 @@ use uuid::Uuid;
 
 use super::{Change, Marker, Outcome, Phase, Table};
 use crate::command::{Rejection, Says};
+use crate::content::Content;
 
 const MOST_MARKERS: usize = 30;
 const TEXT_LONGEST: usize = 100;
+
+impl Says {
+    /// The same, tidied, or why it can't be put on a seat.
+    pub(crate) fn checked(&self, content: &Content) -> Result<Self, Rejection> {
+        match self {
+            Self::Character { character, label } => {
+                let found = content.character(character);
+                let found = found.ok_or(Rejection::NoSuchCharacter)?;
+                if !found.labels.contains(label) {
+                    return Err(Rejection::NoSuchLabel);
+                }
+                Ok(self.clone())
+            }
+            Self::Custom { text } => {
+                let text = text.trim();
+                let good = (1..=TEXT_LONGEST).contains(&text.chars().count());
+                if !good || text.chars().any(char::is_control) {
+                    return Err(Rejection::BadText);
+                }
+                Ok(Self::Custom { text: text.into() })
+            }
+        }
+    }
+}
 
 impl Table<'_, '_> {
     /// At night only the storyteller sees the change. By day everyone does.
@@ -46,26 +71,7 @@ impl Table<'_, '_> {
     }
 
     pub(super) fn add_marker(&mut self, seat: Uuid, says: &Says) -> Outcome {
-        let says = match says {
-            Says::Character { character, label } => {
-                let found = self
-                    .content
-                    .character(character)
-                    .ok_or(Rejection::NoSuchCharacter)?;
-                if !found.labels.contains(label) {
-                    return Err(Rejection::NoSuchLabel);
-                }
-                says.clone()
-            }
-            Says::Custom { text } => {
-                let text = text.trim();
-                let good = (1..=TEXT_LONGEST).contains(&text.chars().count());
-                if !good || text.chars().any(char::is_control) {
-                    return Err(Rejection::BadText);
-                }
-                Says::Custom { text: text.into() }
-            }
-        };
+        let says = says.checked(self.content)?;
         let marker = Marker {
             id: self.new_id(),
             says,

@@ -1,7 +1,7 @@
 //! Shapes the server and the browser share. See
 //! `specs/001-accounts/contracts/http.md` for accounts.
 
-pub mod rooms;
+pub mod sessions;
 
 use lots_core::content::Problem;
 use serde::{Deserialize, Serialize};
@@ -37,11 +37,24 @@ pub enum MethodKind {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct EmailLinkRequest {
     pub address: String,
+    /// The page to go on to after signing in. Only one of ours counts.
+    #[serde(default, rename = "return")]
+    pub return_page: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ConfirmLinkRequest {
     pub code: String,
+}
+
+/// Who an emailed link signed in, or whose address it added.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct LinkUsed {
+    #[serde(flatten)]
+    pub me: Me,
+    /// The page they asked for the link on.
+    #[serde(rename = "return")]
+    pub return_page: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -53,9 +66,10 @@ pub struct UpdateMe {
 /// A device someone is signed in on, shown only to them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Session {
+pub struct Device {
     pub id: Uuid,
-    pub device: String,
+    /// Its browser and system.
+    pub name: String,
     /// RFC 3339, like every time here. Noted at most once an hour.
     pub last_used_at: String,
     /// The one that asked.
@@ -156,9 +170,12 @@ pub enum ErrorCode {
     DiscordExpired,
     FileRefused,
     LibraryFull,
-    TooManyRooms,
+    TooManySessions,
     CodeTaken,
     ConfirmFirst,
+    SessionLocked,
+    RemovedFromSession,
+    SessionFull,
     ServerError,
 }
 
@@ -187,9 +204,12 @@ impl ErrorCode {
             DiscordExpired => "That took too long, or was already used. Try Discord again.",
             FileRefused => "This file can't be used. Nothing was saved.",
             LibraryFull => "Your library is full. Delete something first.",
-            TooManyRooms => "You already have 3 rooms. Delete one first.",
-            CodeTaken => "Another room has that code. Choose a different one.",
+            TooManySessions => "You already have 3 sessions. Delete one first.",
+            CodeTaken => "Another session has that code. Choose a different one.",
             ConfirmFirst => "This clears the game. Confirm it first.",
+            SessionLocked => "This session is locked. Ask its storyteller to let you in.",
+            RemovedFromSession => "A storyteller removed you from this session.",
+            SessionFull => "This session is full.",
             ServerError => "Something went wrong.",
         }
     }

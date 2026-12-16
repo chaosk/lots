@@ -42,7 +42,7 @@ Checked against constitution 1.0.0.
 | II. Hidden information | Pass. Members see only display names. Sign-in answers are the same for known and unknown addresses |
 | III. The storyteller decides | Not affected |
 | IV. Games are data | Not affected |
-| V. Rooms are independent | Pass. Accounts have permanent IDs. Sessions and limits live in the database, so any server can handle any request |
+| V. Sessions are independent | Pass. Accounts have permanent IDs. Devices and limits live in the database, so any server can handle any request |
 | VI. Core rules tested first | Pass. No game rules here. Account rules are tested through the server's public requests |
 | VII. Start simple | Pass. One program, one database, no extra services beyond email |
 
@@ -65,7 +65,7 @@ specs/001-accounts/
 ```text
 Cargo.toml                # Workspace, and the `lots` server library
 src/                      # Server: settings, database, sign-in, HTTP
-├── accounts/             # Sign-in, sessions, profiles, admin
+├── accounts/             # Sign-in, devices, profiles, admin
 ├── serve.rs              # Routes and startup
 ├── store.rs              # Connection pool, migrations, test schemas
 ├── schema.rs             # Tables as diesel sees them
@@ -90,7 +90,7 @@ may be adapted from it, because the owner wrote it.
 ## Build Order
 
 1. Workspace, database, server and an empty browser app, with automated checks
-2. Accounts and sessions
+2. Accounts and devices
 3. Email links
 4. Discord
 5. Account page: name, sign-in methods, devices, deletion

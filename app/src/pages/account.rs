@@ -2,7 +2,7 @@ use leptos::html::Input;
 use leptos::prelude::*;
 use leptos_meta::Title;
 use lots_types::{
-    DISPLAY_NAME_MAX, ErrorCode, MethodKind, Session, SignInMethod, clean_display_name,
+    DISPLAY_NAME_MAX, Device, ErrorCode, MethodKind, SignInMethod, clean_display_name,
 };
 
 use super::{ForMembers, ReturnTrouble, Task, Trouble, typed};
@@ -176,29 +176,29 @@ fn describe(method: &SignInMethod) -> String {
 #[component]
 fn Devices() -> impl IntoView {
     let task = Task::new();
-    let list = RwSignal::new(None::<Vec<Session>>);
+    let list = RwSignal::new(None::<Vec<Device>>);
     let news = RwSignal::new(None::<String>);
-    Effect::new(move |_| task.run(api::sessions(), move |sessions| list.set(Some(sessions))));
-    let end = move |session: Session| {
+    Effect::new(move |_| task.run(api::devices(), move |devices| list.set(Some(devices))));
+    let end = move |device: Device| {
         news.set(None);
-        task.run(api::end_session(session.id), move |()| {
+        task.run(api::sign_out_device(device.id), move |()| {
             list.update(|list| {
                 if let Some(list) = list {
-                    list.retain(|other| other.id != session.id);
+                    list.retain(|other| other.id != device.id);
                 }
             });
-            news.set(Some(format!("{} signed out.", session.device)));
+            news.set(Some(format!("{} signed out.", device.name)));
         });
     };
-    let end_all = move |_| task.run(api::end_all_sessions(), |()| api::load("/"));
-    let row = move |session: Session| {
-        let label = format!("Sign out {}", session.device);
-        let used = api::date(&session.last_used_at);
-        let (device, current) = (session.device.clone(), session.current);
+    let end_all = move |_| task.run(api::sign_out_everywhere(), |()| api::load("/"));
+    let row = move |device: Device| {
+        let label = format!("Sign out {}", device.name);
+        let used = api::date(&device.last_used_at);
+        let (name, current) = (device.name.clone(), device.current);
         view! {
             <li>
                 <span>
-                    {device}
+                    {name}
                     <span class="note">
                         {if current { "This device".into() } else { format!("Last used {used}") }}
                     </span>
@@ -210,7 +210,7 @@ fn Devices() -> impl IntoView {
                                 class="quiet"
                                 aria-label=label
                                 disabled=move || task.waits()
-                                on:click=move |_| end(session.clone())
+                                on:click=move |_| end(device.clone())
                             >
                                 "Sign out"
                             </button>
@@ -231,7 +231,7 @@ fn Devices() -> impl IntoView {
                 <ul class="rows">
                     <For
                         each=move || list.get().unwrap_or_default()
-                        key=|session| session.id
+                        key=|device| device.id
                         children=row
                     />
                 </ul>
@@ -266,7 +266,7 @@ fn Delete() -> impl IntoView {
                 <summary>"What deleting does"</summary>
                 <p>
                     "This permanently removes your display name, your ways to sign in, and \
-                     everything saved in your account: rooms, rules packs and scripts. \
+                     everything saved in your account: sessions, rules packs and scripts. \
                      Nobody can bring it back."
                 </p>
                 <p>"You need to have signed in within the last 10 minutes."</p>

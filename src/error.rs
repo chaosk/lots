@@ -3,7 +3,7 @@
 use axum::Json;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use lots_types::rooms::content::Problem;
+use lots_types::sessions::content::Problem;
 use lots_types::{ErrorBody, ErrorCode};
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -48,10 +48,11 @@ fn status(code: ErrorCode) -> StatusCode {
     use ErrorCode::*;
     match code {
         SignedOut | FreshSignInNeeded => StatusCode::UNAUTHORIZED,
-        Blocked | NotAdmin | NameNeeded | SignUpsPaused | WrongOrigin => StatusCode::FORBIDDEN,
+        Blocked | NotAdmin | NameNeeded | SignUpsPaused | WrongOrigin | SessionLocked
+        | RemovedFromSession => StatusCode::FORBIDDEN,
         NotFound => StatusCode::NOT_FOUND,
-        MethodInUse | LastMethod | LastAdmin | LibraryFull | TooManyRooms | CodeTaken
-        | ConfirmFirst => StatusCode::CONFLICT,
+        MethodInUse | LastMethod | LastAdmin | LibraryFull | TooManySessions | CodeTaken
+        | ConfirmFirst | SessionFull => StatusCode::CONFLICT,
         LinkExpired => StatusCode::GONE,
         InvalidRequest | FileRefused => StatusCode::UNPROCESSABLE_ENTITY,
         TooManyRequests => StatusCode::TOO_MANY_REQUESTS,

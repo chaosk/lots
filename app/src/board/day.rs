@@ -3,15 +3,17 @@
 
 use leptos::html::H2;
 use leptos::prelude::*;
-use lots_types::rooms::command::Command;
-use lots_types::rooms::game::{Change, Phase, VoteKind};
+use lots_types::sessions::command::Command;
+use lots_types::sessions::game::{Change, Phase, VoteKind, VoteState};
+use lots_types::sessions::view::Board;
 use uuid::Uuid;
 
-use super::desk::{Desk, Nominating};
+use super::desk::{Desk, Nominating, find};
+use super::seen::Kind;
 
 /// Deaths and returns that nobody else knows about yet, to announce by day.
 #[component]
-pub fn Waiting() -> impl IntoView {
+fn Waiting() -> impl IntoView {
     let desk: Desk = expect_context();
     let waiting = desk.part(|board| {
         let seats = board.seats.iter();
@@ -79,27 +81,211 @@ pub fn OpenVote(id: Uuid) -> impl IntoView {
         let vote = vote.get()?;
         Some(format!("{} of {}", vote.total(), vote.required))
     };
-    let locked = move || !desk.live();
+    let countdown = Memo::new(move |_| {
+        let pointing = desk.pointing.get()?;
+        (pointing.countdown > 0).then_some(pointing.countdown)
+    });
+    let exile =
+        move || vote.with(|vote| vote.as_ref().map(|vote| vote.kind)) == Some(VoteKind::Exile);
     view! {
-        <h2>{title}</h2>
+        <h2 class:exile=exile>{title}</h2>
         <p role="status"><strong>{count}</strong> " votes needed"</p>
-        <small>"Select the seats that vote"</small>
+        {move || {
+            countdown
+                .get()
+                .map(|left| view! { <strong class="countdown" role="timer">{left}</strong> })
+        }}
+        {match desk.kind {
+            Kind::Storyteller => Some(view! { <RunVote id/> }.into_any()),
+            Kind::Player => Some(view! { <Hand id/> }.into_any()),
+            Kind::Watcher | Kind::Spectator => None,
+        }}
+    }
+}
+
+/// Running the open vote: with the pointer, or by selecting the seats that vote.
+#[component]
+fn RunVote(id: Uuid) -> impl IntoView {
+    let desk: Desk = expect_context();
+    let paused = Memo::new(move |_| desk.pointing.get().map(|pointing| pointing.paused));
+    let locked = move || !desk.live();
+    let start = move |_| {
+        let pace = desk.pace.get_untracked();
+        desk.send(Command::StartPointer {
+            nomination: id,
+            per_seat_ms: pace.per_seat_ms,
+            countdown: pace.countdown,
+        });
+    };
+    let button = move |text: &'static str, quiet: bool, command: Command| {
+        view! {
+            <button
+                type="button"
+                class:quiet=quiet
+                disabled=locked
+                on:click=move |_| desk.send(command.clone())
+            >
+                {text}
+            </button>
+        }
+    };
+    view! {
+        <Show when=move || paused.get().is_none()>
+            <small>"Select the seats that vote, or start the pointer"</small>
+        </Show>
         <div class="actions">
-            <button
-                type="button"
-                disabled=locked
-                on:click=move |_| desk.send(Command::CloseVote { nomination: id })
-            >
-                "Close the vote"
-            </button>
-            <button
-                type="button"
-                class="quiet"
-                disabled=locked
-                on:click=move |_| desk.send(Command::CancelVote { nomination: id })
-            >
-                "Cancel it"
-            </button>
+            {move || match paused.get() {
+                None => {
+                    view! {
+                        <button type="button" disabled=locked on:click=start>
+                            "Start the pointer"
+                        </button>
+                        {button("Close the vote", true, Command::CloseVote { nomination: id })}
+                    }
+                        .into_any()
+                }
+                Some(paused) => {
+                    let (text, command) = if paused {
+                        ("Resume", Command::ResumePointer { nomination: id })
+                    } else {
+                        ("Pause", Command::PausePointer { nomination: id })
+                    };
+                    view! {
+                        {button(text, false, command)}
+                        <button type="button" class="quiet" disabled=locked on:click=start>
+                            "Restart"
+                        </button>
+                    }
+                        .into_any()
+                }
+            }}
+            {button("Cancel it", true, Command::CancelVote { nomination: id })}
         </div>
+    }
+}
+
+/// How a player stands in the open vote.
+#[derive(Clone, Copy, PartialEq)]
+enum Choice {
+    /// Until the pointer starts.
+    Wait,
+    Open {
+        raised: bool,
+    },
+    Locked {
+        raised: bool,
+    },
+    Spent,
+}
+
+/// A player's own hand. It can go up and down until the pointer has passed.
+#[component]
+fn Hand(id: Uuid) -> impl IntoView {
+    let desk: Desk = expect_context();
+    let own = desk.own_seat();
+    let choice = Memo::new(move |_| {
+        let (board, seat) = (desk.board(), own.get()?);
+        let vote = board.votes.iter().find(|vote| vote.id == id)?;
+        let raised = vote.voters.contains(&seat);
+        Some(match &vote.pointer {
+            Some(pointer) if pointer.is_locked(seat) => Choice::Locked { raised },
+            _ if vote.kind == VoteKind::Execution && !raised && !may_vote(&board, seat) => {
+                Choice::Spent
+            }
+            Some(_) => Choice::Open { raised },
+            None => Choice::Wait,
+        })
+    });
+    let turn = move |_| {
+        if let Some(Choice::Open { raised }) = choice.get_untracked() {
+            desk.send(Command::RaiseHand { raised: !raised });
+        }
+    };
+    let said = move || match choice.get()? {
+        Choice::Wait => Some("The vote starts soon"),
+        Choice::Open { .. } => None,
+        Choice::Locked { raised: true } => Some("You voted"),
+        Choice::Locked { raised: false } => Some("You didn't vote"),
+        Choice::Spent => Some("You have used your final vote"),
+    };
+    let open = Memo::new(move |_| match choice.get() {
+        Some(Choice::Open { raised }) => Some(raised),
+        _ => None,
+    });
+    view! {
+        <Show when=move || open.get().is_some()>
+            <button
+                type="button"
+                class="raise"
+                class:quiet=move || open.get() == Some(true)
+                disabled=move || !desk.live()
+                aria-keyshortcuts=move || desk.shortcuts.get().then_some("V")
+                on:click=turn
+            >
+                {move || if open.get() == Some(true) { "Lower hand" } else { "Raise hand" }}
+            </button>
+        </Show>
+        <strong class="said" role="status">{said}</strong>
+    }
+}
+
+fn may_vote(board: &Board, seat: Uuid) -> bool {
+    find(board, seat).is_some_and(|seat| !(seat.dead && seat.final_vote_spent))
+}
+
+/// Between nominations: what the storyteller still has to announce, how the last
+/// vote went, or what a newcomer can do.
+#[component]
+pub fn Idle() -> impl IntoView {
+    let desk: Desk = expect_context();
+    let can_sit = Memo::new(move |_| {
+        let board = desk.board();
+        let mut seats = board.seats.iter();
+        let free = seats.any(|seat| desk.is_free(seat.id));
+        desk.kind == Kind::Spectator && !desk.you().has_seen_the_board && free
+    });
+    view! {
+        {desk.runs().then(|| view! { <Waiting/> })}
+        <Show when=move || can_sit.get()>
+            <small>"Select an empty seat to sit down"</small>
+        </Show>
+        <LastVote/>
+    }
+}
+
+/// How the newest vote of the day went, for those who weren't counting. At a
+/// table without the pointer, the storyteller was.
+#[component]
+fn LastVote() -> impl IntoView {
+    let desk: Desk = expect_context();
+    let last = desk.part(move |board| {
+        let Phase::Day { number } = board.phase else {
+            return None;
+        };
+        let last = board.votes.iter().rev();
+        let mut last = last.filter(|vote| vote.state != VoteState::Cancelled);
+        let last = last.next().filter(|vote| vote.day == number)?;
+        (!desk.runs() || last.pointer.is_some()).then(|| last.clone())
+    });
+    move || {
+        last.get().map(|vote| {
+            let voters: Vec<_> = vote.voters.iter().map(|voter| desk.name(*voter)).collect();
+            let who = match vote.kind {
+                VoteKind::Execution => "Vote on",
+                VoteKind::Exile => "Exile vote on",
+            };
+            view! {
+                <div class="result" role="status">
+                    <h2>{format!("{who} {}", desk.name(vote.nominee))}</h2>
+                    <p>
+                        <strong>{format!("{} of {}", vote.total(), vote.required)}</strong>
+                        " votes needed"
+                    </p>
+                    <small>
+                        {if voters.is_empty() { "Nobody voted".into() } else { voters.join(", ") }}
+                    </small>
+                </div>
+            }
+        })
     }
 }

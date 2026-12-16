@@ -1,6 +1,6 @@
 # Data Model: Voice and Video
 
-Extends the [room](../003-remote-rooms/data-model.md). IDs are random. Everything here is saved in the room's
+Extends the [session](../003-remote-sessions/data-model.md). IDs are random. Everything here is saved in the session's
 state, except where noted. No sound or picture is ever saved.
 
 ## Conversation
@@ -20,7 +20,7 @@ state, except where noted. No sound or picture is ever saved.
 
 ## Location
 
-`id`, name (1-40 characters) and place in the list. At most 12. A new room has "The mill", "The orchard" and
+`id`, name (1-40 characters) and place in the list. At most 12. A new session has "The mill", "The orchard" and
 "The harbour". Locations stay when the next game starts.
 
 ## Request
@@ -41,7 +41,7 @@ state, except where noted. No sound or picture is ever saved.
 ## Following
 
 Account ID to the seat's account ID. For spectators and storytellers only. Ends when the follower goes
-somewhere else, or when the followed player leaves their seat or the room.
+somewhere else, or when the followed player leaves their seat or the session.
 
 ## Person additions
 
@@ -84,7 +84,7 @@ day begins -> night chats end first, then the day is announced
 
 **Rules checked by tests**
 
-- Two rooms that differ only in night chats and night requests give everyone else the same view, and LiveKit the
+- Two sessions that differ only in night chats and night requests give everyone else the same view, and LiveKit the
   same orders for the main circle.
 - Each action, tried by each part by day, at night and during a nomination, does what "Who can do what" in the
   spec says.

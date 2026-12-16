@@ -1,8 +1,8 @@
 # Quickstart: Checking Night Communication
 
-These steps describe the finished feature. Nothing is built yet. Start a room with a storyteller (S),
+These steps describe the finished feature. Nothing is built yet. Start a session with a storyteller (S),
 four players (P1 to P4) and a spectator (W), as in the
-[remote rooms quickstart](../003-remote-rooms/quickstart.md).
+[remote sessions quickstart](../003-remote-sessions/quickstart.md).
 
 1. **By day**, sending is not available. Begin the night.
 2. **Write to P1** with a phrase, a number and a character. The preview matches what P1 sees. Nobody else

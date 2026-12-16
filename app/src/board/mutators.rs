@@ -1,8 +1,8 @@
 //! Characters that belong to nobody, and change the game for everyone.
 
 use leptos::prelude::*;
-use lots_types::rooms::command::Command;
-use lots_types::rooms::content::TeamKind;
+use lots_types::sessions::command::Command;
+use lots_types::sessions::content::TeamKind;
 
 use super::desk::Desk;
 

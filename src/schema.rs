@@ -22,13 +22,13 @@ diesel::table! {
 }
 
 diesel::table! {
-    sessions (id) {
+    devices (id) {
         id -> Uuid,
         account_id -> Uuid,
         code_hash -> Bytea,
         signed_in_at -> Timestamptz,
         last_used_at -> Timestamptz,
-        device -> Text,
+        name -> Text,
     }
 }
 
@@ -41,6 +41,7 @@ diesel::table! {
         account_id -> Nullable<Uuid>,
         expires_at -> Timestamptz,
         used_at -> Nullable<Timestamptz>,
+        return_page -> Text,
     }
 }
 
@@ -90,7 +91,7 @@ diesel::table! {
 }
 
 diesel::table! {
-    rooms (id) {
+    sessions (id) {
         id -> Uuid,
         code -> Text,
         owner_id -> Uuid,
@@ -114,9 +115,39 @@ diesel::table! {
     }
 }
 
+diesel::table! {
+    session_members (session_id, account_id) {
+        session_id -> Uuid,
+        account_id -> Uuid,
+        part -> Text,
+    }
+}
+
+diesel::table! {
+    spectator_messages (id) {
+        id -> Uuid,
+        session_id -> Uuid,
+        account_id -> Uuid,
+        body -> Text,
+        sent_at -> Timestamptz,
+    }
+}
+
+diesel::table! {
+    vote_settings (account_id) {
+        account_id -> Uuid,
+        per_seat_ms -> Int4,
+        countdown -> Bool,
+    }
+}
+
 diesel::joinable!(sign_in_methods -> accounts (account_id));
-diesel::joinable!(sessions -> accounts (account_id));
-diesel::allow_tables_to_appear_in_same_query!(accounts, sign_in_methods, sessions);
+diesel::joinable!(devices -> accounts (account_id));
+diesel::allow_tables_to_appear_in_same_query!(accounts, sign_in_methods, devices);
 diesel::allow_tables_to_appear_in_same_query!(email_links, sign_in_methods);
 diesel::joinable!(library -> content (content_hash));
-diesel::allow_tables_to_appear_in_same_query!(content, library, rooms);
+diesel::allow_tables_to_appear_in_same_query!(content, library, sessions);
+diesel::joinable!(session_members -> sessions (session_id));
+diesel::joinable!(spectator_messages -> accounts (account_id));
+diesel::allow_tables_to_appear_in_same_query!(spectator_messages, accounts);
+diesel::allow_tables_to_appear_in_same_query!(session_members, sessions);

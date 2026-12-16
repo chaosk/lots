@@ -12,13 +12,13 @@ use diesel_async::SimpleAsyncConnection;
 use lots_types::ErrorCode;
 use tokio::net::TcpListener;
 
-use crate::accounts::{self, origin, sessions};
+use crate::accounts::{self, devices, origin};
 use crate::clock::Clock;
 use crate::config::Config;
 use crate::discord::Discord;
 use crate::email::Mailer;
 use crate::error::Error;
-use crate::rooms::{self, Rooms};
+use crate::sessions::{self, Sessions};
 use crate::store::{self, Db};
 
 /// What every request can reach.
@@ -30,7 +30,7 @@ pub struct Web {
     pub mailer: Mailer,
     /// `None` when it isn't set up.
     pub discord: Option<Discord>,
-    pub rooms: Rooms,
+    pub sessions: Sessions,
 }
 
 pub fn router(web: Web, pages: Router) -> Router {
@@ -38,12 +38,12 @@ pub fn router(web: Web, pages: Router) -> Router {
     // last one added runs first.
     let api = Router::new()
         .merge(accounts::routes())
-        .merge(rooms::routes())
+        .merge(sessions::routes())
         .route(
             "/api/{*path}",
             any(|| async { Error::from(ErrorCode::NotFound) }),
         )
-        .layer(from_fn_with_state(web.clone(), sessions::identify))
+        .layer(from_fn_with_state(web.clone(), devices::identify))
         .layer(from_fn_with_state(web.clone(), origin::own_site_only));
     Router::new()
         .route("/healthz", get(|| async { "ok" }))
@@ -96,7 +96,7 @@ pub async fn run(pages: impl FnOnce(Web) -> Router) -> anyhow::Result<()> {
     let clock = Clock::default();
     let web = Web {
         db: store::pool(&config.database_url, None).await?,
-        rooms: Rooms::new(clock.now()),
+        sessions: Sessions::new(clock.now()),
         clock,
         mailer: Mailer::smtp(&config)?,
         discord: config.discord.clone().map(Discord::new).transpose()?,
@@ -104,7 +104,7 @@ pub async fn run(pages: impl FnOnce(Web) -> Router) -> anyhow::Result<()> {
     };
     let listener = TcpListener::bind(web.config.listen).await?;
     tracing::info!("LOTS is at {}", web.config.public_url);
-    rooms::start(&web, &web.config.database_url, None).await?;
+    sessions::start(&web, &web.config.database_url, None).await?;
     tokio::spawn(accounts::cleanup::daily(web.clone()));
     let app = router(web.clone(), pages(web));
     axum::serve(

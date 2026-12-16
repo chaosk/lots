@@ -1,15 +1,17 @@
 //! What the seats in the circle look like, and what picking one does.
 
 use leptos::prelude::*;
-use lots_types::rooms::command::{Command, Says};
-use lots_types::rooms::content::{Side, TeamKind};
-use lots_types::rooms::game::{Change, Seat};
+use lots_types::sessions::command::{Command, Says};
+use lots_types::sessions::content::{Side, TeamKind};
+use lots_types::sessions::game::{Change, Seat};
+use lots_types::sessions::view::{Board, Sitter};
 use uuid::Uuid;
 
 use super::circle::Circle;
-use super::day::{Asking, OpenVote, Waiting};
+use super::day::{Asking, Idle, OpenVote};
 use super::desk::{Desk, Nominating, open_vote, phase_name, side_name, time, voting};
 use super::geometry::Landing;
+use super::seen::Kind;
 
 #[component]
 pub fn Seats() -> impl IntoView {
@@ -18,11 +20,20 @@ pub fn Seats() -> impl IntoView {
     let voting = desk.part(voting);
     // The circle holds still while a vote is open.
     let editing = Signal::derive(move || desk.arranges() && !voting.get() && desk.live());
+    let select = move |id: Uuid| {
+        let chosen = desk.chosen;
+        chosen.update(|chosen| *chosen = (*chosen != Some(id)).then_some(id));
+    };
     let pick = move |id: Uuid| {
-        let vote = desk.link.board.with_untracked(|board| {
-            let vote = open_vote(board.as_ref()?)?;
-            Some((vote.id, vote.voters.contains(&id)))
-        });
+        match desk.kind {
+            Kind::Storyteller => {}
+            Kind::Spectator if untrack(|| desk.is_free(id)) => {
+                return desk.send(Command::Sit { seat: id });
+            }
+            _ => return select(id),
+        }
+        let vote =
+            open_vote(&untrack(|| desk.board())).map(|vote| (vote.id, vote.voters.contains(&id)));
         match vote {
             // While a vote is open, a tap is a vote.
             Some((nomination, voted)) => desk.send(Command::SetVoter {
@@ -34,11 +45,7 @@ pub fn Seats() -> impl IntoView {
                 let (nominator, nominee) = match untrack(|| desk.nominates()) {
                     Some(Nominating::By(who)) => (who, id),
                     Some(Nominating::Whom(whom)) => (id, whom),
-                    None => {
-                        let chosen = desk.chosen;
-                        chosen.update(|chosen| *chosen = (*chosen != Some(id)).then_some(id));
-                        return;
-                    }
+                    None => return select(id),
                 };
                 desk.nominating.set(None);
                 desk.send(Command::Nominate { nominator, nominee });
@@ -54,14 +61,31 @@ pub fn Seats() -> impl IntoView {
             Landing::Move(to) => Command::MoveSeat { seat, to },
         });
     };
+    let own = desk.own_seat();
+    let pointed = Memo::new(move |_| {
+        let pointing = desk
+            .pointing
+            .get()
+            .filter(|pointing| pointing.countdown == 0)?;
+        order.with(|order| order.get(pointing.turn % order.len().max(1)).copied())
+    });
     let class = move |id: Uuid| {
         let board = desk.board();
         let Some(seat) = board.seats.iter().find(|seat| seat.id == id) else {
             return String::new();
         };
         let vote = open_vote(&board);
+        let locked = vote.is_some_and(|vote| {
+            let pointer = vote.pointer.as_ref();
+            pointer.is_none_or(|pointer| pointer.is_locked(id))
+        });
         let mut class = String::new();
         for (name, is) in [
+            ("own", own.get() == Some(id)),
+            ("guess", is_guess(desk, seat)),
+            ("free", desk.kind == Kind::Spectator && desk.is_free(id)),
+            ("locked", locked),
+            ("pointed", pointed.get() == Some(id)),
             ("dead", seat.dead),
             ("traveller", seat.traveller),
             ("unannounced", seat.unannounced.is_some()),
@@ -87,6 +111,7 @@ pub fn Seats() -> impl IntoView {
             name=move |id| desk.name(id)
             class
             chosen=desk.chosen
+            hand=Signal::derive(move || desk.pointing.get().map(|pointing| pointing.turn))
         >
             <Middle/>
         </Circle>
@@ -100,11 +125,20 @@ fn describe(desk: Desk, id: Uuid) -> String {
         return String::new();
     };
     let mut words = vec![seat.name.clone()];
-    words.push(match &seat.character {
-        Some(character) => desk.character_name(character),
-        None if seat.traveller => "traveller".into(),
-        None => "no character".into(),
-    });
+    if desk.you().own.as_ref().is_some_and(|own| own.seat == id) {
+        words.push("your seat".into());
+    }
+    match &seat.character {
+        Some(character) if is_guess(desk, seat) => {
+            words.push(format!("maybe {}", desk.character_name(character)));
+        }
+        Some(character) => words.push(desk.character_name(character)),
+        None if seat.traveller => words.push("traveller".into()),
+        // Others know that they don't know.
+        None if desk.sees_all() => words.push("no character".into()),
+        None => {}
+    }
+    words.extend(presence(desk, id).map(|presence| presence.to_lowercase()));
     words.extend(unusual_side(desk, seat).map(|side| side_name(side).to_lowercase()));
     if seat.dead {
         let spent = seat.final_vote_spent;
@@ -114,11 +148,43 @@ fn describe(desk: Desk, id: Uuid) -> String {
     if let Some(vote) = open_vote(&board) {
         let voted = vote.voters.contains(&id);
         words.push(if voted { "voting" } else { "not voting" }.into());
+        let pointer = vote.pointer.as_ref();
+        if pointer.is_some_and(|pointer| pointer.is_locked(id)) {
+            words.push("locked".into());
+        }
     }
     if !seat.markers.is_empty() {
         words.push(format!("markers: {}", says_of(seat)));
     }
     words.join(", ")
+}
+
+/// Who is there, when that matters. At a table nobody sits in the app, so the
+/// storyteller sees it only once someone does.
+fn presence(desk: Desk, id: Uuid) -> Option<&'static str> {
+    let board = desk.board();
+    match board.sitters.get(&id) {
+        _ if desk.kind == Kind::Spectator && desk.is_free(id) => Some("Sit here"),
+        Some(Sitter::Away { .. }) => Some("Away"),
+        Some(Sitter::Here) => None,
+        None | Some(Sitter::Nobody) if desk.sees_all() && board.sitters.is_empty() => None,
+        None | Some(Sitter::Nobody) => Some("Empty"),
+    }
+}
+
+/// Whether a character is only what this player thinks.
+fn is_guess(desk: Desk, seat: &Seat) -> bool {
+    let shown = |board: &Board| {
+        let reveal = board.reveal.as_ref();
+        reveal.is_some_and(|reveal| reveal.seats.contains(&seat.id))
+    };
+    let own = || {
+        desk.you()
+            .own
+            .as_ref()
+            .is_some_and(|own| own.seat == seat.id)
+    };
+    desk.plays() && !seat.traveller && seat.character.is_some() && !own() && !shown(&desk.board())
 }
 
 /// Worth a word only when the character alone would suggest otherwise.
@@ -181,6 +247,7 @@ fn Face(id: Uuid) -> impl IntoView {
             let spent = seat.final_vote_spent;
             badges.push(("end", if spent { "Dead, no vote" } else { "Dead" }));
         }
+        badges.extend(presence(desk, id).map(|presence| ("presence", presence)));
         badges.extend(unusual_side(desk, &seat).map(|side| ("side", side_name(side))));
         badges
     };
@@ -223,11 +290,18 @@ pub fn longest(name: &str) -> String {
 /// A character's picture. Without one, or when it doesn't load, its name does.
 #[component]
 pub fn Picture(
-    #[prop(into)] character: Signal<Option<(lots_types::rooms::content::Character, String)>>,
+    #[prop(into)] character: Signal<Option<(lots_types::sessions::content::Character, String)>>,
 ) -> impl IntoView {
     let failed = RwSignal::new(None::<String>);
+    let sees_all = use_context::<Desk>().is_none_or(Desk::sees_all);
     let link = Memo::new(move |_| {
-        let link = character.with(|character| character.as_ref()?.0.image.clone())?;
+        let link = character.with(|character| {
+            let (character, _) = character.as_ref()?;
+            // Only the script's pictures are here already. Asking for another one
+            // would tell its site something about this game.
+            let safe = sees_all || character.on_script;
+            character.image.clone().filter(|_| safe)
+        })?;
         (failed.get().as_ref() != Some(&link)).then_some(link)
     });
     move || {
@@ -235,9 +309,10 @@ pub fn Picture(
             let this = link.clone();
             view! {
                 <img
+                    // First, because some browsers ask as soon as there is a source.
+                    referrerpolicy="no-referrer"
                     src=link
                     alt=""
-                    referrerpolicy="no-referrer"
                     draggable="false"
                     on:error=move |_| failed.set(Some(this.clone()))
                 />
@@ -283,7 +358,7 @@ fn Middle() -> impl IntoView {
                 (Some(id), _, _) => view! { <OpenVote id/> }.into_any(),
                 (None, true, _) => view! { <Size/> }.into_any(),
                 (None, false, Some(nominating)) => view! { <Asking nominating/> }.into_any(),
-                (None, false, None) => view! { <Waiting/> }.into_any(),
+                (None, false, None) => view! { <Idle/> }.into_any(),
             }}
         </div>
     }
@@ -342,6 +417,11 @@ pub fn Standing() -> impl IntoView {
         let players = if all == 1 { "player" } else { "players" };
         format!("{living} of {all} {players} alive")
     };
+    let spectators = desk.part(|board| board.spectators);
+    let watching = move || {
+        let count = spectators.get();
+        (count > 0).then(|| view! { <span>{format!("{count} watching")}</span> })
+    };
     let usual = desk.part(|board| board.usual.clone());
     let players = desk.part(|board| board.players);
     let characters = move || {
@@ -394,6 +474,7 @@ pub fn Standing() -> impl IntoView {
                 </button>
                 <span id="usual-characters" class="tip" role="tooltip">{characters}</span>
             </Show>
+            {watching}
         </div>
     }
 }

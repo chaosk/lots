@@ -2,9 +2,9 @@
 
 use leptos::html::{Button, Section};
 use leptos::prelude::*;
-use lots_types::rooms::command::Command;
-use lots_types::rooms::content::{Character, TeamKind};
-use lots_types::rooms::game::Phase;
+use lots_types::sessions::command::Command;
+use lots_types::sessions::content::{Character, TeamKind};
+use lots_types::sessions::game::Phase;
 
 use super::desk::{Desk, Draft, Picking};
 use super::faces::Picture;
@@ -46,14 +46,24 @@ pub fn Setup() -> impl IntoView {
             .unwrap_or_default();
         format!("{size}{characters} of {players} characters chosen.")
     };
+    let dealing = StoredValue::new(false);
     let deal = move |_| {
         desk.send(Command::Deal);
-        // Everyone's character is worth seeing, once there is one for everyone.
+        dealing.set_value(true);
+    };
+    // Everyone's character is worth seeing, once there is one for everyone. The
+    // last one chosen may still be on its way when this is pressed.
+    Effect::new(move |_| {
+        desk.link.answers.track();
+        if !dealing.get_value() || !desk.link.settled() {
+            return;
+        }
+        dealing.set_value(false);
         let characters = chosen.with_untracked(Vec::len);
         if characters > 0 && characters == players.get_untracked() as usize {
             desk.picking.set(None);
         }
-    };
+    });
     let picking = move || desk.picks() == Some(Picking::Characters);
     let turn = move |_| {
         let picking = untrack(picking);
@@ -75,7 +85,37 @@ pub fn Setup() -> impl IntoView {
                 {move || if dealt.get() { "Assign again" } else { "Assign characters" }}
             </button>
         </div>
+        <SendOut/>
         <PairsAmong characters=chosen/>
+    }
+}
+
+/// Players see their character only after this. Nobody needs it at a table.
+#[component]
+fn SendOut() -> impl IntoView {
+    let desk: Desk = expect_context();
+    let someone = desk.part(|board| !board.sitters.is_empty());
+    let sent = desk.part(|board| board.sent);
+    let dealt = desk.part(|board| board.seats.iter().any(|seat| seat.dealt.is_some()));
+    view! {
+        <Show when=move || someone.get() && dealt.get()>
+            <section>
+                <div class="actions">
+                    <button
+                        type="button"
+                        disabled=sent
+                        on:click=move |_| desk.send(Command::SendCharacters)
+                    >
+                        {move || {
+                            if sent.get() { "Characters sent" } else { "Send characters to players" }
+                        }}
+                    </button>
+                </div>
+                <p class="note">
+                    "Everyone sitting here sees their character. Later changes are never sent."
+                </p>
+            </section>
+        </Show>
     }
 }
 
@@ -265,11 +305,14 @@ fn Choice(
     let send = move |characters| {
         desk.send(match picking {
             Picking::Characters => Command::ChooseCharacters { characters },
+            Picking::Bluffs if desk.plays() => Command::SetOwnBluffs { characters },
             Picking::Bluffs => Command::SetBluffs { characters },
         });
     };
     let in_play = desk.part(move |board| {
+        // Players can't know.
         bluffs
+            && desk.runs()
             && id.with_value(|id| {
                 let mut seats = board.seats.iter();
                 seats.any(|seat| seat.character.as_ref() == Some(id))

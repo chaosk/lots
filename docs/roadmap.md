@@ -6,7 +6,7 @@ The goal is an app where new game rules are easy to add. Remote play comes first
 |---|---|---|---|
 | 001 | Accounts | Discord and email-link sign-in, open sign-up, profiles, blocking | - |
 | 002 | Storyteller board | Rules pack and script import, seats, character assignment, markers, night order, deaths, vote records, final reveal | 001 |
-| 003 | Remote rooms | Joining by link, player screens they can edit, live votes, timers, reconnects, seat takeover, several storytellers, spectator chat, final reveal | 002 |
+| 003 | Remote sessions | Joining by link, player screens they can edit, live votes, timers, reconnects, seat takeover, several storytellers, spectator chat, final reveal | 002 |
 | 004 | Night communication | Building-block messages, replies, message history, sending a board copy | 003 |
 | 005 | Voice and video | Main circle, public locations, private chats, spectator listening, following a player, call-back signal, night audio | 003 |
 | 006 | Neighbour text | Private text between adjacent seats, with a public animation | 003 |

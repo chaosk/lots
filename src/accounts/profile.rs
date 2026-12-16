@@ -7,7 +7,7 @@ use diesel::prelude::*;
 use diesel_async::RunQueryDsl;
 use lots_types::{ErrorCode, Me, UpdateMe, clean_display_name};
 
-use super::sessions::SignedIn;
+use super::devices::SignedIn;
 use super::store::{self, Account};
 use crate::error::{Error, Result};
 use crate::schema::accounts;

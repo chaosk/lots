@@ -1,7 +1,7 @@
 //! Changing who sits in the circle.
 
 use leptos::prelude::*;
-use lots_types::rooms::command::Command;
+use lots_types::sessions::command::Command;
 
 use super::desk::{Desk, voting};
 

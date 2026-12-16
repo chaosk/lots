@@ -1,12 +1,14 @@
-//! A storyteller's browser at an open board, and the example files.
+//! A browser in a session, and the example files.
 
+use std::collections::VecDeque;
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
-use lots_types::rooms::command::{Command, Warning};
-use lots_types::rooms::game::Seat;
-use lots_types::rooms::view::{Board, View};
-use lots_types::rooms::{Asked, Files, Imported, Told};
+use lots_types::sessions::command::{Command, Warning};
+use lots_types::sessions::game::Seat;
+use lots_types::sessions::session::{Around, Session};
+use lots_types::sessions::view::{Board, PlayerView, Public, SpectatorView, View};
+use lots_types::sessions::{Asked, Entered, Files, Imported, Told};
 use reqwest::cookie::CookieStore;
 use serde_json::json;
 use tokio::net::TcpStream;
@@ -22,8 +24,15 @@ pub const SCRIPT: &str = include_str!("../../content/example/gull-rock.script.js
 
 pub struct Live {
     socket: WebSocketStream<MaybeTlsStream<TcpStream>>,
-    /// The newest view.
+    /// The newest view, for a storyteller. Empty for others.
     pub board: Board,
+    /// The newest view, whoever this is.
+    pub view: Option<View>,
+    /// Everything received, as it was sent.
+    pub heard: Vec<String>,
+    /// What was said in the chat, and not yet looked at.
+    said: VecDeque<(bool, Vec<String>)>,
+    pub code: String,
     pub number: u64,
     pub content: String,
 }
@@ -52,28 +61,41 @@ impl Browser {
     }
 
     pub async fn create(&self, code: &str) -> reqwest::Response {
-        self.post("/api/rooms", &json!({ "code": code })).await
+        self.post("/api/sessions", &json!({ "code": code })).await
     }
 
-    /// Creates a room with the example files, and gives its code.
-    pub async fn start_room(&self) -> String {
+    /// Creates a session with the example files, and gives its code.
+    pub async fn start_session(&self) -> String {
         let files = self.import().await;
-        let code = format!("room-{}", Uuid::now_v7().simple());
+        let code = format!("session-{}", Uuid::now_v7().simple());
         let response = self.create(&code).await;
         assert_eq!(response.status(), 200, "{}", response.text().await.unwrap());
-        let path = format!("/api/rooms/{code}/content");
+        let path = format!("{}/content", self.session(&code).await);
         assert_eq!(self.put(&path, &files).await.status(), 204);
         code
     }
 
-    fn live_request(&self, room: &str) -> tungstenite::handshake::client::Request {
-        let address = format!("{}/api/rooms/{room}/live", self.url.replace("http:", "ws:"));
+    pub async fn enter(&self, code: &str) -> reqwest::Response {
+        let path = format!("/api/sessions/{code}/enter");
+        self.post(&path, &json!({})).await
+    }
+
+    /// Enters a session, and gives the address of everything about it.
+    pub async fn session(&self, code: &str) -> String {
+        let response = self.enter(code).await;
+        assert_eq!(response.status(), 200, "{}", response.text().await.unwrap());
+        let entered: Entered = response.json().await.unwrap();
+        format!("/api/sessions/{}", entered.id)
+    }
+
+    fn live_request(&self, session: &str) -> tungstenite::handshake::client::Request {
+        let address = format!("{}{session}/live", self.url.replace("http:", "ws:"));
         let mut request = address.into_client_request().unwrap();
         let headers = request.headers_mut();
         if let Some(origin) = &self.origin {
             headers.insert("origin", origin.parse().unwrap());
         }
-        let cookie = self.session.clone().or_else(|| {
+        let cookie = self.device.clone().or_else(|| {
             let cookies = self.cookies.cookies(&self.url.parse().unwrap())?;
             Some(cookies.to_str().unwrap().to_string())
         });
@@ -83,12 +105,17 @@ impl Browser {
         request
     }
 
-    /// Opens a room's board and waits for the first view.
-    pub async fn open(&self, room: &str) -> Live {
-        let (socket, _) = connect_async(self.live_request(room)).await.unwrap();
+    /// Enters a session by its code and waits for the first view.
+    pub async fn open(&self, code: &str) -> Live {
+        let session = self.session(code).await;
+        let (socket, _) = connect_async(self.live_request(&session)).await.unwrap();
         let mut live = Live {
             socket,
             board: empty(),
+            view: None,
+            heard: Vec::new(),
+            code: String::new(),
+            said: VecDeque::new(),
             number: 0,
             content: String::new(),
         };
@@ -96,9 +123,10 @@ impl Browser {
         live
     }
 
-    /// The status with which the server refuses to open a board.
-    pub async fn cannot_open(&self, room: &str) -> u16 {
-        match connect_async(self.live_request(room)).await {
+    /// The status with which the server refuses to connect to a session, by its
+    /// address.
+    pub async fn cannot_open(&self, session: &str) -> u16 {
+        match connect_async(self.live_request(session)).await {
             Err(tungstenite::Error::Http(response)) => response.status().as_u16(),
             other => panic!("expected a refusal, got {other:?}"),
         }
@@ -106,13 +134,13 @@ impl Browser {
 }
 
 fn empty() -> Board {
-    let content = lots_types::rooms::content::Pack::read(PACK).unwrap();
-    let content = lots_types::rooms::content::Content::read(&content, SCRIPT).unwrap();
+    let content = lots_types::sessions::content::Pack::read(PACK).unwrap();
+    let content = lots_types::sessions::content::Content::read(&content, SCRIPT).unwrap();
     let who = Uuid::nil();
-    let View::Storyteller(board) = lots_types::rooms::game::Game::new(who)
-        .view(&content, who)
-        .unwrap();
-    *board
+    match Session::new(who, 0).view(&content, who, &Around::default()) {
+        Some(View::Storyteller(board)) => *board,
+        _ => unreachable!(),
+    }
 }
 
 impl Live {
@@ -125,16 +153,28 @@ impl Live {
             match message {
                 Some(Ok(Message::Text(text))) => {
                     let told: Told = serde_json::from_str(&text).unwrap();
+                    self.heard.push(text.to_string());
                     if let Told::View {
                         number,
                         content,
-                        view: View::Storyteller(board),
+                        code,
+                        view,
                         ..
                     } = &told
                     {
                         assert_eq!(*number, self.number + 1, "views are numbered one by one");
-                        (self.number, self.board) = (*number, *board.clone());
+                        self.number = *number;
                         self.content.clone_from(content);
+                        self.code.clone_from(code);
+                        self.view = Some(view.clone());
+                        self.board = match view {
+                            View::Storyteller(board) => *board.clone(),
+                            _ => empty(),
+                        };
+                    }
+                    if let Told::Chat { afresh, messages } = &told {
+                        let texts = messages.iter().map(|one| one.text.clone());
+                        self.said.push_back((*afresh, texts.collect()));
                     }
                     return Ok(told);
                 }
@@ -147,6 +187,68 @@ impl Live {
 
     async fn view(&mut self) {
         assert!(matches!(self.next().await, Ok(Told::View { .. })));
+    }
+
+    /// What is said next in the chat, and whether that is all of it.
+    pub async fn hears(&mut self) -> (bool, Vec<String>) {
+        loop {
+            if let Some(said) = self.said.pop_front() {
+                return said;
+            }
+            self.next().await.unwrap();
+        }
+    }
+
+    /// Waits until the newest view is as hoped.
+    #[track_caller]
+    pub fn sees(&mut self, hoped: impl Fn(&View) -> bool) -> impl Future<Output = ()> {
+        let caller = std::panic::Location::caller();
+        async move {
+            while !self.view.as_ref().is_some_and(&hoped) {
+                let told = self.next().await;
+                assert!(told.is_ok(), "closed with {told:?} at {caller}");
+            }
+        }
+    }
+
+    #[track_caller]
+    pub fn player(&self) -> &PlayerView {
+        match &self.view {
+            Some(View::Player(view)) => view,
+            other => panic!("not a player: {other:?}"),
+        }
+    }
+
+    #[track_caller]
+    pub fn spectator(&self) -> &SpectatorView {
+        match &self.view {
+            Some(View::Spectator(view)) => view,
+            other => panic!("not a spectator: {other:?}"),
+        }
+    }
+
+    #[track_caller]
+    pub fn public(&self) -> &Public {
+        match &self.view {
+            Some(View::Player(view)) => &view.public,
+            Some(View::Spectator(view)) => &view.public,
+            other => panic!("not someone with the public view: {other:?}"),
+        }
+    }
+
+    /// Sits down in the seat with this name.
+    pub async fn sit(&mut self, name: &str) -> Uuid {
+        let seats = &self.public().seats;
+        let seat = seats.iter().find(|seat| seat.name == name).unwrap().id;
+        self.tell(Command::Sit { seat }).await;
+        seat
+    }
+
+    pub async fn rejected(&mut self, command: Command) -> String {
+        match self.ask(&asking(command)).await {
+            Told::Rejected { reason, .. } => reason,
+            other => panic!("not rejected: {other:?}"),
+        }
     }
 
     /// Whether nothing at all arrives for a while.
@@ -177,7 +279,7 @@ impl Live {
         self.send(asked).await;
         loop {
             match self.next().await {
-                Ok(Told::View { .. }) => {}
+                Ok(Told::View { .. } | Told::Chat { .. }) => {}
                 Ok(answer) => return answer,
                 Err(code) => panic!("closed with {code} instead of answering {asked:?}"),
             }

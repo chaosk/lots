@@ -12,7 +12,7 @@
 
 ### User Story 1 - Import a rules pack and a script (Priority: P1)
 
-Inside a room, the storyteller imports two files. The rules pack describes the game: its teams, setup numbers, game sizes and a library of characters. The script picks the characters for one game and can add its own.
+Inside a session, the storyteller imports two files. The rules pack describes the game: its teams, setup numbers, game sizes and a library of characters. The script picks the characters for one game and can add its own.
 
 **Why this priority**: LOTS has no game content built in, so nothing works without these.
 
@@ -26,7 +26,7 @@ Inside a room, the storyteller imports two files. The rules pack describes the g
 4. **Given** a script with an ID that neither file defines, **When** the storyteller imports it, **Then** the import is refused and every unknown ID is listed.
 5. **Given** either file has several errors, **When** the storyteller imports it, **Then** all errors are listed together, each naming the entry and field.
 6. **Given** a file using features LOTS does not support yet, **When** the storyteller imports it, **Then** the import succeeds and the unsupported features are listed.
-7. **Given** a game in progress, **When** the storyteller changes its rules pack or script, **Then** the app warns that this clears the game, and does so only if the storyteller confirms. The room and its code stay, and players keep their seats and names.
+7. **Given** a game in progress, **When** the storyteller changes its rules pack or script, **Then** the app warns that this clears the game, and does so only if the storyteller confirms. The session and its code stay, and players keep their seats and names.
 8. **Given** a file in the library, **When** the storyteller opens it, **Then** they see everything LOTS reads in it, and can download the original file.
 
 ---
@@ -51,7 +51,7 @@ The storyteller enters players in seating order, picks the characters in play an
 8. **Given** the numbers match, **When** the storyteller assigns the characters, **Then** every seat receives one chosen character at random.
 9. **Given** a mutator with the `distribute-roles` feature is in play, **When** the storyteller gives characters to some or all seats, **Then** those seats keep them and the rest are assigned at random.
 10. **Given** no such mutator is in play, **When** the storyteller sets up the game, **Then** characters can only be assigned at random.
-11. **Given** the rules pack sets a number of bluffs for this game size, **When** characters are assigned, **Then** a sheet for the bluffs opens on the left of the circle, and says how many good characters that are not in play are still to be chosen.
+11. **Given** the rules pack sets a number of bluffs for this game size, **When** characters are assigned, **Then** a small tray opens on the left of the circle, with an empty place for each good character not in play that is still to be chosen.
 12. **Given** the rules pack sets no bluffs for this game size, **When** characters are assigned, **Then** there is no sheet for bluffs.
 13. **Given** the circle's controls are open, **When** the storyteller shuffles the seats, **Then** everyone lands in a random place, and everything attached to each seat moves with it. After setup, the app asks for confirmation first.
 14. **Given** the player count matches a named game size in the rules pack, **When** the storyteller sets up the game, **Then** the app shows the size's name.
@@ -159,28 +159,28 @@ Travellers come and go during a game. The storyteller can also add mutators, swa
 
 ---
 
-### User Story 8 - Create a room (Priority: P1)
+### User Story 8 - Create a session (Priority: P1)
 
-The storyteller presses one button to create a room, then chooses the rules pack and script inside it. The room has a code that people can read out, and that becomes its address.
+The storyteller presses one button to create a session, then chooses the rules pack and script inside it. The session has a code that people can read out, and that becomes its address.
 
-**Why this priority**: Every game is played in a room. Choosing files first put a whole page between opening the app and starting.
+**Why this priority**: Every game is played in a session. Choosing files first put a whole page between opening the app and starting.
 
-**Independent Test**: Sign in with a new account, press "Create room" without touching anything, start with the example files and assign characters.
+**Independent Test**: Sign in with a new account, press "Create session" without touching anything, start with the example files and assign characters.
 
 **Acceptance Scenarios**:
 
-1. **Given** a signed-in member on the front page, **When** it opens, **Then** a room code is already filled in, and pressing "Create room" opens a room with that code.
-2. **Given** the filled-in code, **When** the storyteller types their own instead, **Then** the room gets that code, with capitals and spaces tidied up.
-3. **Given** a typed code that another room has, **When** the storyteller creates the room, **Then** the app says the code is taken and keeps what was typed.
-4. **Given** an untouched code that another room has, **When** the storyteller creates the room, **Then** it opens with a different random code.
-5. **Given** a member who has never run a game, **When** their new room opens, **Then** it has no files, and they can choose saved ones, import new ones or use the example files without leaving it.
-6. **Given** a new room without files, **When** the storyteller adds players, **Then** they are seated, and keep their seats when files are chosen.
-7. **Given** a member with rooms, **When** they open the front page, **Then** they can reopen or delete each one.
-8. **Given** a code that no room has and one that belongs to someone else's room, **When** a member opens each address, **Then** both look the same.
-9. **Given** a member who has chosen files in a room before, **When** they create another room, **Then** it starts with the files they chose last, says which they are and offers to change them. No seats, names or characters carry over.
-10. **Given** either of those files is no longer in their library, **When** they create a room, **Then** it starts without files.
-11. **Given** a room where nothing but seats has been set up, **When** the storyteller chooses other files, **Then** they change without a question.
-12. **Given** a member with three rooms, **When** they create another, **Then** the app asks them to delete one first.
+1. **Given** a signed-in member on the front page, **When** it opens, **Then** a session code is already filled in, and pressing "Create session" opens a session with that code.
+2. **Given** the filled-in code, **When** the storyteller types their own instead, **Then** the session gets that code, with capitals and spaces tidied up.
+3. **Given** a typed code that another session has, **When** the storyteller creates the session, **Then** the app says the code is taken and keeps what was typed.
+4. **Given** an untouched code that another session has, **When** the storyteller creates the session, **Then** it opens with a different random code.
+5. **Given** a member who has never run a game, **When** their new session opens, **Then** it has no files, and they can choose saved ones, import new ones or use the example files without leaving it.
+6. **Given** a new session without files, **When** the storyteller adds players, **Then** they are seated, and keep their seats when files are chosen.
+7. **Given** a member with sessions, **When** they open the front page, **Then** they can reopen or delete each one.
+8. **Given** a code that no session has and one that belongs to someone else's session, **When** a member opens each address, **Then** both look the same.
+9. **Given** a member who has chosen files in a session before, **When** they create another session, **Then** it starts with the files they chose last, says which they are and offers to change them. No seats, names or characters carry over.
+10. **Given** either of those files is no longer in their library, **When** they create a session, **Then** it starts without files.
+11. **Given** a session where nothing but seats has been set up, **When** the storyteller chooses other files, **Then** they change without a question.
+12. **Given** a member with three sessions, **When** they create another, **Then** the app asks them to delete one first.
 
 ### Edge Cases
 
@@ -194,10 +194,10 @@ The storyteller presses one button to create a room, then chooses the rules pack
 - **Circle editing during a vote**: it is unavailable until the vote finishes or is cancelled.
 - **A player leaves during a vote**: the vote continues, and the storyteller can change or cancel it.
 - **More players than the rules pack has numbers for**: no team hint is shown. The app suggests making the extra players travellers.
-- **The storyteller is signed out, blocked or deletes their account with a board open**: the board closes within five seconds and nothing more can be changed. After a sign-out or a block, the room is kept for the 15 minutes in FR-044.
-- **Several rooms**: each is saved separately, and the storyteller chooses which to reopen.
-- **Two people choose the same code at once**: one gets the room, and the other is told that the code is taken.
-- **A code that is free again**: once a room is deleted, anyone can use its code.
+- **The storyteller is signed out, blocked or deletes their account with a board open**: the board closes within five seconds and nothing more can be changed. After a sign-out or a block, the session is kept for the 15 minutes in FR-044.
+- **Several sessions**: each is saved separately, and the storyteller chooses which to reopen.
+- **Two people choose the same code at once**: one gets the session, and the other is told that the code is taken.
+- **A code that is free again**: once a session is deleted, anyone can use its code.
 
 ## Requirements *(mandatory)*
 
@@ -205,12 +205,12 @@ The storyteller presses one button to create a room, then chooses the rules pack
 
 **Rules packs and scripts**
 
-- **FR-001**: The storyteller MUST be able to import rules packs and scripts from the device or by pasting their text, and choose one of each for a room, without leaving the room.
+- **FR-001**: The storyteller MUST be able to import rules packs and scripts from the device or by pasting their text, and choose one of each for a session, without leaving the session.
 - **FR-002**: The system MUST accept scripts in the publicly documented format, including file information, night order, characters listed by ID and full character definitions.
 - **FR-003**: The system MUST look up each character in the script first, then in the rules pack. It MUST refuse scripts with characters found in neither, and MUST NOT supply missing content itself.
 - **FR-004**: The system MUST report all import errors at once, naming the entry and field.
 - **FR-005**: The system MUST display imported text as plain text.
-- **FR-006**: The system MUST NOT include third-party content. It MUST include one small, original example rules pack and script, offer them in every room without files, and make clear that the storyteller is responsible for imported content.
+- **FR-006**: The system MUST NOT include third-party content. It MUST include one small, original example rules pack and script, offer them in every session without files, and make clear that the storyteller is responsible for imported content.
 
 **Setup**
 
@@ -233,10 +233,10 @@ The storyteller presses one button to create a room, then chooses the rules pack
 **Recovery**
 
 - **FR-019**: The storyteller MUST be able to cancel an unfinished vote, cancel an unfinished final reveal, and return to the previous phase within a short window. The system does not provide a general undo.
-- **FR-020**: The system MUST save every confirmed change and offer to reopen rooms until they are removed under FR-044.
-- **FR-021**: The storyteller MUST be able to delete rooms, rules packs and scripts.
+- **FR-020**: The system MUST save every confirmed change and offer to reopen sessions until they are removed under FR-044.
+- **FR-021**: The storyteller MUST be able to delete sessions, rules packs and scripts.
 - **FR-022**: The storyteller MUST be able to add and remove mutators defined in the script or rules pack. A mutator allows chosen assignments when its entry has the `distribute-roles` feature, whatever its name.
-- **FR-023**: Changing the rules pack or script MUST clear the current game. If that loses anything but the circle of players, the storyteller MUST confirm it first. The room keeps its code, and its players keep their seats and names. Nothing else about them is kept.
+- **FR-023**: Changing the rules pack or script MUST clear the current game. If that loses anything but the circle of players, the storyteller MUST confirm it first. The session keeps its code, and its players keep their seats and names. Nothing else about them is kept.
 - **FR-024**: The storyteller MUST be able to correct a seat's character, alignment, living state, final vote and markers directly at any time. Living state changed at night follows FR-034.
 - **FR-025**: A rules pack MUST be able to define:
   - its name, author and version
@@ -252,7 +252,7 @@ The storyteller presses one button to create a room, then chooses the rules pack
 - **FR-030**: The system MUST keep the character each player was first assigned separate from their current character and alignment. Changing the current ones MUST NOT change that record.
 - **FR-031**: The circle can be changed exactly while its part of the controls is open (FR-063), without a switch of its own. Then the storyteller can add, remove and rename seats, clear all seats, shuffle the seats into a random order, and drag seats to move or swap them. Only then does the middle of the circle show the number of players and the game size.
 - **FR-032**: Everything attached to a seat MUST move with it, including its character, alignment, living state, final vote and markers.
-- **FR-033**: The system MUST provide a final reveal in which the storyteller chooses the winning side, reveals characters one seat at a time, reveals the winner when they choose, and can cancel until it is finished. It MUST start from its own button, with a question of its own, and not from among the room's files.
+- **FR-033**: The system MUST provide a final reveal in which the storyteller chooses the winning side, reveals characters one seat at a time, reveals the winner when they choose, and can cancel until it is finished. It MUST start from its own button, with a question of its own, and not from among the session's files.
 - **FR-034**: A death marked at night MUST be visible only to storytellers until one of them announces it by day. A death marked by day MUST be shown to everyone at once.
 - **FR-035**: The system MUST clearly show unannounced deaths on the board, and MUST NOT announce them by itself. By day, the middle of the circle has a button to announce each.
 - **FR-036**: After marking a death at night, the storyteller MUST be offered a shortcut to add a death reminder. The rules pack sets which reminder labels count as death reminders.
@@ -260,24 +260,24 @@ The storyteller presses one button to create a room, then chooses the rules pack
 
 **Who can do what**
 
-- **FR-038**: Only a signed-in member who has chosen a display name MUST be able to import files or create, open or change rooms.
-- **FR-039**: The member who creates a room is its storyteller, and in this feature the only person with access to it. Rules packs, scripts and rooms MUST be listed, opened, changed and deleted only by the member they belong to.
-- **FR-040**: Asking for someone else's room, rules pack or script MUST give the same answer as asking for one that does not exist. There is one deliberate exception: creating a room with a code that is in use says that it is taken. FR-048 limits how often someone can try.
-- **FR-041**: LOTS admins MUST NOT get any extra access to other members' rooms, rules packs or scripts.
-- **FR-042**: The system MUST check every command against the person's part in that room, not only when the board opens. Storyteller is the only part in this feature. Later features add others.
+- **FR-038**: Only a signed-in member who has chosen a display name MUST be able to import files or create, open or change sessions.
+- **FR-039**: The member who creates a session is its storyteller, and in this feature the only person with access to it. Rules packs, scripts and sessions MUST be listed, opened, changed and deleted only by the member they belong to.
+- **FR-040**: Asking for someone else's session, rules pack or script MUST give the same answer as asking for one that does not exist. There is one deliberate exception: creating a session with a code that is in use says that it is taken. FR-048 limits how often someone can try.
+- **FR-041**: LOTS admins MUST NOT get any extra access to other members' sessions, rules packs or scripts.
+- **FR-042**: The system MUST check every command against the person's part in that session, not only when the board opens. Storyteller is the only part in this feature. Later features add others.
 - **FR-043**: Signing out, being blocked or deleting the account MUST close that person's open boards within five seconds, and no later command from them may take effect.
 
-**Keeping rooms**
+**Keeping sessions**
 
-- **FR-044**: Rooms are temporary. The system MUST delete a room and everything in it once its storyteller has been gone for 15 minutes, whether or not it has a game. Closing the page and losing the connection count the same. A server restart MUST NOT reset a countdown that is already running. If a storyteller was connected until the restart, the countdown starts then. Either way, storytellers MUST get at least one minute after the restart to return. Rules packs and scripts stay in the member's library.
+- **FR-044**: Sessions are temporary. The system MUST delete a session and everything in it once its storyteller has been gone for 15 minutes, whether or not it has a game. Closing the page and losing the connection count the same. A server restart MUST NOT reset a countdown that is already running. If a storyteller was connected until the restart, the countdown starts then. Either way, storytellers MUST get at least one minute after the restart to return. Rules packs and scripts stay in the member's library.
 
-**Rooms**
+**Sessions**
 
-- **FR-045**: A member MUST be able to create a room with one button, without choosing anything first. The room code MUST already be filled in with 8 random lowercase letters and digits that are hard to confuse and spell no words, from a secure source, shown in two groups such as `k7mr-2xpd`. If that code is in use and the member has not changed it, the system MUST pick another.
-- **FR-046**: A member MUST be able to type their own code: 4 to 40 letters a-z, digits and single hyphens. Capitals MUST count as small letters, and spaces MUST become hyphens. A code MUST be unique among the rooms that exist. When a typed code is in use, the system MUST say so and keep what was typed.
-- **FR-047**: A new room MUST start with the rules pack and script that its creator last chose in any room, as long as both are still in their library. Otherwise it MUST start without files. Nothing else carries over. A room MUST show which files it uses and how to change them. Its storyteller MUST be able to seat players before choosing files, and everything that needs files MUST ask for them first.
-- **FR-048**: A member MUST NOT have more than 3 rooms at once. The system MUST limit how many times an hour each member can try to create one.
-- **FR-049**: A room's address MUST contain its code. It MUST look the same for a code that no room has and for someone else's room.
+- **FR-045**: A member MUST be able to create a session with one button, without choosing anything first. The session code MUST already be filled in with 8 random lowercase letters and digits that are hard to confuse and spell no words, from a secure source, shown in two groups such as `k7mr-2xpd`. If that code is in use and the member has not changed it, the system MUST pick another.
+- **FR-046**: A member MUST be able to type their own code: 4 to 40 letters a-z, digits and single hyphens. Capitals MUST count as small letters, and spaces MUST become hyphens. A code MUST be unique among the sessions that exist. When a typed code is in use, the system MUST say so and keep what was typed.
+- **FR-047**: A new session MUST start with the rules pack and script that its creator last chose in any session, as long as both are still in their library. Otherwise it MUST start without files. Nothing else carries over. A session MUST show which files it uses and how to change them. Its storyteller MUST be able to seat players before choosing files, and everything that needs files MUST ask for them first.
+- **FR-048**: A member MUST NOT have more than 3 sessions at once. The system MUST limit how many times an hour each member can try to create one.
+- **FR-049**: A session's address MUST contain its code. It MUST look the same for a code that no session has and for someone else's session.
 
 **Looking at files**
 
@@ -286,9 +286,9 @@ The storyteller presses one button to create a room, then chooses the rules pack
 
 **Keyboard and quicker setup**
 
-- **FR-052**: The board MUST have single-key shortcuts: 1 for arranging the circle, 2 for the rules pack and script, 4 for mutators by type (each again to hide the controls), 5 for choosing characters (again to hide them; once the game is under way, the characters on the script), C for the characters on the script (again for their text, and again to close it), O for the order of tonight or the next night (the same way), G for ending the game once it is under way, L for leaving the room, and ? for the list. They MUST NOT act while someone types, while a question is open, or together with Ctrl, Alt or Command. Leaving MUST be confirmed.
+- **FR-052**: The board MUST have single-key shortcuts: 1 for arranging the circle, 2 for the rules pack and script, 4 for mutators by type (each again to hide the controls), 5 for choosing characters (again to hide them; once the game is under way, the characters on the script), C for the characters on the script (again for their text, and again to close it), O for the order of tonight or the next night (the same way), G for ending the game once it is under way, L for leaving the session, and ? for the list. They MUST NOT act while someone types, while a question is open, or together with Ctrl, Alt or Command. Leaving MUST be confirmed.
 - **FR-053**: A member MUST be able to switch the shortcuts off for their browser. Everything a shortcut does MUST also be possible without it.
-- **FR-054**: A script or rules pack MUST be accepted when it is pasted while the room's files are shown. A pasted script is played at once, unless that loses something, in which case FR-023 applies.
+- **FR-054**: A script or rules pack MUST be accepted when it is pasted while the session's files are shown. A pasted script is played at once, unless that loses something, in which case FR-023 applies.
 - **FR-055**: The storyteller MUST be able to choose characters from a view of every character that can be assigned, by name and picture without their text, grouped by team. It takes the circle's place until the characters are assigned or the storyteller closes it. A whole script of 25 characters MUST fit on a laptop's screen without scrolling. Pointing at a character shows its text. While choosing characters, the number chosen and usually needed for each team MUST always be in view. Characters that change the setup MUST be marked, with a reminder to adjust the numbers once one is chosen. The system does not change the numbers itself.
 - **FR-056**: A character that its file never lets be assigned MUST NOT be choosable, and MUST be possible to give to a player afterwards. A character can be chosen more than once only if its file lets several players have it, or if a chosen character or a mutator in play allows that for its side. Only then, and once it is chosen, MUST it show how many there are, with a way to add and take away one. If what allowed it goes, the chosen characters MUST stay, the board MUST point them out, and assigning them MUST be confirmed.
 - **FR-057**: The storyteller MUST be able to add a seat with one button. It is called by the first free seat number until they give it a name in its details.
@@ -296,14 +296,14 @@ The storyteller presses one button to create a room, then chooses the rules pack
 - **FR-059**: The storyteller MUST be able to open the order of the first night and of the other nights at any time, as names or with the reminder text. Each lists every step of the script, shows which characters are in play and which player has each, and marks the others as not in play. Tonight's order MUST open by itself when a night begins and close when the day begins. Only tonight's steps in play can be ticked.
 - **FR-060**: The names of the script and the rules pack, the phase and the number of players alive MUST always be in view, with the time a night or a day began, and a lost connection MUST be shown in the same place. Pointing at the number, or selecting it, MUST show the usual number of characters per team for this many players, with travellers counted apart.
 - **FR-061**: The lists of FR-058 and FR-059 MUST need no heading or buttons of their own: pressing a list's tab, its key or the list itself opens it with names, then with text, then closes it.
-- **FR-062**: Inside a room, the top of the screen MUST be only about the game: the phase and how to move on, ending the game, the timer, the vote history, the room, the shortcuts and leaving. The code MUST NOT be shown there. The room's button opens it, with a way to copy its full link. The links to the library, the account, administration and signing out are on the other pages.
+- **FR-062**: Inside a session, the top of the screen MUST be only about the game: the phase and how to move on, ending the game, the timer, the vote history, the session, the shortcuts and leaving. The code MUST NOT be shown there. The session's button opens it, with a way to copy its full link. The links to the library, the account, administration and signing out are on the other pages.
 - **FR-063**: The controls MUST be on the left of the circle and the lists of FR-058 and FR-059 on its right. The lists of FR-067 and FR-068 are between the controls and the circle. The controls have four parts, in the order of their keys: the circle, the game's files, mutators, and characters, which are there only while setting up. On narrow screens the circle comes first, then the lists, then the controls.
 - **FR-064**: A seat without a character MUST be shown as an empty token with the player's name.
 - **FR-065**: Rules packs and scripts MUST be able to give a rule for two characters that are on the same script (a pair rule). A pair rule MUST be shown only if both characters are on the script. If the script and the pack both have a rule for the same two characters, the script's counts. The list of FR-058 MUST show the pair rules after the characters, first only the names of the two characters, then also the text.
 - **FR-066**: The storyteller MUST see the text of a pair rule as soon as both of its characters are chosen during setup, and in the details of either player while both characters are in play. The game's details MUST list every pair rule of the script and mark those in play. Pair rules are only shown: the system changes nothing by itself.
-- **FR-067**: While a game's size has bluffs and characters are assigned, a list of the bluffs MUST be available on the left of the circle. It opens by itself when that begins, unless the storyteller has another list open and there is no space for both. Its tab works as in FR-061. Selecting the list itself opens a view titled "Select bluffs" in place of the circle, like the one of FR-055, in any phase. Characters in play are marked there and MUST NOT be choosable. Choosing a character that isn't good MUST be confirmed.
+- **FR-067**: While a game's size has bluffs and characters are assigned, a tray with the bluffs MUST be available on the left of the circle. It shows them as tokens, with an empty place for each that is missing, and MUST NOT be larger than that. It opens by itself when that begins, unless the storyteller has another list open and there is no space for both. Its tab only opens and closes it. Selecting any place in it opens a view titled "Select bluffs" in place of the circle, like the one of FR-055, in any phase. Characters in play are marked there and MUST NOT be choosable. Choosing a character that isn't good MUST be confirmed.
 - **FR-068**: While mutators are in play, a list of them by type MUST be available on the left of the circle. It works as in FR-061.
-- **FR-069**: A rules pack MUST be able to say which teams of players see bluffs. The library shows it. On this board it changes nothing. It decides which players get a place for bluffs on their own screens ([003](../003-remote-rooms/spec.md), FR-048).
+- **FR-069**: A rules pack MUST be able to say which teams of players see bluffs. The library shows it. On this board it changes nothing. It decides which players get a place for bluffs on their own screens ([003](../003-remote-sessions/spec.md), FR-048).
 - **FR-070**: The app MUST call the thing a player has a character everywhere, and never a role. Names that other formats fix, such as `distribute-roles` in a script, stay as they are.
 - **FR-071**: From the first night on, a button at the top of the screen MUST open the vote history over the board: a table of every nomination of the game, the newest day first, with its time, nominator, nominee, type, votes, votes needed and voters. It MUST mark those with enough votes, and leave out cancelled ones.
 - **FR-072**: The controls MUST be hidden once the game starts and whenever the phase changes after that, and come back if the storyteller returns to setting up. The storyteller MUST be able to hide and show them at any time, with a button at the top of the screen, their keys, or by pressing the open part again. While they are hidden, the circle has their space. A player's details take their place only while that player is selected.
@@ -316,8 +316,8 @@ The storyteller presses one button to create a room, then chooses the rules pack
 - **Game size**: A named range of player counts with its own setup rules.
 - **Script**: The characters available in one game, with a name, author, night order and any extra rules.
 - **Character**: A name, team, ability text, optional image, night reminders and marker labels.
-- **Room**: Where a storyteller runs games, one at a time. Has a code, an owner and, once chosen, a rules pack and script. It outlasts each game in it, and is deleted when its storyteller stays away.
-- **Game**: What is played in a room, with its seats, current phase and nominations.
+- **Session**: Where a storyteller runs games, one at a time. Has a code, an owner and, once chosen, a rules pack and script. It outlasts each game in it, and is deleted when its storyteller stays away.
+- **Game**: What is played in a session, with its seats, current phase and nominations.
 - **Seat**: A position in the circle, with a player name, first assigned character, current character, alignment, living state, final vote and markers.
 - **Marker**: A reminder on a seat, either tied to a character on the script or custom text.
 - **Nomination**: The nominator, nominee, type (execution or exile), voters, required number, total and result.
@@ -335,8 +335,8 @@ The storyteller presses one button to create a room, then chooses the rules pack
 - **SC-004**: The storyteller can place a marker or mark a death in three taps or fewer.
 - **SC-005**: The number of votes needed is correct in every tested case, including odd numbers of living players, deaths and travellers.
 - **SC-006**: A content review finds no third-party names, text, art or scripts in the product or its test data.
-- **SC-007**: In tests covering every request and command, people who are signed out, other members and admins cannot read or change a room that is not theirs.
-- **SC-008**: A new member can go from the front page to a room with the example files in two clicks.
+- **SC-007**: In tests covering every request and command, people who are signed out, other members and admins cannot read or change a session that is not theirs.
+- **SC-008**: A new member can go from the front page to a session with the example files in two clicks.
 
 ## Assumptions
 
@@ -344,9 +344,9 @@ The storyteller presses one button to create a room, then chooses the rules pack
 - Players do not connect in this feature. Remote play builds on it and is specified separately.
 - Features made only for in-person play are postponed.
 - This feature has one storyteller. The game must allow several storytellers to share it later.
-- Accounts are built first. Every room, rules pack and script belongs to a signed-in account.
-- The owner asked on 2026-12-16 for rooms to come before files. Keeping seats and names when the files change is our choice, because the group is usually the same. Travellers become ordinary players then.
-- The owner did not give a limit for creating rooms. It is 20 tries an hour.
+- Accounts are built first. Every session, rules pack and script belongs to a signed-in account.
+- The owner asked on 2026-12-16 for sessions to come before files. Keeping seats and names when the files change is our choice, because the group is usually the same. Travellers become ordinary players then.
+- The owner did not give a limit for creating sessions. It is 20 tries an hour.
 - Bringing a dead player back to life at night works the same way as a death: only storytellers see it until it is announced.
 - The owner confirmed the voting rules in User Story 5 on 2026-12-16. Only the number of votes needed is taken from them: ties and earlier votes are left to the storyteller.
 - Unsupported special features are kept with the script, so later features can use them without another import.
@@ -356,5 +356,5 @@ The storyteller presses one button to create a room, then chooses the rules pack
 - `distribute-roles` is documented as sending players their assigned characters. The owner confirmed that the character using it also lets the storyteller choose assignments, so this feature treats it as permission to do so.
 - Exile votes do not count towards the daily nomination limits. The owner has not confirmed this.
 - There is no timeline of past games. The vote history stays available during the game.
-- Rooms are not permanent, by the owner's decision. The 15 minutes are for reloads, dropped connections and short breaks.
+- Sessions are not permanent, by the owner's decision. The 15 minutes are for reloads, dropped connections and short breaks.
 - The storyteller applies every ability. The system never acts on ability text.

@@ -3,8 +3,9 @@
 
 use lots_core::command::{Command, Refusal, Rejection, Says, StepKey, Warning};
 use lots_core::content::{Content, Pack, Side};
-use lots_core::game::{Game, Given, Nomination, Seat};
-use lots_core::view::{Board, View};
+use lots_core::game::{Given, Nomination, Seat};
+use lots_core::session::{Around, Session};
+use lots_core::view::{Board, PlayerView, Public, SpectatorView, View};
 use serde_json::json;
 use uuid::Uuid;
 
@@ -76,7 +77,8 @@ pub fn content() -> Content {
 }
 
 pub struct Table {
-    pub game: Game,
+    pub session: Session,
+    pub around: Around,
     pub content: Content,
     pub now: i64,
     state: u64,
@@ -89,7 +91,8 @@ impl Table {
 
     pub fn with_luck(luck: u64) -> Self {
         Self {
-            game: Game::new(TELLER),
+            session: Session::new(TELLER, 1_000_000),
+            around: Around::default(),
             content: content(),
             now: 1_000_000,
             state: luck,
@@ -138,7 +141,7 @@ impl Table {
         who: Uuid,
         command: &Command,
         acknowledged: &[Warning],
-    ) -> Result<Game, Refusal> {
+    ) -> Result<Session, Refusal> {
         let state = &mut self.state;
         // SplitMix64: enough chance for a test, and the same every time.
         let mut random = || {
@@ -151,8 +154,9 @@ impl Table {
         let mut given = Given {
             now: self.now,
             random: &mut random,
+            around: &self.around,
         };
-        self.game
+        self.session
             .handle(&self.content, who, command, acknowledged, &mut given)
     }
 
@@ -160,7 +164,7 @@ impl Table {
     #[track_caller]
     pub fn tell(&mut self, command: Command) {
         match self.ask(TELLER, &command, &[]) {
-            Ok(game) => self.game = game,
+            Ok(session) => self.session = session,
             Err(refusal) => panic!("{command:?} was refused: {refusal:?}"),
         }
     }
@@ -180,17 +184,81 @@ impl Table {
             Err(Refusal::Warned(warnings)) => warnings,
             other => panic!("{command:?} didn't warn: {other:?}"),
         };
-        self.game = self
+        self.session = self
             .ask(TELLER, &command, &warnings)
             .expect("an acknowledged command");
         warnings
     }
 
+    pub fn see(&self, who: Uuid) -> Option<View> {
+        self.session.view(&self.content, who, &self.around)
+    }
+
     pub fn board(&self) -> Board {
-        let Some(View::Storyteller(board)) = self.game.view(&self.content, TELLER) else {
+        let Some(View::Storyteller(board)) = self.see(TELLER) else {
             panic!("no board");
         };
         *board
+    }
+
+    /// Somebody new, watching.
+    pub fn join(&mut self, number: u128, name: &str) -> Uuid {
+        let person = Uuid::from_u128(100 + number);
+        self.around.names.insert(person, name.into());
+        self.session = self
+            .session
+            .enter(person, self.now)
+            .expect("an open session");
+        person
+    }
+
+    /// Somebody new in an empty seat.
+    pub fn join_at(&mut self, number: u128, seat: &str) -> Uuid {
+        let person = self.join(number, seat);
+        let seat = self.id(seat);
+        self.tell_as(person, Command::Sit { seat });
+        person
+    }
+
+    #[track_caller]
+    pub fn tell_as(&mut self, who: Uuid, command: Command) {
+        match self.ask(who, &command, &[]) {
+            Ok(session) => self.session = session,
+            Err(refusal) => panic!("{command:?} was refused: {refusal:?}"),
+        }
+    }
+
+    #[track_caller]
+    pub fn rejected_as(&mut self, who: Uuid, command: Command) -> Rejection {
+        match self.ask(who, &command, &[]) {
+            Err(Refusal::Rejected(rejection)) => rejection,
+            other => panic!("{command:?} wasn't rejected: {other:?}"),
+        }
+    }
+
+    #[track_caller]
+    pub fn player(&self, who: Uuid) -> PlayerView {
+        match self.see(who) {
+            Some(View::Player(view)) => *view,
+            other => panic!("not a player: {other:?}"),
+        }
+    }
+
+    #[track_caller]
+    pub fn spectator(&self, who: Uuid) -> SpectatorView {
+        match self.see(who) {
+            Some(View::Spectator(view)) => *view,
+            other => panic!("not a spectator: {other:?}"),
+        }
+    }
+
+    #[track_caller]
+    pub fn public(&self, who: Uuid) -> Public {
+        match self.see(who) {
+            Some(View::Player(view)) => view.public,
+            Some(View::Spectator(view)) => view.public,
+            other => panic!("not someone with the public view: {other:?}"),
+        }
     }
 
     #[track_caller]

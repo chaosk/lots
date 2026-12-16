@@ -144,7 +144,7 @@ A member permanently deletes their account.
 
 - **Account**: A permanent ID, display name, status (active or blocked) and whether it is an admin.
 - **Sign-in method**: A Discord identity or confirmed email address, belonging to one account.
-- **Session**: One signed-in device, with when it was last used.
+- **Device**: A browser that someone is signed in with, and when it was last used.
 - **Sign-in link**: A single-use email link with an expiry.
 
 ## Success Criteria *(mandatory)*

@@ -6,7 +6,7 @@ All IDs are random UUIDs and are never reused. Times are in UTC.
 |---|---|
 | **Account** | id, display name (empty until chosen), status, admin or not, created at |
 | **Sign-in method** | id, account, kind (`discord` or `email`), identifier, added at |
-| **Session** | id, account, code hash, signed in at, last used at, device description |
+| **Device** | id, account, code hash, signed in at, last used at, name |
 | **Email link** | id, address, code hash, purpose, account (when linking), expires at, used at |
 | **Discord attempt** | id, code hash, purpose, account (when linking), return page, expires at |
 | **Request count** | key, time window, count |
@@ -19,7 +19,7 @@ All IDs are random UUIDs and are never reused. Times are in UTC.
 - Email addresses are stored trimmed and in lower case.
 - Display names are 1-40 characters after trimming. Control characters are refused.
 - An account keeps at least one sign-in method, and the server at least one active admin.
-- Purpose is `sign in` or `link`. Deletion needs no link of its own: it looks at when the session
+- Purpose is `sign in` or `link`. Deletion needs no link of its own: it looks at when the device
   began.
 - A device description is only the browser and system, such as "Firefox on Windows".
 - Request counts are kept under a hash of their key, so they hold no addresses.
@@ -31,7 +31,7 @@ All IDs are random UUIDs and are never reused. Times are in UTC.
                    active -> deleted (row removed)
 ```
 
-- Blocking deletes the account's sessions. Its sign-in methods stay attached, so they cannot be
+- Blocking signs out the account's devices. Its sign-in methods stay attached, so they cannot be
   used to sign up again.
 - Deleting removes the account and everything it owns, after a sign-in within the last 10 minutes.
 
@@ -39,7 +39,7 @@ All IDs are random UUIDs and are never reused. Times are in UTC.
 
 | Item | Ends |
 |---|---|
-| Session | 30 days after last use, or on sign-out, blocking or deletion |
+| Device | 30 days after last use, or on sign-out, blocking or deletion |
 | Email link | After 15 minutes, on use, or when a newer one is requested |
 | Discord attempt | After 10 minutes, or on use |
 

@@ -9,9 +9,9 @@ Bodies are JSON. Requests that change something must come from the LOTS address.
 |---|---|
 | `GET /auth/discord?return=/path` | Start signing in with Discord |
 | `GET /auth/discord/callback` | Return from Discord. Problems lead to the page first asked for, with `?problem=<code>` |
-| `POST /api/auth/email` | Send a link. Always answers 202 unless a limit is reached or sending fails |
-| `POST /api/auth/email/confirm` | Use the code from a link. One that adds an address works only for the account that asked |
-| `POST /api/auth/sign-out` | End this session |
+| `POST /api/auth/email` | Send a link, with an optional `return` path. Always answers 202 unless a limit is reached or sending fails |
+| `POST /api/auth/email/confirm` | Use the code from a link. Answers with the person and the `return` path. One that adds an address works only for the account that asked |
+| `POST /api/auth/sign-out` | Sign out this device |
 
 `return` accepts only paths within LOTS. The Discord addresses return 404 when Discord is not set up.
 
@@ -24,8 +24,8 @@ Bodies are JSON. Requests that change something must come from the LOTS address.
 | `POST /api/me/methods/email` | Send a link to add an address |
 | `GET /auth/discord/link` | Add Discord |
 | `DELETE /api/me/methods/{id}` | Remove a method |
-| `GET /api/me/sessions` | List signed-in devices |
-| `DELETE /api/me/sessions/{id}`, `DELETE /api/me/sessions` | Sign out one device, or all |
+| `GET /api/me/devices` | List signed-in devices |
+| `DELETE /api/me/devices/{id}`, `DELETE /api/me/devices` | Sign out one device, or all |
 | `DELETE /api/me` | Delete the account, within 10 minutes of signing in |
 
 ## Admin
@@ -35,7 +35,7 @@ Bodies are JSON. Requests that change something must come from the LOTS address.
 | `GET /api/admin/overview` | Numbers of members, new members, admins and blocked members, and whether sign-ups are open |
 | `GET /api/admin/accounts?search=&show=&page=` | Find members by display name or ID. `show` is `all`, `admins` or `blocked`. Pages hold 25, newest first, with the total |
 | `GET /api/admin/accounts/{id}` | One member, with the kinds of sign-in method, number of signed-in devices and when last seen |
-| `DELETE /api/admin/accounts/{id}/sessions` | Sign a member out everywhere. They can sign in again |
+| `DELETE /api/admin/accounts/{id}/devices` | Sign a member out everywhere. They can sign in again |
 | `PATCH /api/admin/accounts/{id}` | Block, restore, or change admin status |
 | `GET`, `PATCH /api/admin/settings` | See, pause or resume sign-ups |
 
@@ -47,7 +47,7 @@ method, but not email addresses or Discord names.
 | Status | Code | When |
 |---|---|---|
 | 400 | `discord_cancelled`, `discord_expired` | Only as a `problem` after returning from Discord |
-| 401 | `signed_out` | No valid session |
+| 401 | `signed_out` | Not signed in |
 | 401 | `fresh_sign_in_needed` | Deleting an account without a recent sign-in |
 | 403 | `blocked`, `not_admin`, `name_needed`, `sign_ups_paused` | As named |
 | 403 | `wrong_origin` | A change was asked for from another site |

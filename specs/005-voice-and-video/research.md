@@ -15,7 +15,7 @@ decision, and a Rust server handed out passes and gave LiveKit its orders.
 | How late is a voice? | 64-105 ms on one computer, 183-217 ms with the added delay. Microphone and speaker hardware not included |
 | Does a night chat leave a trace? | Not with the design below. A simpler one does |
 | Who enforces the rules? | LiveKit's server, also against a modified browser. See "Passes" |
-| Is one server enough? | A room with 23 voices, 12 cameras and 72 listeners used under 2 of 10 processor cores and 0.75 GB of memory, and sent 120-150 Mbit/s, with every voice sounding all the time. A browser in that room received all 23 voices, and all 12 pictures when they were on screen |
+| Is one server enough? | A session with 23 voices, 12 cameras and 72 listeners used under 2 of 10 processor cores and 0.75 GB of memory, and sent 120-150 Mbit/s, with every voice sounding all the time. A browser in that session received all 23 voices, and all 12 pictures when they were on screen |
 | What if LiveKit restarts? | Browsers notice within 0.4 s and stop trying after 2 s. Sound returned 0.2 s after the conversation was opened again |
 
 **Not tried**: real microphones and voices, real Safari, iPhone and Android, networks that lose packets or
@@ -76,7 +76,7 @@ block UDP, and our page's security policy.
 
 ## Who is where
 
-- **Decision**: LOTS decides where everyone is and saves it with the room. LiveKit follows. Screens show
+- **Decision**: LOTS decides where everyone is and saves it with the session. LiveKit follows. Screens show
   LOTS's answer, never LiveKit's list of people.
 - **Rationale**: The rules can be tested without sound. A restart of either server loses nothing, and LOTS
   can leave out what someone may not know.
@@ -85,7 +85,7 @@ block UDP, and our page's security policy.
 
 ## Orders to LiveKit
 
-- **Decision**: The room's task never waits for LiveKit. It puts orders in a line for that room, and a worker
+- **Decision**: The session's task never waits for LiveKit. It puts orders in a line for that session, and a worker
   carries them out in sequence. Orders that stop someone are repeated until they work.
 - **Exception**: Ending a night with a chat open waits for the chat to close, for one second at most.
 - **Rationale**: A slow or missing LiveKit must not delay a vote (FR-006).
@@ -93,7 +93,7 @@ block UDP, and our page's security policy.
 ## Libraries
 
 - **Browser**: LiveKit's own library (Apache 2.0) behind our adapter, bundled into one file of 600 KB, 164 KB
-  compressed. Browsers load it on entering a room.
+  compressed. Browsers load it on entering a session.
 - **Server**: LiveKit's Rust library (Apache 2.0), used only inside one module. It brings a second version of the
   HTTP library that LOTS uses. Writing our own calls remains an easy way out.
 - **Alternatives considered**: LiveKit's library from a public CDN (another company would see every visitor).

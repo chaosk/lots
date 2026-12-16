@@ -1,8 +1,8 @@
 # Quickstart: Checking Voice and Video
 
-These steps describe the finished feature. Nothing is built yet. Start LOTS with its voice server and a room with a
+These steps describe the finished feature. Nothing is built yet. Start LOTS with its voice server and a session with a
 storyteller (S), four players (P1 to P4) and a spectator (W), as in the
-[remote rooms quickstart](../003-remote-rooms/quickstart.md). Use headphones or separate rooms.
+[remote sessions quickstart](../003-remote-sessions/quickstart.md). Use headphones or separate rooms.
 
 1. **Enter.** Everyone hears the main circle. No microphone or camera is on.
 2. **Turn on a microphone.** The check shows its level before anyone else hears it. Then others see who speaks.
@@ -17,8 +17,8 @@ storyteller (S), four players (P1 to P4) and a spectator (W), as in the
     unusual, and their browsers' network tools show nothing new.
 11. **End the night** during the chat. S is warned. The chat ends, then the day begins, and cameras return.
 12. **S mutes P3**, who can turn the microphone on again. S removes P4, whose sound stops at once.
-13. **Open the room on P1's phone.** Sound moves there when it is used, without an echo.
-14. **Stop the voice server** during a vote. The vote goes on and the room says that voice is missing. Start it: sound
+13. **Open the session on P1's phone.** Sound moves there when it is used, without an echo.
+14. **Stop the voice server** during a vote. The vote goes on and the session says that voice is missing. Start it: sound
     returns by itself.
 
 Expected behaviour is defined in [spec.md](spec.md) and [data-model.md](data-model.md).

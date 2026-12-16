@@ -1,13 +1,13 @@
 # Contract: Voice and Video
 
-Extends [rooms](../../003-remote-rooms/contracts/rooms.md). Views gain the fields in
+Extends [sessions](../../003-remote-sessions/contracts/sessions.md). Views gain the fields in
 [data-model.md](../data-model.md).
 
 ## Commands
 
 | Who | Command | Contents |
 |---|---|---|
-| Anyone in the room | `goTo` | A conversation: the main circle, a location, or, for storytellers and spectators, a chat |
+| Anyone in the session | `goTo` | A conversation: the main circle, a location, or, for storytellers and spectators, a chat |
 | Player, storyteller | `invite` | Account ID. By day |
 | Player | `askToJoin` | Conversation ID |
 | Player | `askForStoryteller` | At night |
@@ -44,7 +44,7 @@ available now.
 
 | Message | Who | Purpose |
 |---|---|---|
-| `callBack` | everyone in the room | The signal to come back, with a sound |
+| `callBack` | everyone in the session | The signal to come back, with a sound |
 | `requestEnded` | the sender of a request | `no_answer`, `declined` or `ended` |
 
 **Browser to server**
@@ -60,7 +60,7 @@ request, and storytellers.
 
 ## Moving
 
-1. The browser sends `goTo`. The room checks it, saves it and sends the new view.
+1. The browser sends `goTo`. The session checks it, saves it and sends the new view.
 2. LOTS opens the conversation if needed and sends a `voice` message with a pass.
 3. The browser connects, then sends `arrived`, then leaves the old conversation.
 4. LOTS allows what the person may send, and removes them from the old conversation if they are still there

@@ -3,7 +3,7 @@
 mod support;
 
 use chrono::Duration;
-use lots_types::{ErrorCode, Me, MethodKind, Session};
+use lots_types::{Device, ErrorCode, Me, MethodKind};
 use serde_json::json;
 use support::discord::FakeDiscord;
 use support::{Browser, TestApp, error, refused, sent_to};
@@ -16,8 +16,8 @@ async fn add_email(browser: &Browser, address: &str) -> reqwest::Response {
         .await
 }
 
-async fn sessions(browser: &Browser) -> Vec<Session> {
-    let response = browser.get("/api/me/sessions").await;
+async fn devices(browser: &Browser) -> Vec<Device> {
+    let response = browser.get("/api/me/devices").await;
     assert_eq!(response.status(), 200);
     response.json().await.unwrap()
 }
@@ -169,13 +169,13 @@ async fn devices_are_listed_and_signed_out_one_at_a_time() {
     let phone = app.browser();
     app.email_sign_in(&phone, "ada@example.com").await;
 
-    let list = sessions(&phone).await;
+    let list = devices(&phone).await;
     assert_eq!(
         list.iter().map(|s| s.current).collect::<Vec<_>>(),
         [true, false],
         "the latest used first"
     );
-    let other = format!("/api/me/sessions/{}", list[1].id);
+    let other = format!("/api/me/devices/{}", list[1].id);
     refused(
         404,
         ErrorCode::NotFound,
@@ -183,18 +183,18 @@ async fn devices_are_listed_and_signed_out_one_at_a_time() {
     );
     assert_eq!(phone.delete(&other).await.status(), 204);
     assert_eq!(laptop.get("/api/me").await.status(), 401);
-    assert_eq!(sessions(&phone).await.len(), 1);
+    assert_eq!(devices(&phone).await.len(), 1);
     assert_eq!(bo.get("/api/me").await.status(), 200);
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn signing_out_everywhere_ends_every_session_of_this_account_only() {
+async fn signing_out_everywhere_covers_every_device_of_this_account_only() {
     let app = TestApp::start().await;
     let (laptop, _) = app.member("Ada", "ada@example.com").await;
     let (bo, _) = app.member("Bo", "bo@example.com").await;
     let phone = app.browser();
     app.email_sign_in(&phone, "ada@example.com").await;
-    assert_eq!(phone.delete("/api/me/sessions").await.status(), 204);
+    assert_eq!(phone.delete("/api/me/devices").await.status(), 204);
     for browser in [&phone, &laptop] {
         refused(
             401,

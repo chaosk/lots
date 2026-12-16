@@ -1,9 +1,9 @@
-import { circle, openVote, roomFor, seat, showTab, startDay, startNight } from "./board";
+import { circle, openVote, sessionFor, seat, showTab, startDay, startNight } from "./board";
 import { test as crashing } from "./server";
 import { expect, test } from "./support";
 
 crashing("nothing is lost when the server stops during a vote", async ({ page, address, server }) => {
-  await roomFor(page, address);
+  await sessionFor(page, address);
   await startDay(page);
   await openVote(page, "Ada", "Bo");
   for (const name of ["Ada", "Cy", "Dee"]) {
@@ -31,9 +31,9 @@ crashing("nothing is lost when the server stops during a vote", async ({ page, a
 });
 
 test("a second window follows the first", async ({ page, address, context }) => {
-  const code = await roomFor(page, address, ["Ada", "Bo", "Cy"]);
+  const code = await sessionFor(page, address, ["Ada", "Bo", "Cy"]);
   const second = await context.newPage();
-  await second.goto(`/rooms/${code}`);
+  await second.goto(`/sessions/${code}`);
   await expect(seat(second, "Cy")).toBeVisible();
   await page.getByRole("button", { name: "Add a seat" }).click();
   await expect(seat(second, "Seat 1")).toBeVisible();
@@ -41,7 +41,7 @@ test("a second window follows the first", async ({ page, address, context }) => 
 });
 
 test("signing out elsewhere closes the board", async ({ page, address, context }) => {
-  await roomFor(page, address, ["Ada", "Bo"]);
+  await sessionFor(page, address, ["Ada", "Bo"]);
   const second = await context.newPage();
   await second.goto("/account");
   await second.getByRole("button", { name: "Sign out", exact: true }).first().click();
@@ -51,7 +51,7 @@ test("signing out elsewhere closes the board", async ({ page, address, context }
 });
 
 test("the end is revealed one by one, and can be called off", async ({ page, address }) => {
-  await roomFor(page, address);
+  await sessionFor(page, address);
   await startNight(page);
   const character = (await seat(page, "Bo").getAttribute("aria-label"))!.split(", ")[1];
   const reveal = async () => {
@@ -79,6 +79,6 @@ test("the end is revealed one by one, and can be called off", async ({ page, add
   await expect(page.getByRole("heading", { name: "The game has ended" })).toBeVisible();
   await expect(seat(page, "Bo")).toHaveAttribute("aria-label", `Bo, ${character}`);
 
-  await page.getByRole("link", { name: "Back to your rooms" }).click();
+  await page.getByRole("link", { name: "Back to your sessions" }).click();
   await expect(page.getByText("Good won")).toBeVisible();
 });

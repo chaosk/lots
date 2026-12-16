@@ -1,20 +1,36 @@
-//! What each person in a game may do.
+//! What each person in a session is, and which commands that allows.
 
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 use crate::command::Command;
 
-/// Someone's part in a game. People without one can't tell that it exists.
+/// Someone's part in a session. Everyone in it has exactly one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(tag = "type", rename_all = "camelCase")]
 pub enum Part {
     Storyteller,
+    Player { seat: Uuid },
+    Spectator,
 }
 
 impl Part {
-    pub fn allows(self, _command: &Command) -> bool {
-        match self {
-            Self::Storyteller => true,
+    /// Whether this part may ever do this. Everything that isn't named here is
+    /// for storytellers.
+    pub fn allows(self, command: &Command) -> bool {
+        use Command::*;
+        match command {
+            AnswerInvitation { .. } => self != Self::Storyteller,
+            RaiseHand { .. }
+            | LeaveSeat
+            | SetOwnCharacter { .. }
+            | SetOwnAlignment { .. }
+            | SetOwnBluffs { .. }
+            | Suspect { .. }
+            | AddNote { .. }
+            | RemoveNote { .. } => matches!(self, Self::Player { .. }),
+            Sit { .. } | AskForBoard | StopAskingForBoard => self == Self::Spectator,
+            _ => self == Self::Storyteller,
         }
     }
 }

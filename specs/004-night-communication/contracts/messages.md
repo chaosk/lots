@@ -1,6 +1,6 @@
 # Contract: Night Messages
 
-Extends [rooms](../../003-remote-rooms/contracts/rooms.md). Views gain the fields in
+Extends [sessions](../../003-remote-sessions/contracts/sessions.md). Views gain the fields in
 [data-model.md](../data-model.md).
 
 ## Commands
@@ -27,7 +27,7 @@ acknowledge it as in feature 002.
 
 | Request | Who | Purpose |
 |---|---|---|
-| `GET /api/rooms/{id}/messages` | storytellers, spectators with board access | Earlier nights of this game |
+| `GET /api/sessions/{id}/messages` | storytellers, spectators with board access | Earlier nights of this game |
 
 ## Presets in a rules pack or character
 

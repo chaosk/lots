@@ -61,7 +61,7 @@ async fn logs_and_answers_to_others_hold_nothing_private() {
             .await,
         admin.confirm(&taken).await,
         admin.confirm(&used).await,
-        admin.get("/api/me/sessions").await,
+        admin.get("/api/me/devices").await,
         discord.visit(&admin, "/auth/discord/link", ADA).await,
         admin.get("/api/me").await,
     ] {

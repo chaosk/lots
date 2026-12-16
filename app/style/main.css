@@ -144,7 +144,8 @@ main:has(> .wide) { justify-items: stretch; padding-top: 1rem; }
 .head p { max-width: 60rem; margin: 0; }
 .halves { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr)); gap: 1.25rem; align-items: start; }
 .wide .card { max-width: none; }
-.wide > .card + .card { margin-top: 1.25rem; }
+.wide > * + .card { margin-top: 1.25rem; }
+.wide > .head + .card { margin-top: 0; }
 .rows:empty { margin: 0; }
 h3 { margin: 0 0 0.5rem; font-size: 1rem; line-height: 1.35; }
 .choose { display: flex; gap: 0.4rem; }
@@ -204,7 +205,7 @@ h4 code { margin-left: 0.25rem; color: var(--soft); font-size: 0.78rem; font-wei
 
 /* The board. */
 main:has(> .board) { justify-items: stretch; padding: 0.75rem 1rem 1rem; }
-/* A room has its own bar, about nothing but the game. */
+/* A session has its own bar, about nothing but the game. */
 body:has(.board, .opening) header.site { display: none; }
 .board { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); --side: 0rem; gap: 0.75rem 1rem; height: calc(100dvh - 1.75rem); min-height: 32rem; }
 .board:has(> .side) { --side: 25rem; grid-template-columns: var(--side) minmax(0, 1fr) auto; }
@@ -212,11 +213,11 @@ body:has(.board, .opening) header.site { display: none; }
 .board:has(> .side):has(> .sheets.left) { grid-template-columns: var(--side) auto minmax(0, 1fr) auto; }
 .stage { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; min-height: 0; }
 .stage.whole { grid-column: 1 / -1; }
-.bar, .bar fieldset, .room { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
+.bar, .bar fieldset, .session { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
 .bar { grid-column: 1 / -1; align-items: flex-start; }
 .bar fieldset { flex: 1; min-width: 0; }
 .bar button { margin: 0; }
-.bar .room-word { white-space: pre; }
+.bar .session-word { white-space: pre; }
 .bar kbd { margin-left: 0.4rem; font-size: 0.68rem; }
 @media (hover: none) { .bar kbd { display: none; } }
 .bar h1 { margin: 0 0.5rem 0 0; }
@@ -224,6 +225,10 @@ body:has(.board, .opening) header.site { display: none; }
 .timer select { width: auto; }
 .timer .left { font-size: 1.75rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .timer .over { color: var(--trouble); }
+.notices { display: grid; gap: 0.4rem; min-width: 0; }
+.ask { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.75rem; margin-top: 0.4rem; padding: 0.5rem 0.9rem; background: var(--card); border: 2px solid var(--accent); border-radius: 0.75rem; }
+.ask p { flex: 1 1 14rem; margin: 0; color: var(--text); }
+.ask button { margin: 0; }
 .notice { margin: 0.4rem 0 0; font-weight: 600; }
 .notice:empty { position: static; margin: 0; }
 .side { min-width: 0; overflow-y: auto; padding: 1rem 1.25rem; background: var(--card); border: 1px solid var(--line); border-radius: 1rem; overflow-wrap: anywhere; }
@@ -299,6 +304,16 @@ kbd { display: inline-block; min-width: 1.5rem; padding: 0 0.35rem; border: 1px 
 .cause { padding: 0.75rem; border: 2px solid var(--trouble); border-radius: 0.75rem; }
 .cause .rows, .cause .labels { margin-bottom: 0; }
 dialog { max-width: 30rem; padding: 1.5rem; background: var(--card); border: 1px solid var(--line); border-radius: 1rem; color: var(--text); }
+dialog:has(.about) { width: min(34rem, 100vw - 2rem); max-width: none; max-height: calc(100dvh - 2rem); }
+.about h3 { margin-top: 1.25rem; }
+.about .row button { margin-top: 0; }
+.people { display: grid; margin: 0 0 0.75rem; padding: 0; list-style: none; overflow-wrap: anywhere; }
+.people li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.25rem 0.75rem; min-height: 2.75rem; border-top: 1px solid var(--line); }
+.people details { flex: 1; min-width: 0; }
+.people details[open] { padding-bottom: 0.75rem; }
+.people summary { display: list-item; padding: 0.6rem 0; }
+.people details[open] summary { margin-bottom: 0; }
+.people strong { font-weight: 600; }
 dialog:has(.past) { max-width: min(60rem, 100vw - 2rem); max-height: calc(100dvh - 2rem); }
 .past header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 0.5rem; }
 .past header > * { margin: 0; }
@@ -329,7 +344,18 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 .wide .sheet { box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 0.35); }
 .sheet { cursor: zoom-in; }
 .wide .sheet { cursor: zoom-out; }
-.sheets .sheet.selects { cursor: pointer; }
+/* Only as tall as what is in them. */
+.sheets.left .sheet { align-self: center; max-height: 100%; }
+.sheet.tray { --token: 5.75rem; display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; width: auto; max-width: 19.6rem; padding: 0.6rem; cursor: auto; }
+.sheet.tray ul { display: contents; }
+.sheet.tray ul li { display: block; min-height: 0; padding: 0; border: 0; box-shadow: none; }
+.tray button.disc { width: var(--token); min-height: 0; margin: 0; color: var(--text); opacity: 1; }
+.tray button.disc:not(:disabled):hover { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tray button.empty { border-style: dashed; box-shadow: none; color: var(--accent); font-size: 1.75rem; }
+/* One above the other, while there is much else beside the circle. */
+@media (min-width: 62.01rem) and (max-width: 93.74rem) {
+  .board:has(> .side) .tray, .board:has(> .sheets.open:not(.left)) .tray { width: min-content; }
+}
 .sheet button.quiet { margin: 0.75rem 0 0; }
 .sheet .note { margin: 0.6rem 0 0; }
 .sheet h2 { margin: 0.9rem 0 0.2rem; color: var(--soft); font-size: 0.85rem; }
@@ -352,6 +378,19 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 .night .absent { box-shadow: none; }
 .night .absent :is(strong, p) { color: var(--soft); font-weight: 400; }
 
+/* What spectators and storytellers write. */
+.sheets .sheet.talks { display: grid; cursor: auto; }
+.chat { display: grid; grid-template-rows: auto minmax(8rem, 1fr) auto auto; gap: 0.5rem; min-height: 0; }
+.chat .note { margin: 0; }
+.chat .said { overflow-y: auto; min-height: 0; padding: 0.5rem 0; border-block: 1px solid var(--line); }
+.chat .said p { margin: 0 0 0.5rem; color: var(--text); line-height: 1.35; }
+.chat .said small { color: var(--soft); }
+.chat .said span { display: block; white-space: pre-wrap; }
+.chat .trouble { margin: 0; }
+.chat .row { margin: 0; }
+.chat .row button { margin: 0; }
+.unread { display: grid; place-items: center; min-width: 1.4rem; min-height: 1.4rem; padding: 0.1rem; writing-mode: horizontal-tb; background: var(--accent); border-radius: 1rem; color: var(--on-accent); font-size: 0.75rem; }
+
 /* How the game stands. */
 .standing { position: relative; justify-self: end; display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.75rem; padding: 0.1rem 0.75rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.75rem; }
 .plays { min-width: 0; overflow: hidden; color: var(--soft); text-overflow: ellipsis; white-space: nowrap; }
@@ -372,6 +411,18 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 .state h2 { margin: 0; font-size: clamp(1rem, 3.6cqmin, 1.5rem); overflow-wrap: anywhere; }
 .state h2:focus { outline: none; }
 .state p { margin: 0; }
+.state h2.exile { text-decoration: underline wavy var(--warn); text-underline-offset: 0.25em; }
+.state .countdown { font-size: clamp(2.5rem, 16cqmin, 7rem); line-height: 1; font-variant-numeric: tabular-nums; }
+.state .raise { min-height: 3.25rem; padding-inline: 1.5rem; font-size: 1.15rem; }
+.state .said { font-size: clamp(1rem, 3.6cqmin, 1.4rem); }
+.state .said:empty { position: static; }
+.result { display: grid; gap: 0.15rem; }
+/* Where the vote is, from the middle towards a seat. It turns around its foot. Only its end is drawn,
+   because the words are in the middle. */
+.hand { position: absolute; left: 50%; bottom: 50%; width: 0.55rem; margin-left: -0.275rem; z-index: 1; background: linear-gradient(to top, transparent 62%, var(--warn) 80%); border-radius: 1rem; transform-origin: 50% 100%; transition: transform 0.15s ease-out; pointer-events: none; }
+.ring:has(> .hand) .state { max-width: 36cqmin; }
+.ring:has(> .hand) .pins { display: none; }
+.hand::before { content: ""; position: absolute; top: -0.4rem; left: 50%; border: 0.7rem solid transparent; border-top: 0; border-bottom: 1.2rem solid var(--warn); transform: translateX(-50%); }
 .state button { justify-self: center; margin: 0.25rem 0 0; pointer-events: auto; }
 .state .actions { justify-content: center; margin: 0.25rem 0 0; }
 @container (max-width: 30rem) {
@@ -379,6 +430,10 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
   .state p { font-size: 0.85rem; }
   .state p strong { font-size: 1.2rem; }
   .state:has(.actions) small { display: none; }
+  .hand { width: 0.4rem; margin-left: -0.2rem; }
+  .hand::before { border-width: 0 0.5rem 0.8rem; }
+  .state:has(.countdown) p { display: none; }
+  .state .raise { min-height: 2.75rem; padding: 0.2rem 1rem; font-size: 1rem; }
   .state .actions { gap: 0.3rem; }
   .state button { min-height: 2rem; margin-top: 0; padding: 0.2rem 0.7rem; font-size: 0.85rem; }
 }
@@ -387,20 +442,32 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 .ring.editing .disc { outline: 2px dashed var(--line); outline-offset: 3px; }
 .seat.dragged { z-index: 99; cursor: grabbing; transition: none; }
 .disc { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 1; padding: 5%; overflow: hidden; border: max(4px, calc(var(--token) * 0.055)) solid var(--team, var(--line)); border-radius: 50%; background: var(--card); box-shadow: 0 1px 4px rgb(0 0 0 / 0.2); }
-.disc img { position: absolute; inset: 12% 12% 30%; width: 76%; height: 58%; object-fit: contain; pointer-events: none; }
+.disc img { position: absolute; inset: 9% 14% 37%; width: 72%; height: 54%; object-fit: contain; pointer-events: none; }
 .character { position: relative; max-width: 100%; font-size: max(0.5rem, min(var(--token) * 0.135, var(--token) * 1.2 / var(--longest, 6))); font-weight: 700; line-height: 1.1; overflow-wrap: anywhere; }
-.disc img ~ .character { align-self: end; padding: 0 0.2rem; background: var(--card); border-radius: 0.3rem; }
+/* Under a picture the circle is already narrower. */
+.disc img ~ .character { align-self: end; margin-bottom: 14%; font-size: max(0.45rem, min(var(--token) * 0.125, var(--token) * 0.98 / var(--longest, 6))); background: var(--card); border-radius: 0.3rem; }
 .player { z-index: 1; max-width: calc(var(--token) * 1.2); margin-top: calc(var(--token) * -0.1); padding: 0.1em 0.6em; overflow: hidden; background: var(--text); border-radius: 1em; color: var(--ground); font-size: max(0.72rem, calc(var(--token) * 0.14)); font-weight: 600; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
 .badges { position: absolute; z-index: 2; top: -0.35rem; display: grid; justify-items: center; gap: 1px; }
 .tag { display: inline-block; padding: 0 0.5em; border: 1px solid var(--text); border-radius: 1em; background: var(--card); color: var(--text); font-size: 0.7rem; font-weight: 700; line-height: 1.5; white-space: nowrap; }
 .tag.end { background: var(--text); color: var(--ground); }
+.tag.presence { border-style: dashed; border-color: var(--soft); color: var(--soft); }
+.seat.free .tag.presence { border-color: var(--accent); color: var(--accent); }
 .tag.secret { border-color: var(--trouble); color: var(--trouble); border-style: dashed; }
 .seat.traveller .disc { border-style: double; }
 .seat.dead .disc { background: var(--ground); box-shadow: none; }
 .seat.dead .character { text-decoration: line-through; }
 .seat.target .disc, .seat.chosen .disc { outline: 4px solid var(--accent); outline-offset: 2px; }
-.seat.voted .disc { background: var(--accent); }
-.seat.voted .character { color: var(--on-accent); text-decoration: none; background: none; }
+/* A hand that is up, and then one that counts. */
+.seat.voted .disc { background: color-mix(in srgb, var(--accent) 30%, var(--card)); box-shadow: 0 0 0 3px var(--accent); }
+.seat.voted.locked .disc { background: var(--accent); }
+.seat.voted.locked .character { color: var(--on-accent); text-decoration: none; background: none; }
+.seat.pointed .disc { outline: 4px solid var(--warn); outline-offset: 3px; }
+.seat.own .player { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* Only what this player thinks. */
+.seat.guess .disc { border-style: dotted; }
+.seat.guess .character { font-style: italic; }
+.seat.free .disc { border-style: dashed; border-color: var(--accent); }
+.seat.free { cursor: pointer; }
 .seat.nominee .player { background: var(--trouble); color: var(--card); }
 .seat.hidden .disc { border-style: dashed; }
 .seat.hidden .character { font-size: calc(var(--token) * 0.4); }
@@ -420,16 +487,16 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 }
 .outcome { position: absolute; z-index: 3; bottom: calc(100% + 0.5rem); padding: 0.2rem 0.7rem; background: var(--accent); border-radius: 1em; color: var(--on-accent); font-size: 0.9rem; white-space: nowrap; }
 .gap { position: absolute; z-index: 98; width: 0.9rem; height: 0.9rem; border-radius: 50%; background: var(--accent); transform: translate(-50%, -50%); pointer-events: none; }
-@media (prefers-reduced-motion: reduce) { .seat { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .seat, .hand { transition: none; } }
 @media (max-width: 80rem) and (min-width: 62.01rem) { .board:has(> .side) { --side: 21rem; } }
 @media (max-width: 62rem) {
   main:has(> .board) { padding: 0.5rem 0.5rem 1rem; }
   .board, .board:has(> .side), .board:has(> .sheets.left), .board:has(> .side):has(> .sheets.left) { grid-template-columns: minmax(0, 1fr); height: auto; }
   .board { grid-template-rows: none; }
-  .bar fieldset, .room { flex: 1 1 100%; }
+  .bar fieldset, .session { flex: 1 1 100%; }
   /* Still read out. */
-  .room-word { position: absolute; overflow: hidden; width: 1px; height: 1px; clip-path: inset(50%); }
-  .room button { padding: 0 0.6rem; }
+  .session-word { position: absolute; overflow: hidden; width: 1px; height: 1px; clip-path: inset(50%); }
+  .session button { padding: 0 0.6rem; }
   .bar kbd { display: none; }
   .stage { grid-template-rows: auto min(clamp(22rem, 62dvh, 40rem), max(22rem, 100vw + 1rem)); }
   .tiles { grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); }
@@ -443,10 +510,11 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
   .stage { order: -1; }
   .side { order: 1; overflow: visible; }
   /* In view wherever someone has scrolled to. */
+  .sheets .sheet.talks { height: 60dvh; }
   .standing.lost { position: fixed; z-index: 5; right: 0.5rem; bottom: 0.5rem; left: 0.5rem; }
   .sheets, .sheets.wide, .sheets.left { flex-direction: column; gap: 0.4rem; margin-inline: 0; }
-  .rail { flex-direction: row; justify-content: stretch; padding: 0; }
-  .rail button { flex: 1; writing-mode: horizontal-tb; padding: 0.3rem; border-radius: 0.5rem; }
+  .rail { flex-flow: row wrap; justify-content: stretch; padding: 0; }
+  .rail button { flex: 1 0 auto; writing-mode: horizontal-tb; padding: 0.3rem 0.5rem; border-radius: 0.5rem; }
   .sheets.open .rail button, .sheets.left.open .rail button { border: 1px solid var(--line); border-radius: 0.5rem; }
   .sheets.open .rail button[aria-expanded="true"], .sheets.left.open .rail button[aria-expanded="true"] { border-color: var(--accent); }
   .rail button span { transform: none; }

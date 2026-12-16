@@ -1,21 +1,21 @@
 # Contract: Browser and Server
 
 Internal to LOTS for now. All bodies are JSON. Both sides use the same types: commands and views from
-`lots-core`, and everything around them from `types/src/rooms.rs`.
+`lots-core`, and everything around them from `types/src/sessions.rs`.
 
 ## Identity
 
 Every request needs a signed-in account, as defined by feature 001. Everything belongs to that
 account. Requests for someone else's items return 404, the same as items that do not exist. This
-includes requests from LOTS admins. Creating a room is the one exception: a code that is in use is refused as
-taken, whoever has it.
+includes requests from LOTS admins. Creating a session is the one exception: a code that is in use
+is refused as taken, whoever has it.
 
 | Who | Can do |
 |---|---|
 | Signed out | Nothing: 401 `signed_out` |
 | Signed in without a display name | Nothing: 403 `name_needed` |
-| Member | Import files, create rooms, and use their own |
-| A room's storyteller | Every command in that room |
+| Member | Import files, create sessions, and use their own |
+| A session's storyteller | Every command in that session |
 
 ## HTTP
 
@@ -27,11 +27,11 @@ taken, whoever has it.
 | `GET /api/packs/{id}/file`, `GET /api/scripts/{id}/file` | Download the file exactly as it was imported |
 | `DELETE /api/packs/{id}`, `DELETE /api/scripts/{id}` | Remove from the list |
 | `POST /api/example` | Save the example pack and script in the library. Returns `{ "pack", "script" }` |
-| `POST /api/rooms` | Create a room: `{ "code": "k7mr-2xpd" }`. Returns it as in the list |
-| `GET /api/rooms` | List rooms, newest first: code, script name, phase, players, winner, and when each will be deleted |
-| `DELETE /api/rooms/{code}` | Delete a room |
-| `GET /api/rooms/{code}/content` | The resolved script, or one without any characters if no files are chosen |
-| `PUT /api/rooms/{code}/content` | Choose files: `{ "pack": "uuid", "script": "uuid", "confirmed": false }` |
+| `POST /api/sessions` | Create a session: `{ "code": "k7mr-2xpd" }`. Returns it as in the list |
+| `GET /api/sessions` | List sessions, newest first: code, script name, phase, players, winner, and when each will be deleted |
+| `DELETE /api/sessions/{code}` | Delete a session |
+| `GET /api/sessions/{code}/content` | The resolved script, or one without any characters if no files are chosen |
+| `PUT /api/sessions/{code}/content` | Choose files: `{ "pack": "uuid", "script": "uuid", "confirmed": false }` |
 
 Files are sent as text inside JSON: `{ "text": "..." }` for a pack, and `{ "text": "...", "pack": "uuid" }`
 for a script. The answer is the library entry and any unsupported features. Importing the same file twice
@@ -47,8 +47,8 @@ A refused file returns 422 with every problem:
 }
 ```
 
-**Room codes** are tidied first, as described in [data-model.md](../data-model.md#room), so
-`/rooms/K7MR-2XPD` finds `k7mr-2xpd`. A new room starts with the files its owner last chose.
+**Session codes** are tidied first, as described in [data-model.md](../data-model.md#session), so
+`/sessions/K7MR-2XPD` finds `k7mr-2xpd`. A new session starts with the files its owner last chose.
 
 **Choosing files** starts a new game with the same seats and names. If anything else would be lost, the
 answer is 409 `confirm_first` until `confirmed` is true.
@@ -57,15 +57,15 @@ answer is 409 `confirm_first` until `confirmed` is true.
 |---|---|
 | 422 `invalid_request` | A code that can't be used. `message` says why |
 | 409 `code_taken` | The code is in use |
-| 409 `too_many_rooms` | They have 3 rooms |
+| 409 `too_many_sessions` | They have 3 sessions |
 | 409 `library_full` | They have 100 files |
 | 409 `confirm_first` | Choosing these files clears a game |
-| 429 `too_many_requests` | More than 20 tries to create a room in an hour |
+| 429 `too_many_requests` | More than 20 tries to create a session in an hour |
 
-## WebSocket: `/api/rooms/{code}/live`
+## WebSocket: `/api/sessions/{code}/live`
 
-The server checks the session, the request's origin and the person's part in the room before
-accepting, and checks the session and part again for every command. If the session ends, or the
+The server checks the device, the request's origin and the person's part in the session before
+accepting, and checks the device and part again for every command. If the device is signed out, or the
 account is blocked or deleted, it closes the connection within five seconds.
 
 **Browser to server**
@@ -87,9 +87,9 @@ When the server closes the connection, the code says what to do:
 
 | Code | Meaning |
 |---|---|
-| 4000 | Connect again. Another server has the room, or its files changed |
-| 4001 | The session has ended |
-| 4004 | The room is deleted |
+| 4000 | Connect again. Another server has the session, or its files changed |
+| 4001 | The device was signed out |
+| 4004 | The session is deleted |
 
 ## Commands
 
@@ -103,9 +103,9 @@ When the server closes the connection, the code says what to do:
 - **Timer**: start, pause, extend, stop
 - **Reveal**: start with a winner, reveal a seat, reveal the winner, cancel, finish
 
-Circle commands are rejected while a vote is open. Until a room has files, everything but circle and timer
-commands is rejected. Whether the circle can be changed right now is up to the
-browser app, not the saved game.
+Circle commands are rejected while a vote is open. Until a session has files, everything but circle
+and timer commands is rejected. Whether the circle can be changed right now is up to the browser
+app, not the saved game.
 
 ## Reconnecting
 

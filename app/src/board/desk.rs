@@ -3,14 +3,20 @@
 use std::sync::Arc;
 
 use leptos::prelude::*;
-use lots_types::rooms::command::Command;
-use lots_types::rooms::content::{Character, Content, Side, TeamKind};
-use lots_types::rooms::game::{Nomination, Phase, Seat, VoteState};
-use lots_types::rooms::view::Board;
+use leptos::task::spawn_local;
+use lots_types::sessions::VoteSettings;
+use lots_types::sessions::command::Command;
+use lots_types::sessions::content::{Character, Content, Side, TeamKind};
+use lots_types::sessions::game::{Nomination, Phase, Seat, VoteState};
+use lots_types::sessions::session::SEAT_KEPT_MS;
+use lots_types::sessions::view::{Board, Sitter};
 use uuid::Uuid;
 
 use super::link::{Link, State};
+use super::pointer::{self, Pointing};
+use super::seen::{Kind, You};
 use super::sheets::Sheets;
+use crate::api;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
@@ -40,6 +46,12 @@ pub enum Nominating {
 #[derive(Clone, Copy)]
 pub struct Desk {
     pub link: Link,
+    /// Who is looking. Someone with another part gets another desk.
+    pub kind: Kind,
+    /// Where the pointer of a running vote is.
+    pub pointing: Memo<Option<Pointing>>,
+    /// How this storyteller runs votes.
+    pub pace: RwSignal<VoteSettings>,
     /// The open part of the controls, or nothing while they are hidden.
     pub tab: RwSignal<Option<Tab>>,
     /// The seat being looked at.
@@ -54,7 +66,7 @@ pub struct Desk {
     pub shortcuts: RwSignal<bool>,
     pub help: RwSignal<bool>,
     pub leaving: RwSignal<bool>,
-    /// Whether the room's code and link are shown.
+    /// Whether the session's code and link are shown.
     pub about: RwSignal<bool>,
     /// Whether the list of every nomination is open.
     pub history: RwSignal<bool>,
@@ -64,9 +76,20 @@ pub struct Desk {
 }
 
 impl Desk {
-    pub fn new(link: Link) -> Self {
+    pub fn new(link: Link, kind: Kind) -> Self {
+        let pace = RwSignal::new(VoteSettings::default());
+        if kind == Kind::Storyteller {
+            spawn_local(async move {
+                if let Ok(theirs) = api::vote_settings().await {
+                    pace.try_set(theirs);
+                }
+            });
+        }
         Self {
             link,
+            kind,
+            pointing: pointer::follow(link),
+            pace,
             tab: RwSignal::new(None),
             chosen: RwSignal::new(None),
             picking: RwSignal::new(None),
@@ -84,6 +107,59 @@ impl Desk {
 
     pub fn send(self, command: Command) {
         self.link.send(command);
+    }
+
+    /// Whether they run the game, so can change everything on the board.
+    pub fn runs(self) -> bool {
+        self.kind == Kind::Storyteller
+    }
+
+    /// Whether they see everything on the board.
+    pub fn sees_all(self) -> bool {
+        matches!(self.kind, Kind::Storyteller | Kind::Watcher)
+    }
+
+    pub fn plays(self) -> bool {
+        self.kind == Kind::Player
+    }
+
+    /// What only this person has.
+    pub fn you(self) -> Arc<You> {
+        self.link.seen.with(|seen| {
+            let seen = seen.as_ref().expect("a session");
+            seen.you.clone()
+        })
+    }
+
+    /// A player's own seat.
+    pub fn own_seat(self) -> Memo<Option<Uuid>> {
+        Memo::new(move |_| self.you().own.as_ref().map(|own| own.seat))
+    }
+
+    /// Whether nobody sits there, or someone has been away for too long to
+    /// keep the seat.
+    pub fn is_free(self, seat: Uuid) -> bool {
+        match self.board().sitters.get(&seat) {
+            None | Some(Sitter::Nobody) => true,
+            Some(Sitter::Here) => false,
+            Some(Sitter::Away { since }) => self.link.now.get() - since >= SEAT_KEPT_MS,
+        }
+    }
+
+    /// Whether there are bluffs to choose. A player has a list for them only
+    /// while their own character is of a team that is told some.
+    pub fn has_bluffs(self) -> bool {
+        match self.kind {
+            Kind::Storyteller | Kind::Watcher => has_bluffs(&self.board()),
+            Kind::Spectator => false,
+            Kind::Player => {
+                let (you, content) = (self.you(), self.content());
+                let own = you.own.as_ref();
+                let character = own.and_then(|own| own.character.as_ref());
+                let team = character.and_then(|character| content.team_of(character));
+                self.board().bluffs_wanted > 0 && team.is_some_and(|team| team.sees_bluffs)
+            }
+        }
     }
 
     /// Opens a tab, and closes what was in front of it or of the circle.
@@ -112,6 +188,9 @@ impl Desk {
     /// Opens the controls where there is something to do: files come first, then
     /// people, then their characters.
     pub fn show_controls(self) {
+        if !self.runs() {
+            return;
+        }
         let board = untrack(|| self.board());
         self.show(if self.content().is_none() {
             Tab::Game
@@ -146,7 +225,7 @@ impl Desk {
             Picking::Characters => {
                 self.tab.get() == Some(Tab::Characters) && board.phase == Phase::Setup
             }
-            Picking::Bluffs => has_bluffs(&board),
+            Picking::Bluffs => self.has_bluffs(),
         };
         fits.then_some(picking)
     }
@@ -157,7 +236,10 @@ impl Desk {
 
     /// The newest board. Only used once there is one.
     pub fn board(self) -> Arc<Board> {
-        self.link.board.get().expect("a board")
+        self.link.seen.with(|seen| {
+            let seen = seen.as_ref().expect("a session");
+            seen.board.clone()
+        })
     }
 
     /// Stays the same for as long as the board is there.
@@ -306,9 +388,8 @@ pub fn side_value(side: Option<Side>) -> &'static str {
     }
 }
 
-/// Whether there are bluffs to choose: only at some sizes, and only once it is
-/// known who has which character.
-pub fn has_bluffs(board: &Board) -> bool {
+/// Only at some sizes, and only once it is known who has which character.
+fn has_bluffs(board: &Board) -> bool {
     let mut players = board.seats.iter().filter(|seat| !seat.traveller);
     board.bluffs_wanted > 0 && players.any(|seat| seat.character.is_some())
 }

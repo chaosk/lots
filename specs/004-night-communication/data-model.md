@@ -1,6 +1,6 @@
 # Data Model: Night Communication
 
-Extends the [room](../003-remote-rooms/data-model.md). IDs are random.
+Extends the [session](../003-remote-sessions/data-model.md). IDs are random.
 
 ## Message
 
@@ -48,7 +48,7 @@ absent, and the player sees a plain seat.
 sent -> opened -> replied (any number of times)
 night ends: gone from the recipient's view, no more replies
 next night begins: moved to the history
-new game, or room deleted: deleted
+new game, or session deleted: deleted
 ```
 
 - Sending is possible only in a night phase, to seats with a person in them.
@@ -59,7 +59,7 @@ new game, or room deleted: deleted
 
 ## History
 
-A table of room ID, game number, night, and message with its deliveries as JSON. Written only when the
+A table of session ID, game number, night, and message with its deliveries as JSON. Written only when the
 next night begins or the game ends, and never changed except when an account is deleted.
 
 ## Views
@@ -72,7 +72,7 @@ next night begins or the game ends, and never changed except when an account is 
 
 **Rules checked by tests**
 
-- Two rooms that differ only in messages to one person give everyone else without board access the same
+- Two sessions that differ only in messages to one person give everyone else without board access the same
   view.
 - Nothing in a delivery differs between a message sent to one person and to several.
 - No command about messages changes the game, a screen or the night order.

@@ -8,14 +8,14 @@ test.describe.configure({ mode: "serial" });
 test.use({ baseURL: quiet });
 
 // One sign-in does for all of them: an address gets only five emails an hour.
-let session: Cookie[] = [];
+let cookies: Cookie[] = [];
 async function openAdminPage(page: Page) {
-  if (session.length === 0) {
+  if (cookies.length === 0) {
     await signIn(page, admin);
     await chooseName(page, "Alex");
-    session = await page.context().cookies();
+    cookies = await page.context().cookies();
   } else {
-    await page.context().addCookies(session);
+    await page.context().addCookies(cookies);
     await page.goto("/");
   }
   await page.getByRole("link", { name: "Admin" }).click();

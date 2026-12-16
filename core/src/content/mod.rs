@@ -192,7 +192,8 @@ pub struct NightStep {
 }
 
 impl Content {
-    /// What a room has before its files are chosen: no teams and no characters.
+    /// What a session has before its files are chosen: no teams and no
+    /// characters.
     pub fn none() -> Self {
         Self::default()
     }

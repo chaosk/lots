@@ -112,7 +112,7 @@ async fn blocking_signs_out_everywhere_and_keeps_out_until_restored() {
     assert_eq!(
         bo.get("/api/me").await.status(),
         401,
-        "old sessions stay ended"
+        "old devices stay signed out"
     );
     let back = app.email_sign_in(&browser, "bo@example.com").await;
     assert_eq!(back.id, bo_id);
@@ -209,7 +209,7 @@ async fn only_admins_get_in() {
             browser.get("/api/admin/settings").await,
             browser.get("/api/admin/overview").await,
             browser.get(&account).await,
-            browser.delete(&format!("{account}/sessions")).await,
+            browser.delete(&format!("{account}/devices")).await,
             browser.patch(&account, &json!({ "admin": true })).await,
             browser
                 .patch("/api/admin/settings", &json!({ "signUpsOpen": false }))
@@ -324,7 +324,7 @@ async fn details_show_activity_but_not_addresses() {
     assert!(details.last_seen_at.is_some());
 
     // Signing someone out everywhere doesn't keep them out.
-    let ended = admin.delete(&format!("{path}/sessions")).await;
+    let ended = admin.delete(&format!("{path}/devices")).await;
     assert_eq!(ended.status(), 204);
     assert_eq!(bo.get("/api/me").await.status(), 401);
     let details: MemberDetails = admin.get(&path).await.json().await.unwrap();
@@ -338,7 +338,7 @@ async fn details_show_activity_but_not_addresses() {
             ErrorCode::NotFound,
             error(admin.get(&path).await).await,
         );
-        let ended = admin.delete(&format!("{path}/sessions")).await;
+        let ended = admin.delete(&format!("{path}/devices")).await;
         refused(404, ErrorCode::NotFound, error(ended).await);
     }
 }

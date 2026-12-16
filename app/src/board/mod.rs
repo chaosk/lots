@@ -1,8 +1,10 @@
-//! The storyteller's board. It is drawn only in the browser, from what the
-//! server sends.
+//! A session, as storytellers, players and spectators see it. It is drawn only in
+//! the browser, from what the server sends. See `seen` for what that is.
 
 mod about;
+mod chat;
 mod circle;
+mod clock;
 mod day;
 mod desk;
 mod dialogs;
@@ -15,11 +17,16 @@ mod keys;
 mod link;
 mod markers;
 mod mutators;
+mod notices;
+mod out;
+mod own;
 mod pairs;
 mod people;
+mod pointer;
 mod reveal;
 mod rules;
 mod seat;
+mod seen;
 mod setup;
 mod sheets;
 mod timer;
@@ -30,41 +37,52 @@ use leptos::prelude::*;
 use leptos::web_sys::HtmlElement;
 use leptos_meta::Title;
 use link::{Link, State};
-use lots_types::rooms::command::Command;
-use lots_types::rooms::game::Phase;
+use lots_types::sessions::command::Command;
+use lots_types::sessions::game::Phase;
+use seen::Kind;
 use wasm_bindgen::JsCast;
 
-/// A room, from connecting to it until it is gone.
+/// A session, from connecting to it until it is gone.
 #[component]
-pub fn Room(code: String) -> impl IntoView {
+pub fn Session(code: String) -> impl IntoView {
     let link = Link::open(code);
-    let ready = Memo::new(move |_| link.board.with(Option::is_some));
-    let gone = Memo::new(move |_| link.state.get() == State::Gone);
+    let kind = Memo::new(move |_| link.seen.with(|seen| Some(seen.as_ref()?.you.kind)));
+    let ready = Memo::new(move |_| kind.get().is_some());
+    let out = Memo::new(move |_| link.state.get() == State::Out);
     move || {
         // Other files mean another board, with nothing kept from the last one.
         link.content.track();
-        if gone.get() {
+        if out.get() {
+            view! { <out::Out link/> }.into_any()
+        } else if ready.get() {
             view! {
-                <section class="card">
-                    <h1>"There's no room here"</h1>
-                    <p>
-                        "Check the code. Rooms are deleted 15 minutes after their storyteller \
-                         leaves. " <a href="/">"Go to your rooms"</a> "."
-                    </p>
-                </section>
+                <Pictures link/>
+                {move || kind.get().map(|kind| view! { <Board link kind/> })}
             }
             .into_any()
-        } else if ready.get() {
-            view! { <Board link/> }.into_any()
         } else {
-            view! { <p class="opening" role="status">"Opening the room…"</p> }.into_any()
+            view! { <p class="opening" role="status">"Opening the session…"</p> }.into_any()
         }
     }
 }
 
+/// Asks for every picture on the script at once. Otherwise the sites that have
+/// them could tell from a single request which character someone has.
 #[component]
-fn Board(link: Link) -> impl IntoView {
-    let desk = Desk::new(link);
+fn Pictures(link: Link) -> impl IntoView {
+    let content = link.content.get_untracked();
+    let characters = content.iter().flat_map(|content| &content.characters);
+    let on_script = characters.filter(|character| character.on_script);
+    let pictures = on_script
+        .filter_map(|character| character.image.clone())
+        .map(|image| view! { <img referrerpolicy="no-referrer" src=image alt=""/> })
+        .collect_view();
+    view! { <div hidden>{pictures}</div> }
+}
+
+#[component]
+fn Board(link: Link, kind: Kind) -> impl IntoView {
+    let desk = Desk::new(link, kind);
     provide_context(desk);
     keys::follow(desk);
     // The controls are for setting up. Once the game starts, they make way.
@@ -85,7 +103,7 @@ fn Board(link: Link) -> impl IntoView {
     let title = move || {
         let script = desk.content().script.name.clone();
         if script.is_empty() {
-            "Room".into()
+            "Session".into()
         } else {
             script
         }
@@ -158,7 +176,10 @@ fn Table() -> impl IntoView {
         </Show>
         {has_files.then(|| view! { <sheets::LeftSheets/> })}
         <section class="stage" aria-label="The circle">
-            <Refused/>
+            <div class="notices">
+                <Refused/>
+                <notices::Notices/>
+            </div>
             {move || {
                 match picking.get() {
                     Some(picking) => view! { <setup::Picker picking/> }.into_any(),
@@ -167,7 +188,7 @@ fn Table() -> impl IntoView {
             }}
             <faces::Standing/>
         </section>
-        {has_files.then(|| view! { <sheets::RightSheets/> })}
+        <sheets::RightSheets/>
         <history::History/>
     }
 }
@@ -192,18 +213,26 @@ fn Bar(children: Children) -> impl IntoView {
     view! {
         <div class="bar">
             <fieldset disabled=move || !desk.live()>{children()}</fieldset>
-            <div class="room" role="group" aria-label="This room">
-                <button
-                    type="button"
-                    id=CONTROLS
-                    class="quiet"
-                    aria-expanded=move || open().to_string()
-                    on:click=move |_| if untrack(open) { desk.hide() } else { desk.show_controls() }
-                >
-                    "Setup"
-                </button>
+            <div class="session" role="group" aria-label="This session">
+                {desk
+                    .runs()
+                    .then(|| {
+                        view! {
+                            <button
+                                type="button"
+                                id=CONTROLS
+                                class="quiet"
+                                aria-expanded=move || open().to_string()
+                                on:click=move |_| {
+                                    if untrack(open) { desk.hide() } else { desk.show_controls() }
+                                }
+                            >
+                                "Setup"
+                            </button>
+                        }
+                    })}
                 <button type="button" class="quiet" on:click=move |_| desk.about.set(true)>
-                    "Room"
+                    "Session"
                 </button>
                 <button
                     type="button"
@@ -220,7 +249,7 @@ fn Bar(children: Children) -> impl IntoView {
                     on:click=move |_| desk.leaving.set(true)
                 >
                     "Leave"
-                    <span class="room-word">" room"</span>
+                    <span class="session-word">" session"</span>
                     {hint("L")}
                 </button>
             </div>
@@ -254,6 +283,21 @@ fn PhaseBar() -> impl IntoView {
         let left = (back.until - desk.link.now.get() + 999).div_euclid(1000);
         (left > 0).then_some((back.phase, left))
     });
+    let votes = move || {
+        view! {
+            <button type="button" class="quiet" on:click=move |_| desk.history.set(true)>
+                "Votes"
+            </button>
+        }
+    };
+    if !desk.runs() {
+        return view! {
+            <h1>{move || phase_name(phase.get())}</h1>
+            <Show when=move || phase.get() != Phase::Setup>{votes()}</Show>
+            <notices::BoardRequest/>
+        }
+        .into_any();
+    }
     view! {
         <h1>{move || phase_name(phase.get())}</h1>
         <button type="button" disabled=move || no_files || voting.get() on:click=move |_| desk.send(Command::Advance)>
@@ -290,11 +334,10 @@ fn PhaseBar() -> impl IntoView {
                     <kbd aria-hidden="true">"G"</kbd>
                 </Show>
             </button>
-            <button type="button" class="quiet" on:click=move |_| desk.history.set(true)>
-                "Votes"
-            </button>
+            {votes()}
         </Show>
     }
+    .into_any()
 }
 
 /// Everything for setting up. Pressing the open one again puts them all away.

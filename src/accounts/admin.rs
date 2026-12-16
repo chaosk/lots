@@ -20,11 +20,12 @@ use lots_types::{
 use serde::Deserialize;
 use uuid::Uuid;
 
-use super::sessions::{self, SignedIn};
+use super::devices::{self, SignedIn};
 use super::store;
 use crate::error::{Error, Result};
-use crate::schema::{accounts, server_settings, sessions as sessions_table, sign_in_methods};
+use crate::schema::{accounts, devices as devices_table, server_settings, sign_in_methods};
 use crate::serve::Web;
+use crate::sessions;
 use crate::store::Connection;
 
 /// Proof that an admin is asking.
@@ -141,10 +142,10 @@ pub async fn details(
         .select(sign_in_methods::kind)
         .load(&mut conn)
         .await?;
-    let (devices, last_seen): (i64, Option<DateTime<Utc>>) = sessions_table::table
-        .filter(sessions_table::account_id.eq(id))
-        .filter(sessions_table::last_used_at.gt(web.clock.now() - sessions::LIFETIME))
-        .select((count_star(), max(sessions_table::last_used_at)))
+    let (devices, last_seen): (i64, Option<DateTime<Utc>>) = devices_table::table
+        .filter(devices_table::account_id.eq(id))
+        .filter(devices_table::last_used_at.gt(web.clock.now() - devices::LIFETIME))
+        .select((count_star(), max(devices_table::last_used_at)))
         .first(&mut conn)
         .await?;
     Ok(Json(MemberDetails {
@@ -156,7 +157,7 @@ pub async fn details(
 }
 
 /// Signs a member out everywhere. They can sign in again.
-pub async fn end_sessions(
+pub async fn sign_out(
     _: Admin,
     State(web): State<Web>,
     Path(id): Path<String>,
@@ -169,7 +170,7 @@ pub async fn end_sessions(
     if !known {
         return Err(ErrorCode::NotFound.into());
     }
-    sessions::end_every(&mut conn, id).await?;
+    devices::end_every(&mut conn, id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -207,11 +208,18 @@ pub async fn change(
 ) -> Result<Json<Member>> {
     let id: Uuid = id.parse().map_err(|_| ErrorCode::NotFound)?;
     let Json(asked) = body.map_err(|_| ErrorCode::InvalidRequest)?;
-    let row = web
+    let now = web.clock.now();
+    let (row, left) = web
         .db
         .get()
         .await?
         .transaction(async |conn| {
+            // Sessions first, in the order in which a running session locks
+            // things.
+            let left = match asked.blocked {
+                Some(true) => sessions::leave_every_session(conn, id, now).await?,
+                _ => Vec::new(),
+            };
             take_turns(conn).await?;
             let mut row = accounts::table
                 .find(id)
@@ -234,14 +242,15 @@ pub async fn change(
                 .execute(conn)
                 .await?;
             if asked.blocked == Some(true) {
-                sessions::end_every(conn, id).await?;
+                devices::end_every(conn, id).await?;
             }
             if was_admin {
                 keep_one(conn).await?;
             }
-            Ok::<_, Error>(row)
+            Ok::<_, Error>((row, left))
         })
         .await?;
+    sessions::tell_left(&web, &left);
     Ok(Json(row.into()))
 }
 

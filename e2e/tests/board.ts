@@ -8,26 +8,26 @@ export const PACK = example("lighthouse.pack.json");
 export const SCRIPT = example("gull-rock.script.json");
 
 export const EIGHT = ["Ada", "Bo", "Cy", "Dee", "Eli", "Fen", "Gus", "Hal"];
-const CHARACTERS = ["Lampkeeper", "Cook", "Mapmaker", "Ferrier", "Diver", "Gull Feeder", "Saboteur", "Fogsinger"];
+export const CHARACTERS = ["Lampkeeper", "Cook", "Mapmaker", "Ferrier", "Diver", "Gull Feeder", "Saboteur", "Fogsinger"];
 
 export async function member(page: Page, address: string, name = "Robin") {
   await signIn(page, address);
   await chooseName(page, name);
 }
 
-/** Presses the one button, and gives the new room's code. */
-export async function createRoom(page: Page): Promise<string> {
-  const code = page.getByLabel("Room code");
+/** Presses the one button, and gives the new session's code. */
+export async function createSession(page: Page): Promise<string> {
+  const code = page.getByLabel("Session code");
   await expect(code).toHaveValue(/^[b-hj-km-np-tv-z2-9]{4}-[b-hj-km-np-tv-z2-9]{4}$/);
-  await page.getByRole("button", { name: "Create room" }).click();
-  await page.waitForURL(/\/rooms\//);
+  await page.getByRole("button", { name: "Create session" }).click();
+  await page.waitForURL(/\/sessions\//);
   return new URL(page.url()).pathname.split("/")[2];
 }
 
-/** A new member's room, with the example files and these people. */
-export async function roomFor(page: Page, address: string, names: string[] = EIGHT) {
+/** A new member's session, with the example files and these people. */
+export async function sessionFor(page: Page, address: string, names: string[] = EIGHT) {
   await member(page, address);
-  const code = await createRoom(page);
+  const code = await createSession(page);
   await page.getByRole("button", { name: "Use the example" }).click();
   await expect(page.getByRole("heading", { name: "The circle" })).toBeVisible();
   if (names.length) await addPlayers(page, names);
@@ -38,7 +38,8 @@ export async function roomFor(page: Page, address: string, names: string[] = EIG
 export async function addPlayers(page: Page, names: string[]) {
   await page.evaluate(async (names) => {
     const code = location.pathname.split("/")[2];
-    const socket = new WebSocket(`ws://${location.host}/api/rooms/${code}/live`);
+    const { id } = await (await fetch(`/api/sessions/${code}/enter`, { method: "POST" })).json();
+    const socket = new WebSocket(`ws://${location.host}/api/sessions/${id}/live`);
     let left = names.length;
     await new Promise<void>((done, failed) => {
       socket.onopen = () => {
@@ -50,7 +51,7 @@ export async function addPlayers(page: Page, names: string[]) {
       socket.onmessage = ({ data }) => {
         if (JSON.parse(data).type === "accepted" && --left === 0) done();
       };
-      socket.onclose = () => failed(new Error("the room closed the connection"));
+      socket.onclose = () => failed(new Error("the session closed the connection"));
     });
     socket.onclose = null;
     socket.close();
@@ -58,7 +59,20 @@ export async function addPlayers(page: Page, names: string[]) {
   await expect(seat(page, names[names.length - 1])).toBeVisible();
 }
 
-export const seat = (page: Page, name: string) => page.locator(`[data-seat][aria-label^="${name},"]`);
+/** Its name may be followed by more, such as its character. */
+export const seat = (page: Page, name: string) =>
+  page.locator(`[data-seat]:is([aria-label="${name}"], [aria-label^="${name},"])`);
+
+/** People who come in by link and sit down in the seats with these names, which then have theirs. */
+export async function sitDown(page: Page, code: string, guest: (name: string) => Promise<Page>, names: string[], seats: string[]) {
+  const people = await Promise.all(names.map(guest));
+  for (const [at, them] of people.entries()) {
+    await them.goto(`/sessions/${code}`);
+    await seat(them, seats[at]).click();
+    await expect(seat(page, names[at])).toBeVisible();
+  }
+  return people;
+}
 
 /** Everyone's names, clockwise. */
 export const circle = (page: Page) =>
@@ -79,8 +93,14 @@ export async function showTab(page: Page, name: "Circle" | "Game" | "Mutators" |
 /** Chooses two wreckers and six others, and assigns them. */
 export async function deal(page: Page) {
   await showTab(page, "Characters");
-  const choose = page.getByRole("button", { name: "Choose characters" });
-  if (await choose.isVisible()) await choose.click();
+  // Opening the tab usually opens them too, but a moment later.
+  const picker = page.getByRole("region", { name: "Choose characters" });
+  await expect(async () => {
+    if (!(await picker.isVisible())) {
+      await page.getByRole("button", { name: "Choose characters" }).click({ timeout: 500 });
+    }
+    await expect(picker).toBeVisible({ timeout: 500 });
+  }).toPass();
   for (const character of CHARACTERS) await page.getByRole("button", { name: character, exact: true }).click();
   await page.getByRole("button", { name: "Assign characters" }).click();
   await expect(page.getByRole("button", { name: "Assign again" })).toBeVisible();

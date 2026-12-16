@@ -7,7 +7,7 @@ use chrono::{DateTime, TimeDelta, Utc};
 use diesel::prelude::*;
 use diesel_async::RunQueryDsl;
 
-use super::sessions;
+use super::devices;
 use crate::error::Result;
 use crate::schema::{discord_attempts, email_links, request_counts};
 use crate::serve::Web;
@@ -29,7 +29,7 @@ pub async fn daily(web: Web) {
 }
 
 pub async fn remove_expired(conn: &mut Connection, now: DateTime<Utc>) -> Result<()> {
-    sessions::remove_expired(conn, now).await?;
+    devices::remove_expired(conn, now).await?;
     diesel::delete(
         email_links::table.filter(
             email_links::expires_at
