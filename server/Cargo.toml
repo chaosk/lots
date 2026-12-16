@@ -1,0 +1,23 @@
+[package]
+name = "lots-server"
+version = "0.1.0"
+edition = "2024"
+description = "LOTS, the program"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "lots"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow = "1"
+axum = { workspace = true }
+leptos = { workspace = true, features = ["ssr"] }
+leptos_axum = { workspace = true }
+lots = { workspace = true }
+lots-app = { workspace = true, features = ["ssr"] }
+tokio = { workspace = true }

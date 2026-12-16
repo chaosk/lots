@@ -1,0 +1,8 @@
+#!/bin/sh
+# Starts LOTS with a new, empty database called $1. Settings come from
+# playwright.config.ts.
+set -eu
+cd "$(dirname "$0")/.."
+docker compose exec -T db psql -q -U lots -d lots \
+  -c "DROP DATABASE IF EXISTS $1 WITH (FORCE)" -c "CREATE DATABASE $1"
+DATABASE_URL="postgres://lots:lots@127.0.0.1:5433/$1" exec target/debug/lots

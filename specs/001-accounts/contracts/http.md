@@ -8,12 +8,12 @@ Bodies are JSON. Requests that change something must come from the LOTS address.
 | Request | Purpose |
 |---|---|
 | `GET /auth/discord?return=/path` | Start signing in with Discord |
-| `GET /auth/discord/callback` | Return from Discord |
+| `GET /auth/discord/callback` | Return from Discord. Problems lead to the page first asked for, with `?problem=<code>` |
 | `POST /api/auth/email` | Send a link. Always answers 202 unless a limit is reached or sending fails |
-| `POST /api/auth/email/confirm` | Use the code from a link |
+| `POST /api/auth/email/confirm` | Use the code from a link. One that adds an address works only for the account that asked |
 | `POST /api/auth/sign-out` | End this session |
 
-`return` accepts only paths within LOTS.
+`return` accepts only paths within LOTS. The Discord addresses return 404 when Discord is not set up.
 
 ## Own account
 
@@ -26,28 +26,37 @@ Bodies are JSON. Requests that change something must come from the LOTS address.
 | `DELETE /api/me/methods/{id}` | Remove a method |
 | `GET /api/me/sessions` | List signed-in devices |
 | `DELETE /api/me/sessions/{id}`, `DELETE /api/me/sessions` | Sign out one device, or all |
-| `DELETE /api/me` | Delete the account |
+| `DELETE /api/me` | Delete the account, within 10 minutes of signing in |
 
 ## Admin
 
 | Request | Purpose |
 |---|---|
-| `GET /api/admin/accounts?search=` | Find members by display name or ID |
+| `GET /api/admin/overview` | Numbers of members, new members, admins and blocked members, and whether sign-ups are open |
+| `GET /api/admin/accounts?search=&show=&page=` | Find members by display name or ID. `show` is `all`, `admins` or `blocked`. Pages hold 25, newest first, with the total |
+| `GET /api/admin/accounts/{id}` | One member, with the kinds of sign-in method, number of signed-in devices and when last seen |
+| `DELETE /api/admin/accounts/{id}/sessions` | Sign a member out everywhere. They can sign in again |
 | `PATCH /api/admin/accounts/{id}` | Block, restore, or change admin status |
-| `PATCH /api/admin/settings` | Pause or resume sign-ups |
+| `GET`, `PATCH /api/admin/settings` | See, pause or resume sign-ups |
 
-Admins see display name, ID, status and join date, but not email addresses or Discord names.
+Admins see display name, ID, status, join date, last activity, number of devices and kinds of sign-in
+method, but not email addresses or Discord names.
 
 ## Errors
 
 | Status | Code | When |
 |---|---|---|
+| 400 | `discord_cancelled`, `discord_expired` | Only as a `problem` after returning from Discord |
 | 401 | `signed_out` | No valid session |
 | 401 | `fresh_sign_in_needed` | Deleting an account without a recent sign-in |
 | 403 | `blocked`, `not_admin`, `name_needed`, `sign_ups_paused` | As named |
+| 403 | `wrong_origin` | A change was asked for from another site |
+| 404 | `not_found` | No such address |
 | 409 | `method_in_use`, `last_method`, `last_admin` | As named |
 | 410 | `link_expired` | The link is used, replaced or too old |
+| 422 | `invalid_request` | Something sent is missing or malformed. The message says what |
 | 429 | `too_many_requests` | Includes when to try again |
+| 500 | `server_error` | A fault in LOTS, described only in its log |
 | 503 | `email_unavailable`, `discord_unavailable` | As named |
 
 `blocked` and `sign_ups_paused` appear only after someone has proved that the address or Discord
@@ -56,6 +65,6 @@ identity is theirs.
 ## Settings
 
 Read from environment variables: database address, public address, Discord client ID and secret,
-SMTP address and sender, first admin, and trusted proxies. The server refuses to start if a required
+SMTP address and sender, and trusted proxies. The server refuses to start if a required
 one is missing and names it, without printing secrets. Discord can be left out, which hides its
-button.
+button. `LOTS_DISCORD_URL` points at a stand-in for Discord, for tests only.

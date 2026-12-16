@@ -1,33 +1,32 @@
 # Quickstart: Checking Accounts
 
-These commands describe the finished feature. Nothing is built yet.
+`scripts/check` runs every step below in a browser, with a stand-in for Discord.
 
 ## Prerequisites
 
-Rust 1.100 with `wasm32-unknown-unknown`, Trunk, Docker, and Node for the browser tests. Copy
-`.env.example` to `.env` and set the first admin's address.
+Rust (version set in `rust-toolchain.toml`), cargo-leptos, Docker, and Node for the browser tests. Copy
+`.env.example` to `.env`.
 
 ```bash
-rustup target add wasm32-unknown-unknown
-docker compose up -d db mail
-(cd crates/lots-web && trunk build)
-cargo run -p lots-server
+docker compose up -d
+scripts/dev
 ```
 
 Development emails go to the local mail catcher, not to real inboxes. Automated checks:
 
 ```bash
-cargo test --workspace
-(cd e2e && npm ci && npx playwright test)
+scripts/check
 ```
+
+The browser tests use databases of their own, and remake them each time.
 
 ## Walkthrough
 
-1. **Sign in by email** as the first admin. Pick a name. The admin page is available.
+1. **Sign in by email** on a new server. Pick a name. You are the first person, so you are the admin. The admin page is available.
 2. **Use the same link again.** It is refused and a new one is offered.
 3. **Sign up** in a second browser with another address. The admin page is refused.
 4. **Ask for links repeatedly.** After the limit, the page says when to try again.
-5. **Sign in with Discord**, if set up. Cancel once, then approve.
+5. **Sign in with Discord**, if set up as in [SELF-HOSTING.md](../../SELF-HOSTING.md). Cancel once, then approve.
 6. **Add email** to the Discord account. Both now open the same account.
 7. **Try to add** an address that belongs to the other account. It is refused.
 8. **Block** the second member while their page is open. Their next action signs them out, and they

@@ -19,7 +19,10 @@ All IDs are random UUIDs and are never reused. Times are in UTC.
 - Email addresses are stored trimmed and in lower case.
 - Display names are 1-40 characters after trimming. Control characters are refused.
 - An account keeps at least one sign-in method, and the server at least one active admin.
-- Purpose is `sign in`, `link` or `confirm deletion`.
+- Purpose is `sign in` or `link`. Deletion needs no link of its own: it looks at when the session
+  began.
+- A device description is only the browser and system, such as "Firefox on Windows".
+- Request counts are kept under a hash of their key, so they hold no addresses.
 
 ## Account status
 

@@ -1,0 +1,35 @@
+//! A person's own account.
+
+use axum::Json;
+use axum::extract::State;
+use axum::extract::rejection::JsonRejection;
+use diesel::prelude::*;
+use diesel_async::RunQueryDsl;
+use lots_types::{ErrorCode, Me, UpdateMe, clean_display_name};
+
+use super::sessions::SignedIn;
+use super::store::{self, Account};
+use crate::error::{Error, Result};
+use crate::schema::accounts;
+use crate::serve::Web;
+
+pub async fn read(State(web): State<Web>, person: SignedIn) -> Result<Json<Me>> {
+    let mut conn = web.db.get().await?;
+    Ok(Json(store::me(&mut conn, person.account).await?))
+}
+
+pub async fn update(
+    State(web): State<Web>,
+    person: SignedIn,
+    body: std::result::Result<Json<UpdateMe>, JsonRejection>,
+) -> Result<Json<Me>> {
+    let Json(asked) = body.map_err(|_| ErrorCode::InvalidRequest)?;
+    let name = clean_display_name(&asked.display_name).map_err(Error::Invalid)?;
+    let mut conn = web.db.get().await?;
+    let account = diesel::update(accounts::table.find(person.account.id))
+        .set(accounts::display_name.eq(name))
+        .returning(Account::as_returning())
+        .get_result(&mut conn)
+        .await?;
+    Ok(Json(store::me(&mut conn, account).await?))
+}

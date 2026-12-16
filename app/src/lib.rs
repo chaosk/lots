@@ -1,0 +1,130 @@
+//! LOTS's pages, drawn on the server and then taken over by the browser.
+
+#![recursion_limit = "256"]
+
+use leptos::prelude::*;
+use leptos_meta::{HashedStylesheet, Link, MetaTags, Title, provide_meta_context};
+use leptos_router::components::{ParentRoute, Route, Router, Routes};
+use leptos_router::path;
+use lots_types::Me;
+
+mod api;
+mod pages;
+mod state;
+
+pub use state::PageState;
+
+/// The whole HTML document.
+pub fn shell(options: LeptosOptions) -> impl IntoView {
+    #[cfg(feature = "ssr")]
+    policy::send();
+    view! {
+        <!DOCTYPE html>
+        <html lang="en">
+            <head>
+                <meta charset="utf-8"/>
+                <meta name="viewport" content="width=device-width, initial-scale=1"/>
+                <script id=state::ELEMENT type="application/json" inner_html=state::written()></script>
+                <AutoReload options=options.clone()/>
+                <HashedStylesheet options=options.clone() id="lots"/>
+                <HydrationScripts options/>
+                <MetaTags/>
+            </head>
+            <body>
+                <App/>
+            </body>
+        </html>
+    }
+}
+
+/// Who is signed in, for every page.
+#[derive(Clone, Copy)]
+pub(crate) struct Person(pub RwSignal<Option<Me>>);
+
+/// Whether people can sign in with Discord here.
+#[derive(Clone, Copy)]
+pub(crate) struct DiscordSetUp(pub bool);
+
+#[component]
+pub fn App() -> impl IntoView {
+    provide_meta_context();
+    let state = state::read();
+    provide_context(Person(RwSignal::new(state.me)));
+    provide_context(DiscordSetUp(state.discord));
+    view! {
+        <Title text="LOTS"/>
+        <Link rel="icon" href="/favicon.svg" type_="image/svg+xml"/>
+        <Router>
+            <header class="site">
+                <a class="mark" href="/">"LOTS"</a>
+                <pages::home::Corner/>
+            </header>
+            <main>
+                <Routes fallback=pages::home::NotFound>
+                    <Route path=path!("/") view=pages::home::Front/>
+                    <Route path=path!("/sign-in/link") view=pages::open_link::SignInLink/>
+                    <Route path=path!("/account") view=pages::account::AccountPage/>
+                    <Route path=path!("/account/email") view=pages::open_link::AddressLink/>
+                    <ParentRoute path=path!("/admin") view=pages::admin::AdminFrame>
+                        <Route path=path!("") view=pages::admin::OverviewPage/>
+                        <Route path=path!("members") view=pages::admin::MembersPage/>
+                        <Route path=path!("members/:id") view=pages::admin::MemberPage/>
+                        <Route path=path!("settings") view=pages::admin::SettingsPage/>
+                    </ParentRoute>
+                    <Route path=path!("/goodbye") view=pages::home::Goodbye/>
+                </Routes>
+            </main>
+        </Router>
+    }
+}
+
+#[cfg(feature = "ssr")]
+mod policy {
+    use axum::http::HeaderValue;
+    use axum::http::header::CONTENT_SECURITY_POLICY;
+    use leptos::prelude::use_context;
+
+    /// Sends what this page may load. Scripts run only with the nonce Leptos
+    /// puts on its own.
+    pub fn send() {
+        let (Some(nonce), Some(response)) = (
+            leptos::nonce::use_nonce(),
+            use_context::<leptos_axum::ResponseOptions>(),
+        ) else {
+            return;
+        };
+        let watching = std::env::var("LEPTOS_WATCH").is_ok();
+        if let Ok(value) = HeaderValue::from_str(&text(&nonce, watching)) {
+            response.insert_header(CONTENT_SECURITY_POLICY, value);
+        }
+    }
+
+    /// `cargo leptos watch` reloads pages over a socket on its own port, and
+    /// swaps styles in place.
+    fn text(nonce: &str, watching: bool) -> String {
+        let (styles, sockets) = if watching {
+            (" 'unsafe-inline'", " ws: wss:")
+        } else {
+            ("", "")
+        };
+        format!(
+            "default-src 'self'; \
+             script-src 'nonce-{nonce}' 'strict-dynamic' 'wasm-unsafe-eval'; \
+             style-src 'self'{styles}; connect-src 'self'{sockets}; img-src 'self' data:; \
+             object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+        )
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::text;
+
+        #[test]
+        fn only_the_pages_own_scripts_run() {
+            let policy = text("abc", false);
+            assert!(policy.contains("script-src 'nonce-abc' 'strict-dynamic' 'wasm-unsafe-eval';"));
+            assert!(!policy.contains("unsafe-inline"), "{policy}");
+            assert!(!policy.contains("ws:"), "{policy}");
+        }
+    }
+}

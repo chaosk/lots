@@ -1,0 +1,13 @@
+#!/bin/sh
+# Checks everything: formatting, lints, builds and tests.
+set -eu
+cd "$(dirname "$0")/.."
+docker compose up -d --wait
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo leptos build
+cd e2e
+npm ci --no-audit --no-fund
+npx playwright install chromium
+npx playwright test "$@"

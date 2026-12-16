@@ -1,0 +1,8 @@
+# Leptos views nest into types too deep for rustc in release builds. Erasing
+# component types avoids that.
+[build]
+rustflags = ["--cfg", "erase_components"]
+
+# Cargo uses a target's flags in place of the [build] ones, so it is repeated.
+[target.wasm32-unknown-unknown]
+rustflags = ["--cfg", "erase_components", "--cfg", "leptos_debuginfo"]

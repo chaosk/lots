@@ -1,0 +1,89 @@
+//! Where emailed links lead. They ask before using the link, because some email
+//! software opens every link it sees.
+
+use leptos::prelude::*;
+use leptos_meta::Title;
+
+use super::{Task, Trouble};
+use crate::{Person, api};
+
+#[component]
+pub fn SignInLink() -> impl IntoView {
+    view! {
+        <Title text="Sign in · LOTS"/>
+        <section class="card">
+            <h1>"Sign in to LOTS"</h1>
+            <UseLink button="Sign in" next="/">
+                "This signs you in on this device."
+            </UseLink>
+            <p>
+                <a href="/">"Ask for a new link"</a>
+            </p>
+        </section>
+    }
+}
+
+#[component]
+pub fn AddressLink() -> impl IntoView {
+    let Person(person) = expect_context();
+    let name = move || person.with(|me| me.as_ref().and_then(|me| me.display_name.clone()));
+    view! {
+        <Title text="Add an address · LOTS"/>
+        <section class="card">
+            <h1>"Add this email address"</h1>
+            <Show
+                when=move || name().is_some()
+                fallback=|| {
+                    view! {
+                        <p>
+                            "You aren't signed in on this device. "
+                            <a href="/account">"Sign in to your account"</a>
+                            ", then open the link in the email again."
+                        </p>
+                    }
+                }
+            >
+                <UseLink button="Add address" next="/account">
+                    "This lets you sign in to the account called " <strong>{name}</strong>
+                    " with it."
+                </UseLink>
+                <p>
+                    <a href="/account">"Back to your account"</a>
+                </p>
+            </Show>
+        </section>
+    }
+}
+
+/// Reads the code from the address, and uses it on a click.
+#[component]
+fn UseLink(button: &'static str, next: &'static str, children: ChildrenFn) -> impl IntoView {
+    let task = Task::new();
+    let code = RwSignal::new(None::<String>);
+    let looked = RwSignal::new(false);
+    Effect::new(move |_| {
+        code.set(api::take_code());
+        looked.set(true);
+    });
+    let confirm = move |_| {
+        if let Some(code) = code.get_untracked() {
+            task.run(api::confirm_link(code), move |_| api::load(next));
+        }
+    };
+    view! {
+        <Show
+            when=move || looked.get() && code.with(Option::is_none)
+            fallback=move || {
+                view! {
+                    <p>{children()}</p>
+                    <button disabled=move || task.waits() on:click=confirm>
+                        {button}
+                    </button>
+                    <Trouble task/>
+                }
+            }
+        >
+            <p role="alert">"This link is incomplete, or was already opened here."</p>
+        </Show>
+    }
+}

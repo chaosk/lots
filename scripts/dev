@@ -1,0 +1,7 @@
+#!/bin/sh
+# Starts the development services and LOTS, rebuilding on every save.
+set -eu
+cd "$(dirname "$0")/.."
+[ -f .env ] || cp .env.example .env
+docker compose up -d --wait
+exec cargo leptos watch "$@"

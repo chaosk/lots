@@ -1,0 +1,19 @@
+[package]
+name = "lots-frontend"
+version = "0.1.0"
+edition = "2024"
+description = "Starts LOTS's pages in the browser"
+license = "MIT"
+publish = false
+
+[lints]
+workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+console_error_panic_hook = "0.1"
+leptos = { workspace = true, features = ["hydrate"] }
+lots-app = { workspace = true, features = ["hydrate"] }
+wasm-bindgen = "0.2"

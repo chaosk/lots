@@ -91,7 +91,7 @@ An admin blocks or restores members, and can pause new sign-ups.
 2. **Given** an active member, **When** an admin blocks them, **Then** they are signed out everywhere and cannot sign in or sign up again with the same methods.
 3. **Given** a blocked member, **When** an admin restores them, **Then** they can sign in to the same account.
 4. **Given** a member who is not an admin, **When** they try to use an admin page, **Then** they are refused.
-5. **Given** a new server, **When** the person named in its settings first signs in, **Then** they become an admin.
+5. **Given** a new server, **When** the first person signs in, **Then** they become an admin, and nobody after them does.
 
 ---
 
@@ -138,7 +138,7 @@ A member permanently deletes their account.
 - **FR-013**: Every account MUST have a permanent ID that never changes or gets reused.
 - **FR-014**: The system MUST ask Discord only for the person's identity, and MUST NOT ask for access to their servers or messages.
 - **FR-015**: Other members MUST see only a display name, never an email address or Discord name.
-- **FR-016**: Pausing sign-ups MUST NOT affect existing members or stop the first admin from joining.
+- **FR-016**: Pausing sign-ups MUST NOT affect existing members.
 
 ### Key Entities
 
@@ -153,7 +153,7 @@ A member permanently deletes their account.
 
 - **SC-001**: A new member goes from opening LOTS to being signed in within two minutes by either method, not counting email delivery.
 - **SC-002**: Every member of the group joins using only the address of the server.
-- **SC-003**: In testing, no account can be created while sign-ups are paused, apart from the first admin.
+- **SC-003**: In testing, no account can be created while sign-ups are paused.
 - **SC-004**: A blocked member loses access on every open device within five seconds.
 - **SC-005**: No page or error message in the test set shows one member another's email address or Discord name.
 

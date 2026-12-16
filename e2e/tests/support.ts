@@ -1,0 +1,88 @@
+import { randomInt, randomUUID } from "node:crypto";
+import AxeBuilder from "@axe-core/playwright";
+import { test as base, expect, type Page } from "@playwright/test";
+
+const MAIL = "http://127.0.0.1:8025";
+
+export const test = base.extend<{ address: string; strict: void }>({
+  // A caller address of this test's own.
+  extraHTTPHeaders: async ({}, use) => {
+    const part = () => randomInt(1, 255);
+    await use({ "X-Forwarded-For": `10.${part()}.${part()}.${part()}` });
+  },
+  address: async ({}, use) => use(`player-${randomUUID()}@example.test`),
+  // Nothing may go wrong quietly: script errors, hydration mismatches and
+  // things the content security policy refused all fail the test.
+  strict: [
+    async ({ context }, use) => {
+      const problems: string[] = [];
+      context.on("weberror", (error) => problems.push(String(error.error())));
+      context.on("console", (message) => {
+        const refused = message.text().startsWith("Failed to load resource");
+        if (["error", "warning"].includes(message.type()) && !refused) problems.push(message.text());
+      });
+      await use();
+      expect(problems).toEqual([]);
+    },
+    { auto: true },
+  ],
+});
+
+export { expect };
+
+export async function askForLink(page: Page, address: string) {
+  await page.goto("/");
+  await page.getByLabel("Email address").fill(address);
+  await page.getByRole("button", { name: "Email me a link" }).click();
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+}
+
+/** The link in the newest message to an address, once `count` have arrived. */
+export async function linkSentTo(address: string, count = 1): Promise<string> {
+  const search = `${MAIL}/api/v1/search?query=${encodeURIComponent(`to:"${address}"`)}`;
+  let newest = "";
+  await expect
+    .poll(async () => {
+      const found = await (await fetch(search)).json();
+      newest = found.messages[0]?.ID ?? "";
+      return found.messages.length;
+    })
+    .toBe(count);
+  const message = await (await fetch(`${MAIL}/api/v1/message/${newest}`)).json();
+  const link = /https?:\/\/\S+/.exec(message.Text)?.[0];
+  if (!link) throw new Error(`no link in: ${message.Text}`);
+  return link;
+}
+
+export async function signInWithDiscord(page: Page, id: string) {
+  await page.getByRole("link", { name: "Continue with Discord" }).click();
+  await page.getByLabel("Discord ID").fill(id);
+  await page.getByRole("button", { name: "Authorize" }).click();
+}
+
+export const discordId = () => String(randomInt(10 ** 12, 10 ** 13));
+
+/** Checks what a tool can check about accessibility, and that nothing is cut off. */
+export async function expectAccessible(page: Page) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    const { violations } = await new AxeBuilder({ page }).analyze();
+    expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(" ")}`)).toEqual([]);
+  }
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBe(0);
+}
+
+export async function signIn(page: Page, address: string, count = 1) {
+  await askForLink(page, address);
+  await page.goto(await linkSentTo(address, count));
+  await page.getByRole("button", { name: "Sign in" }).click();
+}
+
+export async function chooseName(page: Page, name: string) {
+  await page.getByLabel("Display name").fill(name);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: `Hello, ${name}` })).toBeVisible();
+}

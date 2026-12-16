@@ -1,0 +1,76 @@
+//! Tables as diesel sees them. `tests/schema.rs` checks these against the
+//! migrations.
+
+diesel::table! {
+    accounts (id) {
+        id -> Uuid,
+        display_name -> Nullable<Text>,
+        status -> Text,
+        admin -> Bool,
+        created_at -> Timestamptz,
+    }
+}
+
+diesel::table! {
+    sign_in_methods (id) {
+        id -> Uuid,
+        account_id -> Uuid,
+        kind -> Text,
+        identifier -> Text,
+        added_at -> Timestamptz,
+    }
+}
+
+diesel::table! {
+    sessions (id) {
+        id -> Uuid,
+        account_id -> Uuid,
+        code_hash -> Bytea,
+        signed_in_at -> Timestamptz,
+        last_used_at -> Timestamptz,
+        device -> Text,
+    }
+}
+
+diesel::table! {
+    email_links (id) {
+        id -> Uuid,
+        address -> Text,
+        code_hash -> Bytea,
+        purpose -> Text,
+        account_id -> Nullable<Uuid>,
+        expires_at -> Timestamptz,
+        used_at -> Nullable<Timestamptz>,
+    }
+}
+
+diesel::table! {
+    discord_attempts (id) {
+        id -> Uuid,
+        code_hash -> Bytea,
+        purpose -> Text,
+        account_id -> Nullable<Uuid>,
+        return_page -> Text,
+        expires_at -> Timestamptz,
+    }
+}
+
+diesel::table! {
+    server_settings (id) {
+        id -> Int4,
+        sign_ups_open -> Bool,
+    }
+}
+
+diesel::table! {
+    request_counts (key, window_start) {
+        key -> Text,
+        window_start -> Timestamptz,
+        count -> Int4,
+    }
+}
+
+diesel::joinable!(sign_in_methods -> accounts (account_id));
+diesel::joinable!(sessions -> accounts (account_id));
+diesel::allow_tables_to_appear_in_same_query!(accounts, sign_in_methods, sessions);
+diesel::allow_tables_to_appear_in_same_query!(email_links, sign_in_methods);

@@ -1,0 +1,35 @@
+# `docker compose up -d` starts what development needs. For a real server, see
+# SELF-HOSTING.md. Everything is reachable from this computer only.
+name: lots
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: lots
+      POSTGRES_PASSWORD: ${LOTS_DB_PASSWORD:-lots}
+      POSTGRES_DB: lots
+    ports: ["127.0.0.1:5433:5432"]
+    volumes: ["db:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lots -d lots"]
+      interval: 2s
+      timeout: 5s
+      retries: 20
+  # Catches every email. Read them at http://127.0.0.1:8025
+  mail:
+    image: axllent/mailpit:latest
+    ports: ["127.0.0.1:1025:1025", "127.0.0.1:8025:8025"]
+  # LOTS itself, started only by name: docker compose up -d --build app
+  app:
+    build: .
+    profiles: [app]
+    restart: unless-stopped
+    env_file: [{ path: .env, required: false }]
+    environment:
+      DATABASE_URL: postgres://lots:${LOTS_DB_PASSWORD:-lots}@db:5432/lots
+      LOTS_LISTEN: 0.0.0.0:4000
+    ports: ["127.0.0.1:4000:4000"]
+    depends_on:
+      db: { condition: service_healthy }
+volumes:
+  db:

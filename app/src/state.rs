@@ -1,0 +1,73 @@
+//! What the server already knew when it drew the page. It is written into the
+//! page, so the browser starts from exactly the same facts.
+
+use lots_types::Me;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PageState {
+    pub me: Option<Me>,
+    /// Whether people can sign in with Discord here.
+    pub discord: bool,
+}
+
+/// The id of the element that holds it.
+pub const ELEMENT: &str = "lots-state";
+
+/// The state as JSON for a `<script>` element. Every `<` is escaped, so a
+/// display name can't close the element and add one of its own.
+pub fn written() -> String {
+    serde_json::to_string(&read())
+        .unwrap_or_default()
+        .replace('<', "\\u003c")
+}
+
+/// Left on the request by the server.
+#[cfg(feature = "ssr")]
+pub fn read() -> PageState {
+    use leptos::prelude::use_context;
+    use_context::<axum::http::request::Parts>()
+        .and_then(|parts| parts.extensions.get::<PageState>().cloned())
+        .unwrap_or_default()
+}
+
+#[cfg(all(feature = "hydrate", not(feature = "ssr")))]
+pub fn read() -> PageState {
+    leptos::prelude::document()
+        .get_element_by_id(ELEMENT)
+        .and_then(|element| element.text_content())
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+#[cfg(not(any(feature = "ssr", feature = "hydrate")))]
+pub fn read() -> PageState {
+    PageState::default()
+}
+
+#[cfg(all(test, feature = "ssr"))]
+mod tests {
+    use super::*;
+    use leptos::prelude::{Owner, provide_context};
+
+    #[test]
+    fn a_display_name_cannot_break_out_of_the_page() {
+        let state = PageState {
+            me: Some(Me {
+                id: Default::default(),
+                display_name: Some("</script><script>alert(1)</script>".into()),
+                admin: false,
+                methods: Vec::new(),
+            }),
+            discord: true,
+        };
+        let (mut parts, ()) = axum::http::Request::new(()).into_parts();
+        parts.extensions.insert(state.clone());
+        Owner::new().with(|| {
+            provide_context(parts);
+            let text = written();
+            assert!(!text.contains('<'), "{text}");
+            assert_eq!(serde_json::from_str::<PageState>(&text).unwrap(), state);
+        });
+    }
+}

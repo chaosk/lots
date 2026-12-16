@@ -1,5 +1,18 @@
 # Research: Accounts
 
+## Stack and layout
+
+- **Decision**: Follow the owner's `marian` project: diesel 2.4, diesel_async with deadpool,
+  Leptos built by cargo-leptos, axum, chrono and version 7 UUIDs.
+- **Rationale**: The owner chose diesel_async and pointed to `marian`. It already solves Discord
+  sign-in, sessions, page security, migrations and database tests in this stack.
+- **What is kept**: no libpq or OpenSSL, migrations built into the program, one Postgres schema per
+  test, and a content security policy that allows only the page's own scripts.
+- **What differs**: LOTS adds email sign-in, stores only hashes of session codes, and asks Discord
+  for `identify` alone.
+- **Alternatives considered**: sqlx (the first plan; queries are checked against a running
+  database rather than the schema in code).
+
 ## Build sign-in or use a service
 
 - **Decision**: Build it in the server.
@@ -14,7 +27,7 @@
   the Discord ID, then discard Discord's tokens.
 - **Rationale**: LOTS needs to know only who the person is (FR-014).
 - **Safeguard**: A single-use random value ties each return from Discord to the browser that
-  started it.
+  started it. At most 60 attempts an hour start from one network address.
 
 ## Email links
 
@@ -37,6 +50,8 @@
 - **Decision**: Never join accounts automatically, even if the addresses match.
 - **Rationale**: Automatic joining is a common route to account takeover. Adding a method while
   signed in is clear and safe.
+- **Safeguard**: An emailed link that adds an address works only where the account that asked is
+  signed in. Otherwise someone could be led to add their address to another person's account.
 
 ## Request limits
 
@@ -47,6 +62,10 @@
 
 ## First admin
 
-- **Decision**: A setting holds one email address or Discord ID. Whoever proves they own it
-  becomes admin if the server has none.
-- **Rationale**: "First person to sign up" would be unsafe with open sign-up.
+- **Decision**: Whoever signs in while the server has no admin becomes one. In practice this is the
+  first person.
+- **Rationale**: The owner chose this on 2026-12-16 because it needs no setting. There is always an
+  admin afterwards, so it happens once.
+- **Risk**: On a public address, a stranger could be first. The self-hosting guide says to sign in
+  before sharing the address.
+- **Alternatives considered**: A setting with the first admin's address (built first, then replaced).

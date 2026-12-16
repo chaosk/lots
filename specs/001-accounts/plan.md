@@ -12,8 +12,9 @@ database, server and browser app that every later feature uses.
 
 **Language/Version**: Rust 1.100, edition 2024
 
-**Primary Dependencies**: axum and tokio (server), sqlx (database), reqwest (calls to Discord),
-lettre (email), Leptos with client-side rendering and Trunk (browser app)
+**Primary Dependencies**: axum and tokio (server), diesel with diesel_async and deadpool
+(database), reqwest (calls to Discord), lettre (email), Leptos with server rendering and hydration,
+built by cargo-leptos (web app)
 
 **Storage**: PostgreSQL
 
@@ -62,24 +63,29 @@ specs/001-accounts/
 ### Source Code (repository root)
 
 ```text
-crates/
-├── lots-core/            # For now, only the types shared by server and browser
-├── lots-server/
-│   ├── migrations/
-│   ├── src/
-│   │   ├── accounts/     # Sign-in, sessions, profiles, admin
-│   │   ├── discord.rs
-│   │   ├── email.rs
-│   │   └── config.rs
-│   └── tests/
-└── lots-web/             # Sign-in, welcome, account and admin pages
-e2e/
-compose.yaml              # PostgreSQL, mail catcher, and the app for self-hosting
-docs/self-hosting.md      # Discord and email setup
+Cargo.toml                # Workspace, and the `lots` server library
+src/                      # Server: settings, database, sign-in, HTTP
+├── accounts/             # Sign-in, sessions, profiles, admin
+├── serve.rs              # Routes and startup
+├── store.rs              # Connection pool, migrations, test schemas
+├── schema.rs             # Tables as diesel sees them
+├── discord.rs
+├── email.rs
+└── config.rs
+types/                    # Shapes shared by server and browser
+app/                      # Leptos pages
+frontend/                 # Starts the app in the browser
+server/                   # The program itself
+core/                     # Game rules, added by feature 002
+migrations/               # SQL, built into the program
+tests/                    # Server tests through HTTP
+e2e/                      # Playwright tests
+compose.yaml              # PostgreSQL and a mail catcher for development
+SELF-HOSTING.md           # Discord, email and HTTPS setup
 ```
 
-**Structure Decision**: The three crates planned for the storyteller board, started here with only
-what accounts need.
+**Structure Decision**: The layout of the owner's `marian` project, which uses the same stack. Code
+may be adapted from it, because the owner wrote it.
 
 ## Build Order
 

@@ -1,0 +1,317 @@
+//! A running LOTS with a database schema of its own.
+#![allow(dead_code, reason = "each test file uses a part of this")]
+
+pub mod discord;
+
+use std::net::SocketAddr;
+use std::sync::Arc;
+
+use axum::Router;
+use chrono::Duration;
+use diesel_async::SimpleAsyncConnection;
+use lots::accounts::codes;
+use lots::clock::Clock;
+use lots::config::Config;
+use lots::discord::Discord;
+use lots::email::{Mailer, Outbox};
+use lots::serve::{self, Web};
+use lots::store::{self, Connection};
+use lots_types::{ErrorBody, ErrorCode, Me};
+use reqwest::redirect::Policy;
+use reqwest::{Client, Method, RequestBuilder, Response};
+use serde::Serialize;
+use serde_json::json;
+use uuid::Uuid;
+
+pub struct TestApp {
+    pub url: String,
+    pub clock: Clock,
+    pub outbox: Outbox,
+    schema: String,
+}
+
+pub fn database_url() -> String {
+    std::env::var("DATABASE_URL")
+        .unwrap_or_else(|_| "postgres://lots:lots@127.0.0.1:5433/lots".into())
+}
+
+impl TestApp {
+    pub async fn start() -> Self {
+        Self::start_with(&[]).await
+    }
+
+    /// Starts with some settings of the test's own. There is already an admin,
+    /// so nobody else becomes one by signing in.
+    pub async fn start_with(settings: &[(&str, &str)]) -> Self {
+        let app = Self::start_new(settings).await;
+        app.db()
+            .await
+            .batch_execute(&format!(
+                "INSERT INTO accounts (id, display_name, admin, created_at)
+                   VALUES ('{}', 'Earlier admin', true, now())",
+                Uuid::nil()
+            ))
+            .await
+            .unwrap();
+        app
+    }
+
+    /// Starts a server that nobody has signed in to.
+    pub async fn start_new(settings: &[(&str, &str)]) -> Self {
+        let schema = format!("lots_test_{}", Uuid::now_v7().simple());
+        let mut conn = store::connect(&database_url(), None)
+            .await
+            .expect("the test database; run `docker compose up -d`");
+        conn.batch_execute(&format!("CREATE SCHEMA {schema}"))
+            .await
+            .unwrap();
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let config = Config::read(|name| {
+            if let Some((_, value)) = settings.iter().find(|(set, _)| *set == name) {
+                return Some(value.to_string());
+            }
+            Some(match name {
+                "DATABASE_URL" => database_url(),
+                "LOTS_PUBLIC_URL" => url.clone(),
+                "LOTS_SMTP_URL" => "smtp://127.0.0.1:1".into(),
+                "LOTS_MAIL_FROM" => "lots@lots.example".into(),
+                // Lets a test stand in for people at different addresses.
+                "LOTS_TRUSTED_PROXIES" => "127.0.0.1/32".into(),
+                _ => return None,
+            })
+        })
+        .unwrap();
+        let clock = Clock::default();
+        let outbox = Outbox::default();
+        let web = Web {
+            mailer: Mailer::Outbox(outbox.clone()),
+            db: store::pool(&database_url(), Some(&schema)).await.unwrap(),
+            clock: clock.clone(),
+            discord: config
+                .discord
+                .clone()
+                .map(Discord::new)
+                .transpose()
+                .unwrap(),
+            config: Arc::new(config),
+        };
+        let app =
+            serve::router(web, Router::new()).into_make_service_with_connect_info::<SocketAddr>();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        Self {
+            url,
+            clock,
+            outbox,
+            schema,
+        }
+    }
+
+    pub async fn db(&self) -> Connection {
+        store::connect(&database_url(), Some(&self.schema))
+            .await
+            .unwrap()
+    }
+
+    /// The code in the last link sent to `address`.
+    pub fn code_sent_to(&self, address: &str) -> String {
+        let mail = self.outbox.mail();
+        let last = mail
+            .iter()
+            .rfind(|mail| mail.to == address)
+            .unwrap_or_else(|| panic!("no email to {address}"));
+        let starts = ["sign-in/link", "account/email"].map(|page| format!("{}/{page}#", self.url));
+        last.body
+            .split_whitespace()
+            .find_map(|word| starts.iter().find_map(|start| word.strip_prefix(start)))
+            .unwrap_or_else(|| panic!("no link in {:?}", last.body))
+            .to_string()
+    }
+
+    /// Signs a browser in by email, as a person would.
+    pub async fn email_sign_in(&self, browser: &Browser, address: &str) -> Me {
+        let asked = browser.ask_for_link(address).await;
+        assert_eq!(asked.status(), 202);
+        let response = browser.confirm(&self.code_sent_to(address)).await;
+        assert_eq!(response.status(), 200);
+        response.json().await.unwrap()
+    }
+
+    pub fn advance(&self, by: Duration) {
+        self.clock.advance(by);
+    }
+
+    /// Someone's browser, signed out.
+    pub fn browser(&self) -> Browser {
+        Browser {
+            client: Client::builder()
+                .cookie_store(true)
+                .redirect(Policy::none())
+                .build()
+                .unwrap(),
+            url: self.url.clone(),
+            origin: Some(self.url.clone()),
+            session: None,
+            address: None,
+        }
+    }
+
+    /// A browser signed in to a new account called `name`.
+    pub async fn signed_in(&self, name: &str) -> Browser {
+        let (code, account) = (codes::new_code(), Uuid::now_v7());
+        let hash: String = codes::hash(&code)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        let now = self.clock.now().to_rfc3339();
+        self.db()
+            .await
+            .batch_execute(&format!(
+                "INSERT INTO accounts (id, display_name, created_at)
+                   VALUES ('{account}', '{name}', '{now}');
+                 INSERT INTO sessions VALUES
+                   ('{}', '{account}', '\\x{hash}', '{now}', '{now}', 'test');",
+                Uuid::now_v7()
+            ))
+            .await
+            .unwrap();
+        let mut browser = self.browser();
+        browser.session = Some(format!("lots_session={code}"));
+        browser
+    }
+
+    /// A member who signs in with `address` and is called `name`.
+    pub async fn member(&self, name: &str, address: &str) -> (Browser, Uuid) {
+        let browser = self.browser();
+        let me = self.email_sign_in(&browser, address).await;
+        let named = browser
+            .patch("/api/me", &json!({ "displayName": name }))
+            .await;
+        assert_eq!(named.status(), 200);
+        (browser, me.id)
+    }
+
+    /// The same, who is also an admin, instead of the one from the start.
+    pub async fn admin(&self, name: &str, address: &str) -> (Browser, Uuid) {
+        let (browser, id) = self.member(name, address).await;
+        self.db()
+            .await
+            .batch_execute(&format!(
+                "UPDATE accounts SET admin = true WHERE id = '{id}';
+                 DELETE FROM accounts WHERE id = '{}'",
+                Uuid::nil()
+            ))
+            .await
+            .unwrap();
+        (browser, id)
+    }
+}
+
+impl Drop for TestApp {
+    fn drop(&mut self) {
+        let schema = self.schema.clone();
+        let _ = std::thread::spawn(move || {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap()
+                .block_on(async {
+                    if let Ok(mut conn) = store::connect(&database_url(), None).await {
+                        let _ = conn
+                            .batch_execute(&format!("DROP SCHEMA {schema} CASCADE"))
+                            .await;
+                    }
+                });
+        })
+        .join();
+    }
+}
+
+#[derive(Clone)]
+pub struct Browser {
+    client: Client,
+    url: String,
+    /// The site its requests say they come from.
+    pub origin: Option<String>,
+    /// A cookie set by hand, for a session no request created.
+    session: Option<String>,
+    /// The address it connects from, as the proxy reports it.
+    pub address: Option<String>,
+}
+
+impl Browser {
+    pub fn request(&self, method: Method, path: &str) -> RequestBuilder {
+        let mut request = self.client.request(method, format!("{}{path}", self.url));
+        if let Some(origin) = &self.origin {
+            request = request.header("origin", origin);
+        }
+        if let Some(address) = &self.address {
+            request = request.header("x-forwarded-for", address);
+        }
+        if let Some(session) = &self.session {
+            request = request.header("cookie", session);
+        }
+        request
+    }
+
+    pub async fn ask_for_link(&self, address: &str) -> Response {
+        self.post("/api/auth/email", &json!({ "address": address }))
+            .await
+    }
+
+    pub async fn confirm(&self, code: &str) -> Response {
+        self.post("/api/auth/email/confirm", &json!({ "code": code }))
+            .await
+    }
+
+    pub async fn get(&self, path: &str) -> Response {
+        self.request(Method::GET, path).send().await.unwrap()
+    }
+
+    pub async fn post(&self, path: &str, body: &impl Serialize) -> Response {
+        self.request(Method::POST, path)
+            .json(body)
+            .send()
+            .await
+            .unwrap()
+    }
+
+    pub async fn delete(&self, path: &str) -> Response {
+        self.request(Method::DELETE, path).send().await.unwrap()
+    }
+
+    pub async fn me(&self) -> Me {
+        self.get("/api/me").await.json().await.unwrap()
+    }
+
+    pub async fn patch(&self, path: &str, body: &impl Serialize) -> Response {
+        self.request(Method::PATCH, path)
+            .json(body)
+            .send()
+            .await
+            .unwrap()
+    }
+}
+
+/// Where a response sends the browser.
+#[track_caller]
+pub fn sent_to(response: &Response) -> String {
+    assert_eq!(response.status(), 303);
+    response.headers()["location"].to_str().unwrap().to_string()
+}
+
+/// Checks a refusal and gives its body.
+#[track_caller]
+pub fn refused(status: u16, code: ErrorCode, got: (u16, ErrorBody)) -> ErrorBody {
+    assert_eq!((got.0, got.1.code), (status, code), "{}", got.1.message);
+    got.1
+}
+
+pub async fn error(response: Response) -> (u16, ErrorBody) {
+    let status = response.status().as_u16();
+    let text = response.text().await.unwrap();
+    let body = serde_json::from_str(&text)
+        .unwrap_or_else(|_| panic!("status {status} without an error body: {text:?}"));
+    (status, body)
+}
