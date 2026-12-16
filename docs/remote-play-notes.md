@@ -1,0 +1,145 @@
+# Remote play: behaviour notes
+
+Described by the owner from first-hand play on 2026-12-16. These are input for the later
+specs. They record what should happen; the look, sounds and wording will be our own.
+Items marked *(assumed)* were not stated and need confirming.
+
+## Voting (003)
+
+- A countdown from 3 runs first. It is on by default and can be turned off.
+- A pointer then moves clockwise from the nominee. The next player clockwise votes first,
+  and the nominee votes last.
+- The pointer moves in steps and rests briefly on each player.
+- A player's choice locks when the pointer leaves them.
+- The speed is a personal setting with a sensible default. The storyteller running the
+  vote has their setting used for everyone.
+- A storyteller can pause, resume or restart a vote.
+
+## Setup and phases (003 and 004)
+
+- Players see no role until a storyteller sends all the roles out.
+- That is the only time the app shows a player their role by itself. Someone made into a
+  traveller sees a neutral traveller token, with no alignment.
+- Mutators in play are visible to everyone.
+- The rules pack decides, by game size, how many bluffs are given out. Storytellers send
+  them through night communication.
+- There is no general undo. Storytellers can cancel an unfinished vote or final reveal,
+  and return to the previous phase shortly after changing it.
+
+## The board and the player's own screen (003 and 004)
+
+- The storytellers' board holds the true state. A player's screen holds what that player
+  has been told or believes. The two can differ, and that is normal.
+- When a storyteller changes a role or alignment, nothing is sent to the player, including
+  any sign that something changed.
+- Storytellers tell the player at night, by talking or through night communication.
+  A message gives information only. It does not update the player's screen.
+- Players can change the role and alignment on their own screen if they wish. Only they see
+  this, and it never affects the board.
+- Public facts, such as deaths and spent final votes, do update for everyone.
+- Players can also mark other seats on their own screen with a suspected role and
+  reminders. Only they see these.
+- Reminders work the same way for players and storytellers: pick one that belongs to a
+  role on the script, or write a custom one with any text.
+- Someone who takes over a seat starts with a blank screen: no role, notes or reminders from
+  the previous player. A storyteller tells them what they need to know.
+- The final reveal uses the storytellers' board.
+- The `distribute-roles` feature is the exception: a storyteller can use it to send every
+  player their current role.
+
+## Travellers (003)
+
+- Travellers can join and leave at any time.
+- Everyone sees a traveller's role on a neutral token. The app never shows their
+  alignment to anyone but the storytellers, who tell the traveller themselves.
+- Exile votes look different from execution votes for players too *(assumed)*.
+
+## Seats and storytellers (003)
+
+- A disconnected player can reconnect to their seat.
+- People can be in a room without a seat, as spectators. They see only public information.
+- Leaving a seat makes a player a spectator, so they can no longer talk.
+- Spectators have their own text chat, which players cannot see. They have no other way to
+  communicate.
+- When a player leaves, any spectator can sit in the empty seat. No approval is needed.
+  Public facts stay with the seat, such as being dead or having spent the final vote. The
+  board keeps the seat's true state, but none of it is sent to the new player.
+- A disconnected player's seat is kept for about 3 minutes, unless they leave or a
+  storyteller frees it. After that, any spectator can take it.
+- If they return later and the seat is still free, they can sit down again and get their own
+  screen back *(assumed)*.
+- Storytellers have a switch for editing the circle: add or remove seats, clear all seats,
+  and drag seats to move or swap them.
+- Everyone sees these changes as they happen. Tokens and reminders follow the seat, both on
+  the board and in each player's private notes.
+- A player whose seat is removed becomes a spectator *(assumed)*.
+- A game can have several storytellers. They share the same view and data.
+- A storyteller can invite someone to become one, and can step down afterwards.
+- A game always keeps at least one storyteller *(assumed)*.
+
+## Conversations (005)
+
+- Players can join standing public locations, or invite someone to a private chat. The
+  invited player is notified and can accept.
+- Location names will be our own and editable by the storyteller.
+- Everyone can see who is in a conversation, and can ask to join.
+- Storytellers can enter any conversation. They join as visible participants, with camera
+  and microphone, and never listen in unseen.
+
+- Spectators can join any conversation to listen, without camera or microphone. Others see
+  a single eye symbol, however many spectators are listening.
+- Storytellers can sound a signal that calls everyone back to the main circle. It does not
+  move anyone by itself *(assumed)*.
+
+## Final reveal (003)
+
+- A storyteller starts it with a button, and first picks which side won.
+- They then click players to reveal their roles, and press a button to reveal the winner.
+  Everyone sees each reveal as it happens.
+- They can cancel at any time before it finishes. Roles already shown cannot be unseen.
+- The button name and presentation will be our own.
+
+## Night (004 and 005)
+
+- Nobody, storytellers included, sees the cameras in the main circle at night.
+- Everyone can still talk and hear each other in the main circle at night.
+- Storytellers use night communication to give information or ask for a choice. It replaces
+  the hand signals used at a physical table.
+- A storyteller can ask to chat with a player, and a player can ask to chat with a
+  storyteller.
+
+## Night communication (004)
+
+- A message is a row of building blocks in any order: preset phrases, good or evil, yes or
+  no, an acknowledgement, numbers, players, roles and custom text.
+- Preset phrases cover needs such as asking for a choice, naming the evil team, listing
+  roles not in play, and telling a player what they or someone else now is. They come from
+  the rules pack, so each game can have its own. Roles on the script can add more.
+- Choosing a preset fills in the likely blocks. The storyteller can change, add or remove
+  any of them before sending.
+- A message can go to several players. They are not told who else received it, and each
+  replies separately.
+- The player is notified and can answer any message with any reply: an acknowledgement, yes,
+  no, players, roles or custom text. The app does not check that a reply fits the question.
+- Players can reopen the night's messages from a button until the night ends. Storytellers
+  can look back at all messages and replies from the whole game.
+- Other players see no sign that someone was sent a message or replied.
+- Messages can only be sent at night. Players cannot start one, only ask for a chat.
+- The night list is a guide for the storyteller. It does not open or fill in messages.
+- To show a player the board, the storyteller edits a copy first and then sends it. The
+  copy does not update afterwards.
+
+## Neighbour text (006)
+
+- Players can text only the seats directly beside them. Dead players are not skipped.
+- It works by day and by night.
+- Everyone sees an animation of a message passing between the two seats, but not its
+  content. Longer messages look larger and stay visible for longer.
+- This is a deliberate public signal, not a leak under Principle II.
+
+## Traits (007)
+
+- A trait is a reusable special feature that a role can have, such as a secret vote.
+- Roles get traits from data in the script, never from their name or ability text.
+- Adding a trait should not require changes to unrelated parts of the game.
+- Peeking at night is postponed, but the trait system should leave room for it.
