@@ -11,7 +11,6 @@ minutes after the last storyteller disconnects (`storyteller gone since` in feat
 |---|---|---|---|
 | id, owner | ID | column | The owner is always a storyteller, except when blocked |
 | code | unique | column | From feature 002. Storytellers can change it, which ends the old one |
-| locked | yes or no | state | Stops newcomers, not people already in the session |
 | people | list of Person | state | |
 | removed | list of account IDs | state | Cannot enter until let back in |
 | screens | list of Player's screen | state | |
@@ -106,11 +105,22 @@ waiting -> countdown -> moving <-> paused
 
 Vote speed and countdown are saved with each account as personal settings.
 
-## Spectator message
+## Message
 
-`id`, session ID, account ID, text (1-500 characters), sent at. Deleted with the session or its
-writer's account, and when a new game starts. Spectators are sent only messages from the last 5
-minutes, and their browsers remove each one as it reaches that age.
+`id`, session ID, account ID of the writer, channel, account ID of the other person, text (1-500
+characters), sent at. Deleted with the session or the account of either person, and when a new game
+starts.
+
+| Channel | Other person | Who receives it |
+|---|---|---|
+| `everyone` | - | everyone in the session |
+| `spectators` | - | spectators and storytellers |
+| `storytellers` | the player | that player and all storytellers |
+| `direct` | the player written to | those two players and all storytellers |
+
+Everyone but storytellers is sent only messages from the last 5 minutes, and their browsers remove
+each one as it reaches that age. What someone receives follows from their part now, so someone who
+sits down no longer receives the spectators' messages.
 
 ## Session member
 
@@ -125,7 +135,7 @@ person's sessions and to find sessions affected when an account is blocked or de
 | Spectator | Public |
 | Player | Public, plus their own screen |
 | Board, read only | The board without invitations, for a spectator with access |
-| Board | Public, plus all of feature 002's board, people by name, requests for board access, lock and invitations |
+| Board | Public, plus all of feature 002's board, people by name, requests for board access and invitations |
 
 - The public view says whether the reveal is open, and only what has been revealed.
 - A nomination's required number is public.

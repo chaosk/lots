@@ -32,9 +32,10 @@ Use a new account and the files in `content/example/`.
    exile and no final vote is spent.
 10. **Mark two deaths at night** and remove one. Start the day: nothing is announced until you
    select the other. Mark a death by day: it shows at once.
-11. **Go back** to the previous phase within 30 seconds. After 30 seconds, the option is gone.
+11. **Go to day and straight back to night.** It is the same night, with its ticks. Wait 30 seconds by day
+   before going to night, and it is the next one. The colours follow each time.
 12. **Stop the server during an open vote**, restart it and reload. Nothing confirmed is lost.
-13. **End the game** (G) and say who won. The reveal starts. Cancel it, start again and finish. Every character and the winning side are shown.
+13. **End the game** (G) and say who won. The reveal starts. Cancel it, start again and finish. The circle is back, with every character and the winning side.
 14. **Open the session's address from another account**, then from an admin's, then one with a code
     that no session has. All three look the same. Create a session with the first session's code: it
     is taken, and what you typed stays.

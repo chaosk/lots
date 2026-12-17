@@ -1,22 +1,17 @@
 //! Keyboard shortcuts. People who play elsewhere online know most of them
 //! already.
 
-use std::time::Duration;
-
 use leptos::ev::KeyboardEvent;
 use leptos::prelude::*;
 use leptos::web_sys::{Element, Storage};
 use lots_types::sessions::command::Command;
 use lots_types::sessions::game::Phase;
-use lots_types::sessions::part::Part;
 use lots_types::sessions::view::Board;
 use wasm_bindgen::JsCast;
 
-use super::desk::{Desk, Picking, Tab, open_vote, voting};
+use super::desk::{Desk, Picking, Tab, open_vote, revealing, voting};
 use super::dialogs::Ask;
-use super::seen::Kind;
 use super::sheets::Sheet;
-use crate::api;
 
 /// Where a browser remembers that someone doesn't want them.
 const STORED: &str = "lots-shortcuts";
@@ -52,9 +47,9 @@ const KEYS: [Key; 11] = [
         Desk::sees_all,
     ),
     ("V", "Raise or lower your hand in a vote", Desk::plays),
-    ("S", "What spectators write", |desk| !desk.plays()),
+    ("T", "Text messages. Again to hide them", |_| true),
     ("G", "End the game, once it is under way", Desk::runs),
-    ("L", "Leave the session", |_| true),
+    ("L", "The session: its code, and leaving it", |_| true),
     ("?", "This list", |_| true),
 ];
 
@@ -110,10 +105,10 @@ fn press(desk: Desk, event: &KeyboardEvent) {
     let (runs, files) = (desk.runs(), !desk.content().is_none());
     match key.as_str() {
         "?" => desk.help.set(true),
-        "l" => desk.leaving.set(true),
-        "s" if !desk.plays() => desk.sheets.press(Sheet::Chat),
+        "l" => desk.about.set(true),
+        "t" if untrack(|| super::chat::is_there(desk)) => desk.sheets.toggle(desk.texts.open),
         // The rest isn't on the screen during the final reveal.
-        _ if board.reveal.is_some() => return,
+        _ if revealing(&board) => return,
         "v" if desk.plays() => raise(desk, &board),
         "g" if runs && !matches!(board.phase, Phase::Setup | Phase::Ended) && !voting(&board) => {
             desk.ending.set(true);
@@ -123,8 +118,9 @@ fn press(desk: Desk, event: &KeyboardEvent) {
         key => match digit.unwrap_or(key) {
             "5" if files && !runs => desk.sheets.press(Sheet::Characters),
             _ if !runs => return,
-            "1" => desk.toggle(Tab::Circle),
             "2" => desk.toggle(Tab::Game),
+            "1" | "4" if board.phase == Phase::Ended => return,
+            "1" => desk.toggle(Tab::Circle),
             "4" => desk.toggle(Tab::Mutators),
             "5" if board.phase == Phase::Setup => {
                 if untrack(|| desk.picks()) == Some(Picking::Characters) {
@@ -165,7 +161,7 @@ pub fn Help() -> impl IntoView {
         }
     };
     view! {
-        <Ask open=desk.help close=move |()| desk.help.set(false) label="Keyboard shortcuts">
+        <Ask open=desk.help close=move |()| desk.help.set(false) label="Keyboard shortcuts" plain=true>
             <h2>"Keyboard shortcuts"</h2>
             <dl class="keys">
                 {KEYS
@@ -183,54 +179,6 @@ pub fn Help() -> impl IntoView {
                 <input type="checkbox" prop:checked=wanted on:change=switch/>
                 <span>"Use these shortcuts in this browser"</span>
             </label>
-            <div class="actions">
-                <button type="button" on:click=move |_| desk.help.set(false)>"Done"</button>
-            </div>
-        </Ask>
-    }
-}
-
-/// One key shouldn't be enough to walk out.
-#[component]
-pub fn Leaving() -> impl IntoView {
-    let desk: Desk = expect_context();
-    let after = move || {
-        let board = desk.board();
-        let people = board.managing.iter().flat_map(|managing| &managing.people);
-        let mut others = people.filter(|person| !person.you && person.away.is_none());
-        match desk.kind {
-            Kind::Storyteller if others.any(|one| one.part == Part::Storyteller) => {
-                "The other storytellers carry on. You can come back with the same link."
-            }
-            Kind::Storyteller => {
-                "It stays for 15 minutes. If you aren't back by then, it is deleted."
-            }
-            Kind::Player => {
-                "Your seat becomes free for others. Closing the page instead keeps it for \
-                 3 minutes."
-            }
-            Kind::Watcher | Kind::Spectator => "You can come back with the same link.",
-        }
-    };
-    let leave = move |_| {
-        if !desk.plays() || !desk.link.state.get_untracked().is_open() {
-            return api::load("/");
-        }
-        desk.send(Command::LeaveSeat);
-        // Going at once could lose it on the way. The seat is free in a few
-        // minutes even if it never arrives.
-        set_timeout(|| api::load("/"), Duration::from_millis(300));
-    };
-    view! {
-        <Ask open=desk.leaving close=move |()| desk.leaving.set(false) label="Leave the session">
-            <h2>"Leave the session?"</h2>
-            <p>{after}</p>
-            <div class="actions">
-                <button type="button" on:click=leave>"Leave"</button>
-                <button type="button" class="quiet" on:click=move |_| desk.leaving.set(false)>
-                    "Stay"
-                </button>
-            </div>
         </Ask>
     }
 }

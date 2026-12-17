@@ -16,7 +16,7 @@ test("people come in by link or code, and sit down", async ({ page, address, gue
   for (const them of [cy, dee]) {
     await expect(them.getByText("Select an empty seat to sit down")).toBeVisible();
     await expect(them.getByRole("button", { name: "Setup", exact: true })).toHaveCount(0);
-    await expect(them.getByRole("button", { name: "Start the first night" })).toHaveCount(0);
+    await expect(them.getByRole("button", { name: "Go to night" })).toHaveCount(0);
     await expect(them.getByRole("button", { name: "First night" })).toHaveCount(0);
   }
   await seat(cy, "Seat 2").click();
@@ -62,7 +62,7 @@ test("someone new gets to the session after signing up, and learns nothing befor
   await context.close();
 });
 
-test("a storyteller locks the session, removes someone, and lets them back in", async ({ page, address, guest }) => {
+test("a storyteller removes someone, and lets them back in", async ({ page, address, guest }) => {
   const code = await sessionFor(page, address, ["Seat 1", "Seat 2"]);
   const cy = await guest("Cy");
   await cy.goto(`/sessions/${code}`);
@@ -71,20 +71,10 @@ test("a storyteller locks the session, removes someone, and lets them back in", 
 
   const session = page.getByRole("dialog", { name: "This session" });
   await page.getByRole("button", { name: "Session", exact: true }).click();
-  await session.getByLabel("Lock the session").check();
-  const dee = await guest("Dee");
-  await dee.goto(`/sessions/${code}`);
-  await expect(dee.getByRole("heading", { name: "You can't enter this session" })).toBeVisible();
-  await expect(dee.getByText("This session is locked")).toBeVisible();
-  // Whoever is in it can still come back.
-  await cy.reload();
-  await expect(seat(cy, "Cy")).toHaveAttribute("aria-label", /your seat/);
-
   await session.getByText("Cy", { exact: true }).click();
   await session.getByRole("button", { name: "Remove from the session" }).click();
   await expect(cy.getByRole("heading", { name: "You were removed from this session" })).toBeVisible();
   await expect(seat(page, "Cy")).toHaveAttribute("aria-label", /^Cy, no character/);
-  await session.getByLabel("Lock the session").uncheck();
   await cy.goto(`/sessions/${code}`);
   await expect(cy.getByRole("heading", { name: "You were removed from this session" })).toBeVisible();
   await session.getByRole("button", { name: "Let Cy back in" }).click();
@@ -101,11 +91,11 @@ test("a new code replaces the old one, and everyone stays", async ({ page, addre
 
   await page.getByRole("button", { name: "Session", exact: true }).click();
   const session = page.getByRole("dialog", { name: "This session" });
-  await session.getByText("Change the code").click();
+  await session.getByRole("button", { name: "Change the code" }).click();
   await session.getByRole("button", { name: "Make one up" }).click();
   const renewed = await session.getByLabel("New code").inputValue();
   await session.getByRole("button", { name: "Change", exact: true }).click();
-  await expect(session.getByText("Changed.")).toBeVisible();
+  await expect(session.getByText("Code changed.")).toBeVisible();
   for (const them of [page, cy]) await expect.poll(() => new URL(them.url()).pathname).toBe(`/sessions/${renewed}`);
   await cy.reload();
   await expect(seat(cy, "Seat 1")).toBeVisible();

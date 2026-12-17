@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use lots_types::sessions::game::{Marker, Seat};
-use lots_types::sessions::session::Screen;
+use lots_types::sessions::session::{Beside, Screen};
 use lots_types::sessions::view::{Board, Public, RevealView, Sitter, View};
 
 /// What someone is in this session.
@@ -25,6 +25,8 @@ pub struct You {
     pub kind: Kind,
     /// A player's own screen.
     pub own: Option<Screen>,
+    /// The players beside this one.
+    pub beside: Vec<Beside>,
     /// Asked to become a storyteller.
     pub invited: bool,
     /// Asked to see the board, without an answer yet.
@@ -44,6 +46,7 @@ impl From<View> for Seen {
         let mut you = You {
             kind: Kind::Storyteller,
             own: None,
+            beside: Vec::new(),
             invited: false,
             asking: false,
             has_seen_the_board: false,
@@ -62,6 +65,7 @@ impl From<View> for Seen {
                 you.kind = Kind::Player;
                 you.invited = view.invited;
                 you.own = Some(view.own);
+                you.beside = view.beside;
                 board
             }
             View::Spectator(view) => {
@@ -94,19 +98,20 @@ fn known(public: Public, own: Option<&Screen>) -> Board {
         let shown = reveal
             .as_ref()
             .is_some_and(|reveal| reveal.seats.contains(&seat.id));
-        let own = own.filter(|_| !shown);
         let guess = own.and_then(|own| own.suspicions.get(&seat.id));
+        // Notes stay, whatever they were about.
+        let notes = guess.into_iter().flat_map(|guess| &guess.notes);
+        let notes = notes.map(|note| Marker {
+            id: note.id,
+            says: note.says.clone(),
+        });
+        let (own, guess) = (own.filter(|_| !shown), guess.filter(|_| !shown));
         let (character, alignment) = match own {
             Some(own) if own.seat == seat.id => (own.character.clone(), own.alignment),
             _ => guess.map_or((None, None), |guess| {
                 (guess.character.clone(), guess.alignment)
             }),
         };
-        let notes = guess.into_iter().flat_map(|guess| &guess.notes);
-        let notes = notes.map(|note| Marker {
-            id: note.id,
-            says: note.says.clone(),
-        });
         Seat {
             id: seat.id,
             name: seat.name,

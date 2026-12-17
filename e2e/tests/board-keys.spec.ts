@@ -37,12 +37,12 @@ test("keys open each part of the board, but never while typing", async ({ page, 
   await expect(heading(page, "Rules pack and script")).toBeVisible();
 
   await page.keyboard.press("l");
-  await expect(page.getByRole("dialog", { name: "Leave the session" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "This session" })).toBeVisible();
   await page.keyboard.press("5");
-  await page.getByRole("button", { name: "Stay" }).click();
+  await page.keyboard.press("Escape");
   await expect(heading(page, "Rules pack and script")).toBeVisible();
   await page.keyboard.press("l");
-  await page.getByRole("button", { name: "Leave", exact: true }).click();
+  await page.getByRole("button", { name: "Leave session" }).click();
   await expect(heading(page, "Create a session")).toBeVisible();
 });
 
@@ -68,11 +68,11 @@ test("the controls make way once the game starts, and whenever they are hidden",
 
   // A doubtful start changes nothing until it happens.
   await button.click();
-  await page.getByRole("button", { name: "Start the first night" }).click();
+  await page.getByRole("button", { name: "Go to night" }).click();
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(controls).toBeVisible();
   await deal(page);
-  await page.getByRole("button", { name: "Start the first night" }).click();
+  await page.getByRole("button", { name: "Go to night" }).click();
   await expect(controls).toHaveCount(0);
 
   // A seat's details are there only while it is selected.
@@ -85,7 +85,8 @@ test("the controls make way once the game starts, and whenever they are hidden",
   await expect(controls).toHaveCount(0);
   await button.click();
   await expect(tabs).toHaveText([/Circle/, /Game/, /Mutators/]);
-  await page.getByRole("button", { name: /^Back to setting up/ }).click();
+  await showTab(page, "Circle");
+  await page.getByRole("button", { name: "Back to setting up" }).click();
   await expect(tabs).toHaveCount(4);
 });
 
@@ -95,7 +96,7 @@ test("the final reveal has a key once the game is under way", async ({ page, add
   await page.keyboard.press("g");
   await expect(heading(page, "The circle")).toBeVisible();
   await deal(page);
-  await page.getByRole("button", { name: "Start the first night" }).click();
+  await page.getByRole("button", { name: "Go to night" }).click();
   await expect(page.locator(".side")).toHaveCount(0);
   await page.keyboard.press("5");
   await expect(page.getByRole("region", { name: "Characters", exact: true })).toBeVisible();
@@ -115,7 +116,8 @@ test("shortcuts are listed, and can be switched off for good", async ({ page, ad
   await expect(list).toBeVisible();
   await expectAccessible(page);
   await list.getByLabel("Use these shortcuts in this browser").uncheck();
-  await list.getByRole("button", { name: "Done" }).click();
+  await page.keyboard.press("Escape");
+  await expect(list).toBeHidden();
   await page.keyboard.press("2");
   await expect(heading(page, "Characters in play")).toBeVisible();
   await page.reload();
@@ -125,7 +127,8 @@ test("shortcuts are listed, and can be switched off for good", async ({ page, ad
   // The way back is still there.
   await page.getByRole("button", { name: "Keyboard shortcuts" }).click();
   await list.getByLabel("Use these shortcuts in this browser").check();
-  await list.getByRole("button", { name: "Done" }).click();
+  await page.keyboard.press("Escape");
+  await expect(list).toBeHidden();
   await page.keyboard.press("5");
   await expect(heading(page, "Characters in play")).toBeVisible();
 });

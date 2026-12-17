@@ -1,5 +1,5 @@
-//! What spectators write, and who receives it (User Story 8, FR-036, FR-037),
-//! and how storytellers like their votes (FR-017).
+//! What people write, and who receives it (User Story 8, FR-036, FR-037, FR-052
+//! to FR-057), and how storytellers like their votes (FR-017).
 
 mod support;
 
@@ -7,26 +7,28 @@ use chrono::Duration;
 use lots_types::ErrorCode;
 use lots_types::sessions::command::{Command, Warning};
 use lots_types::sessions::view::View;
-use lots_types::sessions::{NewMessage, Said, Told, VoteSettings};
+use lots_types::sessions::{NewMessage, Said, Talk, Told, VoteSettings};
 use serde_json::json;
 use support::live::Live;
 use support::{TestApp, error, refused};
 use uuid::Uuid;
 
+/// Writes where spectators and storytellers talk.
 async fn say(live: &mut Live, text: &str) -> Told {
-    let id = Uuid::now_v7();
-    say_again(live, id, text).await
+    say_to(live, Talk::Spectators, text).await
 }
 
-async fn say_again(live: &mut Live, id: Uuid, text: &str) -> Told {
-    let said = Said::Chat(NewMessage {
-        id,
-        chat: text.into(),
-    });
+async fn say_to(live: &mut Live, to: Talk, text: &str) -> Told {
+    say_again(live, Uuid::now_v7(), to, text).await
+}
+
+async fn say_again(live: &mut Live, id: Uuid, to: Talk, text: &str) -> Told {
+    let text = text.into();
+    let said = Said::Chat(NewMessage { id, to, text });
     live.send_text(&serde_json::to_string(&said).unwrap()).await;
     loop {
         match live.next().await.unwrap() {
-            Told::View { .. } | Told::Chat { .. } => {}
+            Told::View { .. } | Told::Chat { .. } | Told::Passed { .. } => {}
             answer => return answer,
         }
     }
@@ -84,12 +86,148 @@ async fn spectators_and_storytellers_talk_and_players_hear_nothing() {
     );
     // Leaving a seat opens it, and sitting down closes it.
     player.tell(Command::LeaveSeat).await;
-    assert_eq!(player.hears().await.1, ["Still here"]);
+    while player.hears().await.1 != ["Still here"] {}
     late.sit("P2").await;
     say(&mut spectator, "Good luck").await;
     assert!(late.heard.iter().all(|text| !text.contains("Good luck")));
     while !late.hears_nothing().await {}
     assert!(late.heard.iter().all(|text| !text.contains("Good luck")));
+}
+
+/// Everything that was said to someone, as they see it.
+fn all_said(live: &Live) -> Vec<(Talk, String, String)> {
+    let told = live.heard.iter();
+    let told = told.map(|text| serde_json::from_str(text).unwrap());
+    let mut all = Vec::new();
+    for told in told {
+        if let Told::Chat { afresh, messages } = told {
+            if afresh {
+                all.clear();
+            }
+            let messages = messages.into_iter();
+            all.extend(messages.map(|one| (one.talk, one.name, one.text)));
+        }
+    }
+    all
+}
+
+fn passed(live: &Live) -> Vec<(Uuid, Uuid, u32)> {
+    let told = live.heard.iter();
+    let told = told.filter_map(|text| match serde_json::from_str(text).unwrap() {
+        Told::Passed { from, to, length } => Some((from, to, length)),
+        _ => None,
+    });
+    told.collect()
+}
+
+fn mentions(live: &Live, text: &str) -> bool {
+    live.heard.iter().any(|heard| heard.contains(text))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn players_write_to_everyone_to_storytellers_and_to_those_beside_them() {
+    let app = TestApp::start().await;
+    let ada = app.signed_in("Ada").await;
+    let code = ada.start_session().await;
+    let mut board = ada.open(&code).await;
+    board.seat_players(5).await;
+    let (bo, bo_id) = app.member("Bo", "bo@example.com").await;
+    let (cy, cy_id) = app.member("Cy", "cy@example.com").await;
+    let (dee, dee_id) = app.member("Dee", "dee@example.com").await;
+    let (mut bo, mut cy, mut dee) = (
+        bo.open(&code).await,
+        cy.open(&code).await,
+        dee.open(&code).await,
+    );
+    // Bo and Cy sit beside each other, and Dee beside nobody.
+    let (one, two) = (bo.sit("P1").await, cy.sit("P2").await);
+    dee.sit("P4").await;
+    let eli = app.signed_in("Eli").await;
+    let mut spectator = eli.open(&code).await;
+    bo.sees(|view| matches!(view, View::Player(view) if !view.beside.is_empty()))
+        .await;
+    let beside: Vec<_> = bo.player().beside.iter().map(|one| one.person).collect();
+    assert_eq!(beside, [cy_id]);
+    assert!(dee.player().beside.is_empty());
+
+    let accepted = |told| assert!(matches!(told, Told::Accepted { .. }), "{told:?}");
+    let refused = |told| assert!(matches!(told, Told::Rejected { .. }), "{told:?}");
+    let with = |person| Talk::Player { person };
+    accepted(say_to(&mut bo, Talk::Everyone, "Hello all").await);
+    accepted(say_to(&mut bo, with(cy_id), "Just us two").await);
+    accepted(say_to(&mut bo, Talk::Storytellers, "A question").await);
+    accepted(say_to(&mut board, with(bo_id), "An answer").await);
+    refused(say_to(&mut dee, with(bo_id), "Psst").await);
+    refused(say_to(&mut bo, with(dee_id), "Psst").await);
+    refused(say_to(&mut spectator, Talk::Everyone, "Psst").await);
+    refused(say_to(&mut spectator, Talk::Storytellers, "Psst").await);
+    refused(say_to(&mut spectator, with(bo_id), "Psst").await);
+    refused(say_to(&mut board, Talk::Storytellers, "Psst").await);
+    let between = Talk::Between {
+        one: bo_id.min(cy_id),
+        other: bo_id.max(cy_id),
+    };
+    for live in [&mut board, &mut bo, &mut dee] {
+        refused(say_to(live, between, "Psst").await);
+    }
+    for live in [&mut board, &mut bo, &mut cy, &mut dee, &mut spectator] {
+        while !live.hears_nothing().await {}
+        assert!(!mentions(live, "Psst"));
+    }
+
+    let line = |talk, name: &str, text: &str| (talk, name.to_string(), text.to_string());
+    let all = line(Talk::Everyone, "Bo", "Hello all");
+    let now = |all: &(Talk, String, String)| vec![all.clone()];
+    assert_eq!(all_said(&dee), now(&all));
+    assert_eq!(all_said(&spectator), now(&all));
+    let direct = [all.clone(), line(with(bo_id), "Bo", "Just us two")];
+    assert_eq!(all_said(&cy), direct);
+    let own = [
+        all.clone(),
+        line(with(cy_id), "Bo", "Just us two"),
+        line(Talk::Storytellers, "Bo", "A question"),
+        line(Talk::Storytellers, "Ada", "An answer"),
+    ];
+    assert_eq!(all_said(&bo), own);
+    let asked = [
+        all.clone(),
+        line(between, "Bo", "Just us two"),
+        line(with(bo_id), "Bo", "A question"),
+        line(with(bo_id), "Ada", "An answer"),
+    ];
+    assert_eq!(all_said(&board), asked);
+    // Everyone sees that the two passed something, and nothing about the rest.
+    for live in [&board, &bo, &cy, &dee, &spectator] {
+        assert_eq!(passed(live), [(one, two, 11)]);
+    }
+
+    // It is the same for whoever comes back, and whoever comes after someone
+    // else in a seat gets none of it.
+    let app_bo = all_said(&bo);
+    for (one, hoped) in [(&ada, asked.to_vec()), (&eli, now(&all))] {
+        let mut again = one.open(&code).await;
+        while !again.hears_nothing().await {}
+        assert_eq!(all_said(&again), hoped);
+    }
+    assert_eq!(app_bo.len(), 4);
+    cy.tell(Command::LeaveSeat).await;
+    while !cy.hears_nothing().await {}
+    assert_eq!(all_said(&cy), now(&all));
+    // The seat still has the name of whoever left it.
+    spectator.sit("Cy").await;
+    while !spectator.hears_nothing().await {}
+    assert_eq!(all_said(&spectator), now(&all));
+    assert!(!mentions(&spectator, "Just us two"));
+    refused(say_to(&mut bo, with(cy_id), "Are you there?").await);
+
+    // After five minutes only storytellers still have theirs.
+    app.advance(Duration::minutes(6));
+    let mut again = ada.open(&code).await;
+    while !again.hears_nothing().await {}
+    assert_eq!(all_said(&again), asked);
+    let mut again = eli.open(&code).await;
+    while !again.hears_nothing().await {}
+    assert!(all_said(&again).is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -106,7 +244,7 @@ async fn messages_are_limited_and_end_with_the_game() {
     // One sent twice counts once.
     let id = Uuid::now_v7();
     for _ in 0..2 {
-        let answer = say_again(&mut there, id, &"\u{e9}".repeat(500)).await;
+        let answer = say_again(&mut there, id, Talk::Spectators, &"\u{e9}".repeat(500)).await;
         assert!(matches!(answer, Told::Accepted { .. }));
     }
     assert_eq!(board.hears().await.1.len(), 1);

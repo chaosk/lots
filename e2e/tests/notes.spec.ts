@@ -1,8 +1,8 @@
 // A player's own screen. FR-028 to FR-030 and FR-048 of
 // specs/003-remote-sessions.
 import type { Page } from "@playwright/test";
-import { sessionFor, seat, sitDown, startNight } from "./board";
-import { expect, test } from "./support";
+import { sessionFor, seat, showTab, sitDown, startNight } from "./board";
+import { expect, expectAccessible, test } from "./support";
 
 const SEATS = ["Seat 1", "Seat 2", "Cy", "Dee", "Eli", "Fen", "Gus", "Hal"];
 const panel = (page: Page) => page.getByRole("complementary", { name: "Controls" });
@@ -63,4 +63,20 @@ test("only a player of a team that is told bluffs has a list for them", async ({
   const theirs = page.getByRole("button", { name: "Bluffs", exact: true });
   if ((await theirs.getAttribute("aria-expanded")) === "false") await theirs.click();
   await expect(empty(page)).toHaveCount(2);
+});
+
+test("players read what a mutator does in its tray", async ({ page, address, guest }) => {
+  const code = await sessionFor(page, address, SEATS);
+  const [ada] = await sitDown(page, code, guest, ["Ada"], SEATS);
+  await showTab(page, "Mutators");
+  await page.getByRole("button", { name: /^Spring Tide / }).click();
+  await ada.getByRole("button", { name: "Mutators", exact: true }).click();
+  const tray = ada.getByRole("region", { name: "Mutators" });
+  const text = tray.getByText("Every second night, two players are lost instead of one.");
+  await expect(text).toHaveCount(0);
+  await tray.getByRole("button", { name: "Spring Tide" }).click();
+  await expect(text).toBeVisible();
+  await expectAccessible(ada);
+  await tray.getByRole("button", { name: "Spring Tide" }).click();
+  await expect(text).toHaveCount(0);
 });

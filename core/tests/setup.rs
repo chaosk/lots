@@ -125,6 +125,26 @@ fn shuffling_asks_only_after_setup() {
 }
 
 #[test]
+fn shuffling_leaves_numbered_seats_where_they_are() {
+    let mut orders = BTreeSet::new();
+    for luck in 0..20 {
+        let mut table = Table::with_luck(luck);
+        for name in ["A", "", "B", "C", "", "D"] {
+            table.tell(if name.is_empty() {
+                Command::AddEmptySeat
+            } else {
+                add(name)
+            });
+        }
+        table.tell(Command::ShuffleSeats);
+        let names = table.names();
+        assert_eq!((&*names[1], &*names[4]), ("Seat 1", "Seat 2"));
+        orders.insert(names);
+    }
+    assert!(orders.len() > 3, "{orders:?}");
+}
+
+#[test]
 fn clearing_seats_needs_confirmation() {
     let mut table = Table::dealt(6);
     assert_eq!(table.insist(Command::ClearSeats), [Warning::ClearsSeats]);

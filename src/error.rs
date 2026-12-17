@@ -48,8 +48,9 @@ fn status(code: ErrorCode) -> StatusCode {
     use ErrorCode::*;
     match code {
         SignedOut | FreshSignInNeeded => StatusCode::UNAUTHORIZED,
-        Blocked | NotAdmin | NameNeeded | SignUpsPaused | WrongOrigin | SessionLocked
-        | RemovedFromSession => StatusCode::FORBIDDEN,
+        Blocked | NotAdmin | NameNeeded | SignUpsPaused | WrongOrigin | RemovedFromSession => {
+            StatusCode::FORBIDDEN
+        }
         NotFound => StatusCode::NOT_FOUND,
         MethodInUse | LastMethod | LastAdmin | LibraryFull | TooManySessions | CodeTaken
         | ConfirmFirst | SessionFull => StatusCode::CONFLICT,

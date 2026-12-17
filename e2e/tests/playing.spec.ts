@@ -31,7 +31,7 @@ test("players see their own character once it is sent, and nobody else's", async
   await page.getByRole("combobox", { name: "Character" }).selectOption({ label: other });
   await expect(seat(page, "Ada")).toHaveAttribute("aria-label", new RegExp(`^Ada, ${other}`));
   // Something public comes after it, so it would have arrived by now.
-  await page.getByRole("button", { name: "Start the first night" }).click();
+  await page.getByRole("button", { name: "Go to night" }).click();
   await expect(ada.getByRole("heading", { name: "Night 1" })).toBeVisible();
   await expect(seat(ada, "Ada")).toHaveAttribute("aria-label", `Ada, your seat, ${hers}`);
 
@@ -39,7 +39,7 @@ test("players see their own character once it is sent, and nobody else's", async
   await seat(page, "Bo").click();
   await page.getByRole("button", { name: "Mark dead" }).click();
   await expect(seat(page, "Bo")).toHaveAttribute("aria-label", /death not announced/);
-  await page.getByRole("button", { name: "Start day 1" }).click();
+  await page.getByRole("button", { name: "Go to day" }).click();
   await expect(bo.getByRole("heading", { name: "Day 1" })).toBeVisible();
   for (const them of [ada, bo, wes]) await expect(seat(them, "Bo")).not.toHaveAttribute("aria-label", /dead/);
   await page.getByRole("button", { name: "Announce Bo's death" }).click();
@@ -71,7 +71,7 @@ test("a storyteller who forgot to send the characters is reminded", async ({ pag
   const code = await sessionFor(page, address, SEATS);
   const [ada] = await sitDown(page, code, guest, ["Ada"], SEATS);
   await deal(page);
-  await page.getByRole("button", { name: "Start the first night" }).click();
+  await page.getByRole("button", { name: "Go to night" }).click();
   await page.getByRole("button", { name: "Send characters" }).click();
   await expect(page.getByRole("button", { name: "Send characters" })).toHaveCount(0);
   await expect(seat(ada, "Ada")).toHaveAttribute("aria-label", /^Ada, your seat, \w/);

@@ -1,5 +1,6 @@
 //! Questions that need an answer before anything happens.
 
+use leptos::ev::MouseEvent;
 use leptos::html::Dialog;
 use leptos::prelude::*;
 use lots_types::sessions::command::Warning;
@@ -7,12 +8,15 @@ use uuid::Uuid;
 
 use super::desk::Desk;
 
-/// A dialog that is open while `open` is. Escape closes it.
+/// A dialog that is open while `open` is. Escape and pressing beside it close it.
 #[component]
 pub fn Ask(
     #[prop(into)] open: Signal<bool>,
     #[prop(into)] close: Callback<()>,
     #[prop(default = "Confirm")] label: &'static str,
+    /// Whether it asks nothing, so that it has no buttons that close it.
+    #[prop(optional)]
+    plain: bool,
     children: ChildrenFn,
 ) -> impl IntoView {
     let element = NodeRef::<Dialog>::new();
@@ -33,9 +37,51 @@ pub fn Ask(
             close.run(());
         }
     };
+    // The space around a dialog belongs to it too. Both ends of a press count, so
+    // that selecting text in it doesn't.
+    let beside = move |event: &MouseEvent| {
+        let frame = element
+            .get_untracked()
+            .map(|dialog| dialog.get_bounding_client_rect());
+        let on_it = event.target() == event.current_target();
+        let (x, y) = (f64::from(event.client_x()), f64::from(event.client_y()));
+        on_it
+            && frame.is_some_and(|frame| {
+                !((frame.left()..=frame.right()).contains(&x)
+                    && (frame.top()..=frame.bottom()).contains(&y))
+            })
+    };
+    let began_beside = StoredValue::new(false);
+    let released = move |event: MouseEvent| {
+        if began_beside.get_value() && beside(&event) {
+            close.run(());
+        }
+    };
     view! {
-        <dialog node_ref=element on:close=cancelled aria-label=label>
-            <Show when=move || open.get()>{children()}</Show>
+        <dialog
+            node_ref=element
+            aria-label=label
+            on:close=cancelled
+            on:mousedown=move |event| began_beside.set_value(beside(&event))
+            on:click=released
+        >
+            <Show when=move || open.get()>
+                {children()}
+                // For those who can't press beside it. It shows once the keyboard
+                // is on it.
+                {plain
+                    .then(|| {
+                        view! {
+                            <button
+                                type="button"
+                                class="quiet unseen"
+                                on:click=move |_| close.run(())
+                            >
+                                "Close"
+                            </button>
+                        }
+                    })}
+            </Show>
         </dialog>
     }
 }

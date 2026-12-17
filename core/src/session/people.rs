@@ -2,7 +2,7 @@
 
 use uuid::Uuid;
 
-use super::{Access, Outcome, Person, SEAT_KEPT_MS, Session};
+use super::{Access, Beside, Outcome, Person, SEAT_KEPT_MS, Session};
 use crate::command::{Command, Rejection};
 use crate::game::{Game, Given};
 use crate::part::Part;
@@ -13,7 +13,7 @@ impl Session {
     pub fn enter(&self, who: Uuid, now: i64) -> Option<Self> {
         let mut session = self.clone();
         if !self.people.contains_key(&who) {
-            if self.locked || self.removed.contains(&who) {
+            if self.removed.contains(&who) {
                 return None;
             }
             session.put(who, Part::Spectator, now);
@@ -40,6 +40,30 @@ impl Session {
         tellers
             .any(|(_, person)| person.part == Part::Storyteller)
             .then_some(session)
+    }
+
+    /// The players right beside a player, whom they can write to. An empty seat
+    /// there isn't passed over, and neither is a dead player.
+    pub fn beside(&self, who: Uuid) -> Vec<Beside> {
+        let Some(Part::Player { seat }) = self.part_of(who) else {
+            return Vec::new();
+        };
+        let seats = &self.game.seats;
+        let count = seats.len();
+        let Some(at) = seats.iter().position(|one| one.id == seat) else {
+            return Vec::new();
+        };
+        let mut places = vec![(at + count - 1) % count, (at + 1) % count];
+        places.dedup();
+        places
+            .into_iter()
+            .filter(|place| *place != at)
+            .filter_map(|place| {
+                let seat = seats[place].id;
+                let person = self.sitter(seat)?;
+                Some(Beside { seat, person })
+            })
+            .collect()
     }
 
     /// Storytellers, the longest-serving first.
@@ -97,7 +121,6 @@ impl Session {
                 let sitter = self.sitter(*seat).ok_or(Rejection::NotHere)?;
                 self.put(sitter, Part::Spectator, now);
             }
-            Lock { locked } => self.locked = *locked,
             RemovePerson { person } => {
                 part(self, person)?;
                 if *person == who {

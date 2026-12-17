@@ -43,7 +43,7 @@ const lots = (address: string, database: string, settings: Record<string, string
   },
 });
 
-const remote = /(sessions|joining|playing|voting|coming-back|notes|storytellers|reveal|spectators|pictures)\.spec\.ts$/;
+const remote = /(sessions|joining|playing|voting|coming-back|notes|storytellers|reveal|spectators|text|pictures)\.spec\.ts$/;
 
 export default defineConfig({
   testDir: "tests",
@@ -51,7 +51,12 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   reporter: "list",
-  use: { baseURL: main, trace: "retain-on-failure" },
+  use: {
+    baseURL: main,
+    trace: "retain-on-failure",
+    // Nothing slides or fades, except in the tests about that.
+    contextOptions: { reducedMotion: "reduce" },
+  },
   projects: [
     { name: "desktop", use: { browserName: "chromium", viewport: { width: 1280, height: 800 } } },
     {

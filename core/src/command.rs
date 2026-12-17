@@ -168,10 +168,6 @@ pub enum Command {
     FreeSeat {
         seat: Uuid,
     },
-    /// Keeps newcomers out, or lets them in again.
-    Lock {
-        locked: bool,
-    },
     RemovePerson {
         person: Uuid,
     },

@@ -117,8 +117,7 @@ async fn a_private_note_reaches_only_its_writers_devices() {
     let said = || Says::Custom {
         text: "lies a lot".into(),
     };
-    laptop.next().await.unwrap();
-    while !board.hears_nothing().await {}
+    while !laptop.hears_nothing().await || !board.hears_nothing().await {}
     phone.tell(Command::AddNote { seat, says: said() }).await;
     laptop.next().await.unwrap();
     assert_eq!(laptop.player().own.suspicions[&seat].notes[0].says, said());

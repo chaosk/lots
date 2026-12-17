@@ -123,6 +123,20 @@ Every story depends on this phase. Afterwards the storyteller's board works as b
 - [X] T053 Update contracts/, data-model.md, quickstart.md and `SELF-HOSTING.md` to match what was built
 - [X] T054 Run the quickstart in Chromium and WebKit, with its real waits and a restart during a vote
 
+## Phase 12: Less about the code (added after trying it out)
+
+- [X] T055 [US1] Remove locking (FR-004) from `core/src/session/`, `types/src/lib.rs`, `src/sessions/live.rs` and `app/src/board/about.rs`, and put copying the link and changing the code beside the code
+
+## Phase 13: Text in one pane (added after trying it out)
+
+**Independent test**: A player writes to everyone, to the player beside them and to the storyteller, and each message reaches only those it is for.
+
+- [X] T056 [P] [US8] Write failing tests for who receives which message, following `data-model.md` Message.channel, in `tests/chat.rs`, and for who sits beside whom in `core/tests/parts.rs`
+- [X] T057 [US8] Keep whom a message is for (FR-052 to FR-057) in `migrations/20261222090000_texts/`, `src/sessions/chat.rs` and `src/sessions/live.rs`
+- [X] T058 [US8] Show every conversation as a tab in a tray on the left (FR-052) in `app/src/board/chat.rs` and `trays.rs`
+- [X] T059 [US8] Show a message passing between two seats (FR-055) in `app/src/board/circle.rs`
+- [X] T060 [US8] Test text in `e2e/tests/text.spec.ts`
+
 ## Order
 
 ```text

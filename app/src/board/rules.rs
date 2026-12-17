@@ -2,7 +2,6 @@
 
 use leptos::prelude::*;
 use lots_types::sessions::VoteSettings;
-use lots_types::sessions::command::Command;
 use lots_types::sessions::content::About;
 use lots_types::sessions::game::Phase;
 
@@ -65,6 +64,7 @@ pub fn Rules() -> impl IntoView {
     let desk: Desk = expect_context();
     let content = desk.content();
     let setting_up = desk.part(|board| board.phase == Phase::Setup);
+    let ended = Memo::new(move |_| desk.ended());
     if content.is_none() {
         return view! {
             <FilesPanel/>
@@ -98,15 +98,8 @@ pub fn Rules() -> impl IntoView {
         {listed("Not supported yet", &content.unsupported)}
         <Pace/>
         <Show when=move || !setting_up.get()>
-            <details>
-                <summary>"Start over, or change the files"</summary>
-                <button
-                    type="button"
-                    class="quiet"
-                    on:click=move |_| desk.send(Command::StartAnotherGame)
-                >
-                    "Start another game with the same files"
-                </button>
+            <details open=ended>
+                <summary>"Change the files"</summary>
                 <FilesPanel/>
             </details>
         </Show>

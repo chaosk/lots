@@ -116,26 +116,49 @@ pub enum Said {
     Chat(NewMessage),
 }
 
-/// Something to say among spectators and storytellers.
+/// Who someone writes with, as they see it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum Talk {
+    /// Players and storytellers write, and spectators read along.
+    Everyone,
+    /// Spectators and storytellers. Players don't know about it.
+    Spectators,
+    /// One player with all storytellers, as that player sees it.
+    Storytellers,
+    /// For a player, someone beside them. For a storyteller, any player, and the
+    /// other storytellers read it too.
+    Player { person: Uuid },
+    /// What two players write to each other, as storytellers read it. Nobody
+    /// writes here.
+    Between { one: Uuid, other: Uuid },
+}
+
+/// Something to write.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NewMessage {
     /// Chosen by the browser, like a command's, and answered the same way.
     pub id: Uuid,
-    pub chat: String,
+    pub to: Talk,
+    pub text: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChatMessage {
     pub id: Uuid,
+    pub talk: Talk,
     pub from: Uuid,
     pub name: String,
+    /// The name of the other one, if `talk` is with one person, or of both
+    /// players.
+    pub with: Option<String>,
     pub text: String,
     /// In milliseconds since 1970.
     pub at: i64,
 }
 
 pub const CHAT_MAX: usize = 500;
-/// How long spectators see a message.
+/// How long everyone but storytellers sees a message.
 pub const CHAT_SHOWN_MS: i64 = 5 * 60_000;
 
 /// How someone likes the votes they run.
@@ -185,11 +208,18 @@ pub enum Told {
         content: String,
         view: View,
     },
-    /// New messages among spectators and storytellers. `afresh` means that
-    /// these are all there are.
+    /// New messages that this person may read. `afresh` means that these are all
+    /// there are.
     Chat {
         afresh: bool,
         messages: Vec<ChatMessage>,
+    },
+    /// A player wrote to the one beside them. Everyone sees that, between which
+    /// seats, and how long it was, but not what it said.
+    Passed {
+        from: Uuid,
+        to: Uuid,
+        length: u32,
     },
     Pong {
         ping: i64,

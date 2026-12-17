@@ -1,0 +1,10 @@
+DELETE FROM messages WHERE channel <> 'spectators';
+DROP INDEX messages_with;
+ALTER TABLE messages DROP CONSTRAINT messages_with_check, DROP COLUMN with_id, DROP COLUMN channel;
+ALTER TABLE messages RENAME CONSTRAINT messages_body_check TO spectator_messages_body_check;
+ALTER TABLE messages RENAME CONSTRAINT messages_session_id_fkey TO spectator_messages_session_id_fkey;
+ALTER TABLE messages RENAME CONSTRAINT messages_account_id_fkey TO spectator_messages_account_id_fkey;
+ALTER INDEX messages_account RENAME TO spectator_messages_account;
+ALTER INDEX messages_session RENAME TO spectator_messages_session;
+ALTER INDEX messages_pkey RENAME TO spectator_messages_pkey;
+ALTER TABLE messages RENAME TO spectator_messages;

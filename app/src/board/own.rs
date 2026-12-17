@@ -21,7 +21,7 @@ pub fn Beliefs(id: Uuid) -> impl IntoView {
         Memo::new(move |_| seat.with(|seat| seat.as_ref().and_then(|seat| seat.character.clone())));
     let alignment =
         Memo::new(move |_| seat.with(|seat| seat.as_ref().and_then(|seat| seat.alignment)));
-    // Everyone knows what a traveller is, and what the final reveal has shown.
+    // Everyone knows what a traveller is.
     let known =
         Memo::new(move |_| seat.with(|seat| seat.as_ref().is_some_and(|seat| seat.traveller)));
     let think = move |character: Option<String>, alignment| {
@@ -93,13 +93,17 @@ pub fn Beliefs(id: Uuid) -> impl IntoView {
         </div>
         <Markers seat=id/>
         <Show when=move || mine.get()>
-            <button
-                type="button"
-                class="danger"
-                on:click=move |_| desk.send(Command::LeaveSeat)
-            >
-                "Leave your seat"
-            </button>
+            <LeaveSeat/>
         </Show>
+    }
+}
+
+#[component]
+pub fn LeaveSeat() -> impl IntoView {
+    let desk: Desk = expect_context();
+    view! {
+        <button type="button" class="danger" on:click=move |_| desk.send(Command::LeaveSeat)>
+            "Leave your seat"
+        </button>
     }
 }

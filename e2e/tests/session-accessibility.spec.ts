@@ -13,7 +13,7 @@ test("what players and spectators see passes automated checks", async ({ page, a
   await wes.goto("/");
   await expectAccessible(wes);
   await wes.goto(`/sessions/${code}`);
-  await wes.getByRole("button", { name: /^Spectators/ }).click();
+  await wes.getByRole("button", { name: /^Text/ }).click();
   await wes.getByRole("textbox", { name: "Message" }).fill("Hello");
   await wes.keyboard.press("Enter");
   await expect(wes.getByRole("log")).toContainText("Hello");
@@ -52,7 +52,7 @@ test("what players and spectators see passes automated checks", async ({ page, a
   await page.getByRole("button", { name: "Session", exact: true }).click();
   const session = page.getByRole("dialog", { name: "This session" });
   await session.getByText("Ada", { exact: true }).click();
-  await session.getByText("Change the code").click();
+  await session.getByRole("button", { name: "Change the code" }).click();
   await expectAccessible(page);
   await session.getByRole("button", { name: "Remove from the session" }).click();
   await expect(ada.getByRole("heading", { name: "You were removed from this session" })).toBeVisible();
@@ -73,9 +73,9 @@ test("someone sits down, votes and leaves with the keyboard alone", async ({ pag
   await tabTo(ada, "button", /^Raise hand$/);
   await ada.keyboard.press("Enter");
   await expect(seat(page, "Ada")).toHaveAttribute("aria-label", /, voting/);
-  await tabTo(ada, "button", /^Leave session|^Leave$/);
+  await tabTo(ada, "button", "Session");
   await ada.keyboard.press("Enter");
-  await tabTo(ada, "button", "Leave");
+  await tabTo(ada, "button", "Leave session");
   await ada.keyboard.press("Enter");
   await ada.waitForURL("/");
 });

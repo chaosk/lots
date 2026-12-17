@@ -29,8 +29,7 @@ The storyteller shares a link. People open it, watch as spectators and sit down 
 5. **Given** two spectators choose the same seat at the same moment, **When** both requests arrive, **Then** one sits down and the other is told that the seat is taken.
 6. **Given** a player, **When** they leave their seat, **Then** they become a spectator and the seat is empty.
 7. **Given** the storyteller changes the session code, **When** someone new uses the old one, **Then** it looks the same as a code that never existed, and people already in the game stay.
-8. **Given** the storyteller locks the game, **When** someone new opens the link, **Then** they cannot enter, but people already in the game can still reconnect.
-9. **Given** the storyteller removes someone, **When** that person opens the link again, **Then** they cannot enter unless the storyteller lets them back in.
+8. **Given** the storyteller removes someone, **When** that person opens the link again, **Then** they cannot enter unless the storyteller lets them back in.
 
 ---
 
@@ -148,24 +147,27 @@ Everyone watches the final reveal, then the same group can start another game.
 2. **Given** the reveal is open, **When** the storyteller selects a seat, **Then** everyone sees that seat's true character from the board. Characters not yet shown are not sent.
 3. **Given** the reveal is open, **When** the storyteller reveals the winner, **Then** everyone sees the winning side.
 4. **Given** some characters have been shown, **When** the storyteller cancels, **Then** the game continues and the app stops showing them.
-5. **Given** the reveal is finished, **When** anyone in the game looks at it, **Then** they see every player's character and the winning side.
+5. **Given** the reveal is finished, **When** anyone in the game looks at it, **Then** they are back at the circle, and see every player's character and the winning side. Players still have their own notes, but no guesses.
 6. **Given** a finished game, **When** the storyteller starts another, **Then** people keep their places and the link still works, while characters, deaths, votes, markers and private notes are cleared for everyone.
 
 ---
 
-### User Story 8 - Chat as spectators (Priority: P3)
+### User Story 8 - Write to each other (Priority: P3)
 
-Spectators talk to each other, and to storytellers, in a text chat that players cannot see.
+Text messages are in one pane with a tab for each conversation: everyone, spectators, and one with each person there are messages with. Spectators talk to each other, and to storytellers, where players cannot see it. Players write to everyone, to the players beside them, and to the storyteller.
 
-**Why this priority**: It makes watching more fun, but no game depends on it.
+**Why this priority**: It makes watching more fun and allows a quiet word between neighbours, but groups can play without it.
 
-**Independent Test**: Send messages as a spectator, then sit down and confirm that the chat is gone.
+**Independent Test**: Send messages as a spectator, then sit down and confirm that the chat is gone. As a player, write to the player beside you and confirm that others see only that a message was passed.
 
 **Acceptance Scenarios**:
 
 1. **Given** a spectator, **When** they send a message, **Then** every spectator and storyteller sees it, and no player receives it or any sign of it.
 2. **Given** a spectator sits down, **When** the seat is theirs, **Then** the chat closes and they receive nothing more from it.
 3. **Given** a player leaves their seat, **When** they become a spectator, **Then** they can read and write in the chat.
+4. **Given** a player writes to the player beside them, **When** the message is sent, **Then** only those two and the storytellers receive it, and everyone else only sees a message pass between the two seats.
+5. **Given** two players who aren't beside each other, **When** one looks for a way to write to the other, **Then** there is none, and the server refuses such a message.
+6. **Given** a player writes to the storyteller, **When** there are several storytellers, **Then** all of them receive it and any can answer.
 
 ---
 
@@ -197,7 +199,6 @@ Spectators see no characters. One can ask to see the board, and then watches the
 - **A disconnected player during a vote**: the pointer treats them like everyone else, and their last confirmed choice counts.
 - **A hand raised just as the pointer leaves**: the server's order decides, and the player sees what counted.
 - **Seats cleared or removed**: their players become spectators.
-- **The game is locked while a spectator is disconnected**: they can still reconnect.
 - **A storyteller is removed, blocked or deletes their account**: the other storytellers carry on. If none is left, see FR-039.
 - **The last storyteller leaves while others remain**: the others stay and see how long is left. If a storyteller returns within 15 minutes, the game carries on. Otherwise the session is deleted, and the others are taken out and told that the game ended because no storyteller came back.
 - **Someone reconnects after the session was deleted**: their open page says that the game no longer exists.
@@ -214,8 +215,8 @@ Spectators see no characters. One can ask to see the board, and then watches the
 - **FR-001**: Each session MUST be reached by its code, from feature 002. Prefilled codes are random and impractical to guess. Attempts to enter MUST be limited, and a storyteller who chooses a short or common code MUST be told that others could guess it. There MUST be no list or search of other people's games.
 - **FR-002**: Only people who are signed in and have chosen a display name MUST be able to enter. Anyone else MUST be taken through sign-in or sign-up and then to the game.
 - **FR-003**: A person who opens the link MUST enter as a spectator, and MUST be able to sit in any empty seat without approval.
-- **FR-004**: Storytellers MUST be able to change the session code, lock and unlock the game, remove a person, and let them back in.
-- **FR-005**: A wrong, replaced or deleted code MUST give the same answer. A locked game or a removal MUST be explained without giving anything else away.
+- **FR-004**: Storytellers MUST be able to change the session code, remove a person, and let them back in.
+- **FR-005**: A wrong, replaced or deleted code MUST give the same answer. A removal MUST be explained without giving anything else away.
 - **FR-006**: The system MUST limit how many games one account can have open to others, and how many people one game can hold.
 - **FR-041**: Sessions are temporary. The system MUST delete a session, with its game, notes, chat and link, once no storyteller has been connected for 15 minutes, whether or not others are still there. Leaving, closing the page and losing the connection count the same. A server restart MUST NOT reset a countdown that is already running. If a storyteller was connected until the restart, the countdown starts then. Either way, storytellers MUST get at least one minute after the restart to return. Everyone still connected MUST see how long is left.
 - **FR-042**: When a session is deleted, everyone still in it MUST be taken out to a page that says why in plain words: the storyteller did not come back, or the storyteller closed the session. Someone removed from a session MUST be told that instead. The page MUST offer a way back to the front page.
@@ -266,13 +267,19 @@ Spectators see no characters. One can ask to see the board, and then watches the
 
 **Reveal and next game**
 
-- **FR-034**: Each step of the final reveal MUST appear to everyone as it happens. The winner and unrevealed characters MUST NOT be sent early.
+- **FR-034**: Each step of the final reveal MUST appear to everyone as it happens. The winner and unrevealed characters MUST NOT be sent early. Once it is finished, everyone MUST return to the normal screen, with the true characters in place of what players guessed.
 - **FR-035**: Storytellers MUST be able to start another game with the same people, places and link.
 
-**Spectator chat**
+**Text**
 
 - **FR-036**: Spectators MUST have a text chat. Players MUST NOT receive it or any sign of it. Messages are shown as plain text and limited in length and rate. Spectators MUST see only the last 5 minutes: older messages disappear, and are not sent to anyone who enters later.
 - **FR-037**: Storytellers MUST be able to read and write in the spectator chat, and spectators MUST be told that storytellers can read it. Storytellers see the messages of the whole game.
+- **FR-052**: Text MUST be in a tray on the left of the circle, like those of FR-067 and FR-068 in feature 002, which T also opens and closes. It has a tab for everyone, one for spectators (FR-036) for those who have it, and one with each person there are messages with or who was just chosen. Its edge and its tabs MUST show how many messages are new. A storyteller who is alone in the session doesn't have it.
+- **FR-053**: Players and storytellers MUST be able to write to everyone. Spectators read it and MUST NOT be able to write there.
+- **FR-054**: A player MUST be able to write to the players right beside them, by day and by night, and to nobody else among the players. Empty seats and dead players are not skipped. Only the two and the storytellers MUST receive the message. Storytellers read it in a tab for those two, where they cannot write, and the players MUST be told that storytellers read it.
+- **FR-055**: Everyone MUST see that a message passes between two players, from which seat to which, but not what it says. Longer messages look larger and stay visible for longer. This is a public signal of the game.
+- **FR-056**: A player MUST be able to write to the storyteller, and a storyteller to any player. All storytellers share one conversation with each player, and no other player receives it or any sign of it.
+- **FR-057**: FR-036's limits apply to all text: 5 minutes for everyone but storytellers, plain text, and limits on length and rate. A new game removes all of it.
 
 **Board access for spectators**
 
@@ -299,7 +306,11 @@ Spectators see no characters. One can ask to see the board, and then watches the
 | Keep private notes | No, the board is shared | Yes | No | No |
 | Sit in an empty seat | After stepping down | After leaving their seat | Yes, unless given board access in this game | No |
 | Read and write in the spectator chat | Yes | No | Yes | No |
-| Change the session code, lock the session, remove people | Yes | No | No | No |
+| Write to everyone | Yes | Yes | No, only read | No |
+| Write to one player | Any player | Only those beside them | No | No |
+| Read what two players write to each other | Yes | Only their own | No | No |
+| Write to the storyteller | - | Yes | In the spectator chat | No |
+| Change the session code, remove people | Yes | No | No | No |
 | Invite a storyteller, or let a spectator see the board | Yes | No | No | No |
 | Delete the game | Owner only | No | No | No |
 
@@ -313,7 +324,7 @@ Spectators see no characters. One can ask to see the board, and then watches the
 - **Occupant**: The person in a seat, whether they are connected, and since when they have been away.
 - **Player's screen**: One person's private record of their own character and alignment and their notes on other seats.
 - **Live vote**: A nomination in progress, with the pointer's position, speed, each choice and whether it is locked.
-- **Spectator message**: Text, its writer and when it was sent.
+- **Message**: Text, its writer, whom it is for and when it was sent.
 
 ## Success Criteria *(mandatory)*
 
@@ -330,9 +341,9 @@ Spectators see no characters. One can ask to see the board, and then watches the
 
 ## Assumptions
 
-- Voice, video, night communication and neighbour text are separate features (004 to 006). Until then, groups talk in another app, and storytellers pass on night information there.
+- Voice, video and night communication are separate features (004 and 005). Until then, groups talk in another app, and storytellers pass on night information there.
 - Storytellers who are away keep their part, so they can return to the board while the session exists.
-- Nobody can delete spectator messages. Storytellers can remove a person from the session.
+- Nobody can delete messages. Storytellers can remove a person from the session.
 - The session keeps its code and people from one game to the next. The owner has not confirmed this.
 - Characters are sent as they stand on the board at that moment. To show a player a different character from their true one, the storyteller sends that character first and corrects the board afterwards.
 - Seeing each other's raised hands is part of the game, so they are public. Secret votes come with traits (007).

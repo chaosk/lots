@@ -65,10 +65,12 @@ async fn sessions_from_before_there_were_people_still_open() {
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     let mut db = app.db().await;
     for step in [
+        include_str!("../migrations/20261222090000_texts/down.sql"),
         include_str!("../migrations/20261221090000_sessions/down.sql"),
         include_str!("../migrations/20261220090000_people/down.sql"),
         include_str!("../migrations/20261220090000_people/up.sql"),
         include_str!("../migrations/20261221090000_sessions/up.sql"),
+        include_str!("../migrations/20261222090000_texts/up.sql"),
     ] {
         db.batch_execute(step).await.unwrap();
     }
@@ -78,7 +80,7 @@ async fn sessions_from_before_there_were_people_still_open() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_newest_migration_can_be_taken_back() {
+async fn the_newest_migrations_can_be_taken_back() {
     use diesel_async::SimpleAsyncConnection;
     let app = TestApp::start().await;
     let ada = app.signed_in("Ada").await;
@@ -92,18 +94,28 @@ async fn the_newest_migration_can_be_taken_back() {
                AND tgrelid IN (SELECT oid FROM pg_class WHERE relnamespace = current_schema()::regnamespace)
         ) AS all_names";
     let mut seen = Vec::new();
+    let old_message = "INSERT INTO spectator_messages
+        SELECT gen_random_uuid(), id, owner_id, 'From before', now() FROM sessions";
+    let texts = include_str!("../migrations/20261222090000_texts/up.sql");
     for step in [
         "",
+        include_str!("../migrations/20261222090000_texts/down.sql"),
         include_str!("../migrations/20261221090000_sessions/down.sql"),
         include_str!("../migrations/20261221090000_sessions/up.sql"),
+        &format!("{old_message}; {texts}"),
     ] {
         db.batch_execute(step).await.unwrap();
         let found: Column = diesel::sql_query(names).get_result(&mut db).await.unwrap();
         seen.push(found.described);
     }
-    assert!(seen[1].contains("room_members_pkey") && seen[1].contains("session_ended"));
+    assert!(seen[1].contains("spectator_messages_pkey"));
+    assert!(!seen[0].contains("spectator_messages"), "{}", seen[0]);
+    assert!(seen[2].contains("room_members_pkey") && seen[2].contains("session_ended"));
     assert!(!seen[0].contains("room"), "{}", seen[0]);
-    assert_eq!(seen[0], seen[2]);
-    // The same device is still signed in, and the session still opens.
-    ada.open(&session).await;
+    assert_eq!(seen[1], seen[3]);
+    assert_eq!(seen[0], seen[4]);
+    // The same device is still signed in, the session still opens, and what
+    // spectators wrote is still there.
+    let mut board = ada.open(&session).await;
+    assert_eq!(board.hears().await, (true, vec!["From before".into()]));
 }

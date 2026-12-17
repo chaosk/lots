@@ -97,30 +97,6 @@ async fn two_people_never_share_a_seat() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_locked_session_lets_only_its_own_people_back() {
-    let app = TestApp::start().await;
-    let (ada, bo, cy) = (
-        app.signed_in("Ada").await,
-        app.signed_in("Bo").await,
-        app.signed_in("Cy").await,
-    );
-    let code = ada.start_session().await;
-    let mut board = ada.open(&code).await;
-    let there = bo.open(&code).await;
-    board.tell(Command::Lock { locked: true }).await;
-    refused(
-        403,
-        ErrorCode::SessionLocked,
-        error(cy.enter(&code).await).await,
-    );
-    assert!(sessions(&cy).await.is_empty());
-    there.leave().await;
-    bo.open(&code).await;
-    board.tell(Command::Lock { locked: false }).await;
-    cy.open(&code).await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn someone_removed_is_told_and_stays_out() {
     let app = TestApp::start().await;
     let (ada, _) = app.member("Ada", "ada@example.com").await;

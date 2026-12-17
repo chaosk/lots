@@ -93,12 +93,12 @@ saved before it is confirmed, and each person gets a whole view when theirs chan
 - **Rationale**: The owner wants a code that people can choose and say aloud. One address for everyone
   is simpler than a separate link for joining.
 - **Guessing**: A random code has about 40 bits, and each account gets 30 attempts an hour, so finding
-  one is impractical. A chosen code can be easy to guess. The app says so, and the storyteller can lock
-  the session. A code gives entry as a spectator only.
+  one is impractical. A chosen code can be easy to guess. The app says so, and the storyteller can
+  change it or remove someone. A code gives entry as a spectator only.
 - **Previews**: Chat apps fetch links to preview them. The page looks the same for every code until
   someone signed in enters, so they learn nothing.
 - **Alternatives considered**: A separate 128-bit link beside the code (safer with easy codes, but two
-  ways in to explain and to lock).
+  ways in to explain).
 - **After signing in**: Feature 001 must bring people back to the link. Discord sign-in already accepts
   a return path. Email sign-in needs one too, stored with the link it sends, so it works even when
   the email is opened on another device.
@@ -112,11 +112,13 @@ saved before it is confirmed, and each person gets a whole view when theirs chan
   rehearsal.
 - **Alternatives considered**: A table for each (several things to keep in step with the live session).
 
-## Spectator chat
+## Text
 
-- **Decision**: Its own table, sent as separate messages. Spectators get the last 5 minutes, and
-  storytellers the last 200 messages of the game.
-- **Rationale**: Chat grows, and is not part of the game's state.
+- **Decision**: One table for every conversation, sent as separate messages. Spectators and players
+  get the last 5 minutes, and storytellers the last 500 messages of the game. One function decides
+  who sees a message, for new ones and for history.
+- **Rationale**: Chat grows, and is not part of the game's state. One place to decide means that a
+  private message can't reach someone through one way but not the other.
 
 ## Several servers
 

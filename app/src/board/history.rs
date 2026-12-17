@@ -38,18 +38,9 @@ pub fn History() -> impl IntoView {
             .collect_view()
     };
     view! {
-        <Ask open=desk.history close=move |()| desk.history.set(false) label="Vote history">
+        <Ask open=desk.history close=move |()| desk.history.set(false) label="Vote history" plain=true>
             <div class="past">
-                <header>
-                    <h2>"Vote history"</h2>
-                    <button
-                        type="button"
-                        class="quiet"
-                        on:click=move |_| desk.history.set(false)
-                    >
-                        "Close"
-                    </button>
-                </header>
+                <h2>"Vote history"</h2>
                 <Show
                     when=move || !votes.with(Vec::is_empty)
                     fallback=|| view! { <p>"No nominations yet."</p> }

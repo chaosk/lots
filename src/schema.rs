@@ -124,12 +124,14 @@ diesel::table! {
 }
 
 diesel::table! {
-    spectator_messages (id) {
+    messages (id) {
         id -> Uuid,
         session_id -> Uuid,
         account_id -> Uuid,
         body -> Text,
         sent_at -> Timestamptz,
+        channel -> Text,
+        with_id -> Nullable<Uuid>,
     }
 }
 
@@ -148,6 +150,4 @@ diesel::allow_tables_to_appear_in_same_query!(email_links, sign_in_methods);
 diesel::joinable!(library -> content (content_hash));
 diesel::allow_tables_to_appear_in_same_query!(content, library, sessions);
 diesel::joinable!(session_members -> sessions (session_id));
-diesel::joinable!(spectator_messages -> accounts (account_id));
-diesel::allow_tables_to_appear_in_same_query!(spectator_messages, accounts);
 diesel::allow_tables_to_appear_in_same_query!(session_members, sessions);

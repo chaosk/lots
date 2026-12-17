@@ -8,7 +8,7 @@ use lots_types::sessions::game::{Change, Phase, VoteKind, VoteState};
 use lots_types::sessions::view::Board;
 use uuid::Uuid;
 
-use super::desk::{Desk, Nominating, find};
+use super::desk::{Desk, Nominating, find, side_name};
 use super::seen::Kind;
 
 /// Deaths and returns that nobody else knows about yet, to announce by day.
@@ -234,7 +234,7 @@ fn may_vote(board: &Board, seat: Uuid) -> bool {
 }
 
 /// Between nominations: what the storyteller still has to announce, how the last
-/// vote went, or what a newcomer can do.
+/// vote went, or what a newcomer can do. Afterwards, which side has won.
 #[component]
 pub fn Idle() -> impl IntoView {
     let desk: Desk = expect_context();
@@ -245,11 +245,27 @@ pub fn Idle() -> impl IntoView {
         desk.kind == Kind::Spectator && !desk.you().has_seen_the_board && free
     });
     view! {
+        <Winner/>
         {desk.runs().then(|| view! { <Waiting/> })}
         <Show when=move || can_sit.get()>
             <small>"Select an empty seat to sit down"</small>
         </Show>
         <LastVote/>
+    }
+}
+
+/// Once everyone has been shown.
+#[component]
+pub fn Winner() -> impl IntoView {
+    let desk: Desk = expect_context();
+    let winner = desk.part(|board| board.reveal.as_ref().and_then(|reveal| reveal.winner));
+    move || {
+        winner.get().map(|side| {
+            view! {
+                <strong class="winner">{side_name(side)}</strong>
+                <span>"has won"</span>
+            }
+        })
     }
 }
 

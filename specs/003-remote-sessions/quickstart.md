@@ -25,13 +25,15 @@ without an account. Use the files in `content/example/`.
 12. **Restart the server during a vote.** Everyone reconnects, and the vote is paused where it was.
 13. **Reveal** two characters, cancel, then reveal everyone and the winner. Nobody receives the winner early.
 14. **Start another game.** Everyone keeps their place, and all notes are gone.
-15. **Remove P3**, who cannot return until let back in. **Change the code** and **lock the
-    session**: the old code looks like a wrong one, and the new one says that the session is locked.
+15. **Remove P3**, who cannot return until let back in. **Change the code**:
+    the old one looks like a wrong one, and everyone here stays.
 16. **Close every storyteller's page.** The others see how long is left. Return within 15 minutes: the
     game carries on. Stay away longer: the others are taken out and told that no storyteller came back,
     and the code looks like a wrong one.
 17. **Ask to see the board** as W. S agrees: W sees the board live, can change nothing and cannot sit
     down. S withdraws it: W sees only public information.
 18. **Wait 5 minutes** after a spectator message. It disappears for spectators, and S can still read it.
+19. **Write as P1** to everyone, to P2 beside them and to the storyteller. P3 reads only the first, and
+    sees an envelope pass from P1 to P2. S reads all three. P1 has no way to write to P3.
 
 Expected behaviour is defined in [spec.md](spec.md) and [data-model.md](data-model.md).

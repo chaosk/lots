@@ -7,7 +7,7 @@ use lots_types::sessions::content::{Character, TeamKind};
 use lots_types::sessions::game::Phase;
 
 use super::desk::{Desk, Draft, Picking};
-use super::faces::Picture;
+use super::faces::{Picture, longest};
 use super::fields::{Select, with_none};
 use super::pairs::PairsAmong;
 
@@ -119,7 +119,18 @@ fn SendOut() -> impl IntoView {
     }
 }
 
-/// Every character that a player can have, at a glance, in place of the circle.
+/// As many tokens as a row has at most, when there is space for them.
+const ROW: usize = 7;
+
+/// Any order is as likely as any other, for which this is random enough.
+fn shuffle<T>(things: &mut [T]) {
+    for last in (1..things.len()).rev() {
+        let pick = js_sys::Math::random() * (last + 1) as f64;
+        things.swap(last, pick as usize);
+    }
+}
+
+/// Every character that a player can have, as tokens in place of the circle.
 /// Their text is in the characters sheet, and shown when pointing at one.
 #[component]
 pub fn Picker(picking: Picking) -> impl IntoView {
@@ -141,27 +152,60 @@ pub fn Picker(picking: Picking) -> impl IntoView {
         }
     });
     let wanted = desk.part(|board| board.bluffs_wanted);
-    let teams = desk.teams(TeamKind::Player).into_iter();
+    let mut teams = desk.teams(TeamKind::Player);
+    for (_, characters) in &mut teams {
+        characters.retain(|character| character.on_script);
+    }
+    teams.retain(|(_, characters)| !characters.is_empty());
+    // The tokens are as large as lets all of them fit.
+    let rows = teams.iter();
+    let rows: usize = rows
+        .map(|(_, characters)| characters.len().div_ceil(ROW))
+        .sum();
+    let shuffles = RwSignal::new(0);
+    let teams = teams.into_iter();
     let teams = teams
-        .map(|(team, characters)| view! { <Team team characters picking chosen draft/> })
+        .map(|(team, characters)| view! { <Team team characters picking chosen draft shuffles/> })
         .collect_view();
+    // For a storyteller who would rather not choose by habit. Opening this again
+    // brings the script's order back.
+    let shuffle = desk.runs().then(|| {
+        view! {
+            <button
+                type="button"
+                class="quiet"
+                title="Put each team in a random order"
+                on:click=move |_| shuffles.update(|count| *count += 1)
+            >
+                "Shuffle"
+            </button>
+        }
+    });
     view! {
         <section class="picker" aria-label=label node_ref=picker tabindex=bluffs.then_some("-1")>
-            {bluffs
-                .then(|| {
-                    view! {
-                        <header>
+            <header>
+                {bluffs
+                    .then(|| {
+                        view! {
                             <h2>{label}</h2>
                             <span class="note" role="status">
                                 {move || format!("{} of {}", chosen.with(Vec::len), wanted.get())}
                             </span>
+                        }
+                    })}
+                {shuffle}
+                {bluffs
+                    .then(|| {
+                        view! {
                             <button type="button" on:click=move |_| desk.picking.set(None)>
                                 "Done"
                             </button>
-                        </header>
-                    }
-                })}
-            <fieldset disabled=move || !desk.live()>{teams}</fieldset>
+                        }
+                    })}
+            </header>
+            <fieldset disabled=move || !desk.live() style:--rows=rows.to_string()>
+                {teams}
+            </fieldset>
         </section>
     }
 }
@@ -248,6 +292,8 @@ fn Team(
     picking: Picking,
     chosen: Memo<Vec<String>>,
     draft: Draft,
+    /// How often they were shuffled.
+    shuffles: RwSignal<u32>,
 ) -> impl IntoView {
     let desk: Desk = expect_context();
     let id = characters
@@ -278,15 +324,26 @@ fn Team(
         .content()
         .team(&team_id.get_value())
         .map(|team| team.color.clone());
+    // Rows of about the same length, and not one token alone in the last.
+    let rows = characters.len().div_ceil(ROW);
+    let row = characters.len().div_ceil(rows.max(1));
+    let characters = RwSignal::new(characters);
+    Effect::new(move |_| {
+        if shuffles.get() > 0 {
+            characters.update(|characters| shuffle(characters));
+        }
+    });
     view! {
-        <section class="team" style:--team=color>
+        <section class="team" style:--team=color style:--row=row.to_string()>
             <h3>{team} " " <span class="note">{count}</span></h3>
             <ul class="tiles">
-                {characters
-                    .into_iter()
-                    .filter(|character| character.on_script)
-                    .map(|character| view! { <Choice character picking chosen draft/> })
-                    .collect_view()}
+                <For
+                    each=move || characters.get()
+                    key=|character| character.id.clone()
+                    let(character)
+                >
+                    <Choice character picking chosen draft/>
+                </For>
             </ul>
         </section>
     }
@@ -386,21 +443,24 @@ fn Choice(
     let text = text.into_iter().flatten().collect::<Vec<_>>().join(" ");
     let mark = move || if in_play.get() { Some("In play") } else { mark };
     let name = character.name.clone();
+    let letters = name.chars().count().max(8).to_string();
+    let widest = longest(&name);
     let picture = Signal::stored(Some((character.clone(), String::new())));
     view! {
-        <li>
+        <li style:--letters=letters style:--longest=widest>
             <button
                 type="button"
                 node_ref=tile
                 class="tile"
-                class:warns=warns
                 // One that came into play after it was chosen can still be taken away.
                 disabled=move || never || (in_play.get() && count.get() == 0)
                 title=text
                 aria-pressed=move || (count.get() > 0).to_string()
                 on:click=toggle
             >
-                <Picture character=picture/>
+                <span class="disc">
+                    <Picture character=picture/>
+                </span>
                 <strong>{name}</strong>
                 {move || mark().map(|mark| view! { " " <small>{mark}</small> })}
             </button>

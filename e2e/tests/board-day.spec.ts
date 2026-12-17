@@ -1,4 +1,4 @@
-import { circle, nominate, openVote, sessionFor, seat, showTab, startDay, startNight, vote } from "./board";
+import { circle, goOn, nominate, openVote, sessionFor, seat, showTab, startDay, startNight, vote } from "./board";
 import { expect, expectAccessible, test } from "./support";
 
 test("votes are counted, and listed in the vote history", async ({ page, address }) => {
@@ -8,9 +8,13 @@ test("votes are counted, and listed in the vote history", async ({ page, address
   const open = page.getByRole("button", { name: "Votes", exact: true });
   await open.click();
   await expect(history).toContainText("No nominations yet.");
-  await history.getByRole("button", { name: "Close" }).click();
+  // Pressing beside it closes it, and pressing in it doesn't.
+  await history.getByRole("heading").click();
+  await expect(history).toBeVisible();
+  await page.mouse.click(3, 3);
+  await expect(history).toBeHidden();
 
-  // Even while there's a way back to the night, everything at the top fits on one line.
+  // Everything at the top fits on one line.
   const top = await page.locator(".bar").boundingBox();
   if (page.viewportSize()!.width >= 1280) expect(top!.height).toBeLessThan(60);
 
@@ -27,8 +31,10 @@ test("votes are counted, and listed in the vote history", async ({ page, address
   await expect(page.getByRole("heading", { name: "Ada nominated Gus" })).toBeVisible();
   await page.getByRole("button", { name: "Cancel it" }).click();
 
-  await page.getByRole("button", { name: "Start night 2" }).click();
-  await page.getByRole("button", { name: "Start day 2" }).click();
+  // There was a vote today, so this goes on and not back, however soon it is.
+  await page.getByRole("button", { name: "Go to night" }).click();
+  await expect(page.locator(".standing")).toContainText("Night 2");
+  await goOn(page, "Day 2");
   await vote(page, "Ada", "Bo", ["Hal"]);
   await open.click();
   const cells = history.getByRole("row").evaluateAll((rows) =>
@@ -52,7 +58,7 @@ test("a traveller is exiled by everyone, at no cost", async ({ page, address }) 
   await startNight(page);
   await seat(page, "Cy").click();
   await page.getByRole("button", { name: "Mark dead" }).click();
-  await page.getByRole("button", { name: "Start day 1" }).click();
+  await page.getByRole("button", { name: "Go to day" }).click();
   await page.getByRole("button", { name: "Announce Cy" }).click();
 
   // Circle editing went off at night.
@@ -93,6 +99,7 @@ test("a traveller is exiled by everyone, at no cost", async ({ page, address }) 
   await page.getByRole("button", { name: "Do it anyway" }).click();
   await expect(seat(page, "Cy")).toHaveAttribute("aria-label", /, voting/);
   await page.getByRole("button", { name: "Cancel it" }).click();
+  await expect(page.getByRole("button", { name: "Cancel it" })).toHaveCount(0);
 
   await seat(page, "Tess").click();
   await page.getByRole("button", { name: "Leaves the game" }).click();
@@ -174,14 +181,25 @@ test("characters and sides are corrected apart, and mutators come and go", async
   await showTab(page, "Mutators");
   await page.getByRole("button", { name: /^Heavy Fog / }).click();
   await page.getByRole("button", { name: /^Spring Tide / }).click();
-  // Those in play have a sheet, by type.
-  const tab = page.getByRole("group", { name: "This game" }).getByRole("button", { name: "Mutators" });
+  // Those in play have a tray like the one for bluffs, and both can be open.
+  const left = page.getByRole("group", { name: "This game" });
+  const tab = left.getByRole("button", { name: "Mutators", exact: true });
   const sheet = page.getByRole("region", { name: "Mutators" });
   await tab.click();
-  await expect(sheet.getByRole("heading")).toHaveText(["Weather", "Tides"]);
   await expect(sheet.getByRole("listitem")).toHaveText(["Heavy Fog", "Spring Tide"]);
-  await sheet.getByText("Spring Tide").click();
-  await expect(sheet.getByText("Every second night, two players are lost instead of one.")).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Spring Tide" })).toHaveAttribute(
+    "title",
+    "Tides: Every second night, two players are lost instead of one.",
+  );
+  const bluffs = left.getByRole("button", { name: "Bluffs", exact: true });
+  if ((await bluffs.getAttribute("aria-expanded")) === "false") await bluffs.click();
+  await expect(page.getByRole("region", { name: "Bluffs", exact: true })).toBeVisible();
+  await expect(sheet).toBeVisible();
+  await expectAccessible(page);
+  // Selecting one opens what changes them.
+  await page.getByRole("button", { name: "Setup", exact: true }).click();
+  await expect(page.getByRole("complementary", { name: "Controls" })).toHaveCount(0);
+  await sheet.getByRole("button", { name: "Spring Tide" }).click();
   await page.getByRole("button", { name: /^Heavy Fog / }).click();
   await expect(sheet.getByRole("listitem")).toHaveCount(1);
   await page.getByRole("button", { name: /^Spring Tide / }).click();

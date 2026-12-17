@@ -22,7 +22,6 @@ disturbs the people inside.
 | Status | Code | When |
 |---|---|---|
 | 404 | `not_found` | Wrong, replaced or deleted code, or a session the person is not in |
-| 403 | `session_locked` | The code is right, but the session is locked to newcomers |
 | 403 | `removed_from_session` | A storyteller removed this person |
 | 409 | `session_full`, `too_many_sessions` | A limit is reached |
 
@@ -41,10 +40,11 @@ Open to anyone in the session. The checks from feature 002 apply to every messag
 
 ```json
 { "ping": 1718000000123 }
-{ "id": "…", "chat": "Hello" }
+{ "id": "…", "to": { "type": "everyone" }, "text": "Hello" }
 ```
 
-A chat message's ID is chosen by the browser and answered like a command's.
+A message's ID is chosen by the browser and answered like a command's. `to` is `everyone`,
+`spectators`, `storytellers`, or `player` with `person`.
 
 **Server to browser**
 
@@ -53,7 +53,8 @@ A chat message's ID is chosen by the browser and answered like a command's.
 | `view` | each person | `view` of type `storyteller` (with `managing` only for storytellers, and not for a spectator with access), `player` or `spectator`; its `number` on this connection; the session's `code` now |
 | `accepted`, `warning`, `rejected` | the sender only | As in feature 002. Only storytellers get warnings |
 | `pong` | the sender only | The number sent, and the server's time |
-| `chat` | spectators, storytellers | `messages`, each with `id`, `from`, `name`, `text` and `at`. With `afresh`, they replace all earlier ones: spectators get the last 5 minutes, and storytellers the last 200 of this game |
+| `chat` | those each message is for | `messages`, each with `id`, `talk`, `from`, `name`, `with`, `text` and `at`. `talk` has the same values as `to` and says in which conversation the reader sees it; `with` is the other person's name. What two players write to each other has `talk` `between`, with `one` and `other`, for storytellers, and `with` then names both. With `afresh`, they replace all earlier ones: everyone gets the last 5 minutes, and storytellers the last 500 of this game |
+| `passed` | everyone | A message between two players: the seats `from` and `to`, and its `length` |
 
 Messages to players and spectators are padded with spaces to a multiple of 256 characters.
 
@@ -78,12 +79,15 @@ Messages from a browser are limited to 16 KB each and 10 per second, with short 
 | Who | Commands |
 |---|---|
 | Storyteller | All from feature 002, with live votes: start, pause, resume, restart, cancel, set anyone's vote |
-| | Send out characters; free a seat; lock, unlock; remove a person, let them back in |
+| | Send out characters; free a seat; remove a person, let them back in |
 | | Agree to, decline or withdraw board access for a spectator |
 | | Invite a storyteller, withdraw an invitation; step down; start another game |
 | Player | Raise or lower own hand; set own character or alignment; note on a seat; leave the seat |
 | Spectator | Sit in a seat; ask to see the board, or withdraw the request |
-| Spectator, storyteller | Send a chat message |
+| Spectator, storyteller | Write to spectators |
+| Player, storyteller | Write to everyone |
+| Player | Write to a player right beside them, or to storytellers |
+| Storyteller | Write to any player |
 | Anyone in the session | Accept or decline an invitation to them |
 | Owner | Delete the session, over HTTP as in feature 002 |
 

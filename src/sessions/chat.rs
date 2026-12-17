@@ -1,67 +1,232 @@
-//! What spectators and storytellers write to each other. Players never receive
-//! any of it, nor any sign of it.
+//! What people in a session write to each other, and who receives it. Nobody is
+//! told that there is something they may not read, except that everyone sees
+//! when players beside each other pass a message.
+
+use std::collections::BTreeMap;
 
 use chrono::{DateTime, TimeDelta, Utc};
 use diesel::prelude::*;
 use diesel_async::RunQueryDsl;
-use lots_types::sessions::ChatMessage;
+use lots_types::sessions::part::Part;
+use lots_types::sessions::session::Session;
+use lots_types::sessions::{ChatMessage, Talk};
 use uuid::Uuid;
 
 use crate::error::Result;
-use crate::schema::{accounts, spectator_messages as messages};
+use crate::schema::{accounts, messages};
 use crate::store::Connection;
 
-/// How far back spectators see.
+/// How far back everyone but storytellers sees.
 const SHOWN_FOR: TimeDelta = TimeDelta::minutes(5);
 /// How far back storytellers see.
-const MOST_SHOWN: i64 = 200;
+const MOST_SHOWN: i64 = 500;
 /// How much one person can write, and in how long.
 const MOST_AT_ONCE: i64 = 8;
 const AT_ONCE: TimeDelta = TimeDelta::seconds(15);
 
-/// Who someone is in the chat, if they are in it at all.
+const EVERYONE: &str = "everyone";
+const SPECTATORS: &str = "spectators";
+const STORYTELLERS: &str = "storytellers";
+const DIRECT: &str = "direct";
+
+/// What someone is, as far as messages are concerned.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Reader {
     Storyteller,
+    Player,
     Spectator,
 }
 
-/// The newest messages of this game, oldest first.
+impl From<Part> for Reader {
+    fn from(part: Part) -> Self {
+        match part {
+            Part::Storyteller => Self::Storyteller,
+            Part::Player { .. } => Self::Player,
+            Part::Spectator => Self::Spectator,
+        }
+    }
+}
+
+/// Where a message goes, the same for everyone who reads it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Channel {
+    kind: &'static str,
+    /// The player who talks with storytellers, or who a direct message is for.
+    with: Option<Uuid>,
+}
+
+impl Channel {
+    /// Where `from` writes with `to`, or why they can't.
+    pub fn of(session: &Session, from: Uuid, to: Talk) -> std::result::Result<Self, &'static str> {
+        let Some(reader) = session.part_of(from).map(Reader::from) else {
+            return Err("You aren't in this session.");
+        };
+        let channel = |kind, with| Ok(Self { kind, with });
+        match (to, reader) {
+            (Talk::Everyone, Reader::Spectator) => {
+                Err("Only players and storytellers can write here.")
+            }
+            (Talk::Everyone, _) => channel(EVERYONE, None),
+            (Talk::Spectators, Reader::Player) => {
+                Err("Only spectators and storytellers can write here.")
+            }
+            (Talk::Spectators, _) => channel(SPECTATORS, None),
+            (Talk::Storytellers, Reader::Player) => channel(STORYTELLERS, Some(from)),
+            (Talk::Player { person }, Reader::Storyteller) => match session.part_of(person) {
+                Some(Part::Player { .. }) => channel(STORYTELLERS, Some(person)),
+                _ => Err("They aren't playing now."),
+            },
+            (Talk::Player { person }, Reader::Player) => {
+                let mut beside = session.beside(from).into_iter();
+                if beside.any(|one| one.person == person) {
+                    channel(DIRECT, Some(person))
+                } else {
+                    Err("You can only write to the players beside you.")
+                }
+            }
+            (Talk::Between { .. }, _) => Err("Only the two players can write there."),
+            (Talk::Storytellers | Talk::Player { .. }, _) => Err("Only players can write there."),
+        }
+    }
+
+    /// Who a direct message between players is for.
+    pub fn between_players(self) -> Option<Uuid> {
+        self.with.filter(|_| self.kind == DIRECT)
+    }
+
+    /// How this looks to someone, if they may read what `from` wrote here.
+    fn seen_by(self, who: Uuid, reader: Reader, from: Uuid) -> Option<Talk> {
+        match (self.kind, reader) {
+            (EVERYONE, _) => Some(Talk::Everyone),
+            (SPECTATORS, Reader::Storyteller | Reader::Spectator) => Some(Talk::Spectators),
+            (STORYTELLERS, Reader::Storyteller) => Some(Talk::Player { person: self.with? }),
+            (STORYTELLERS, Reader::Player) if self.with == Some(who) => Some(Talk::Storytellers),
+            (DIRECT, Reader::Player) if from == who => Some(Talk::Player { person: self.with? }),
+            (DIRECT, Reader::Player) if self.with == Some(who) => {
+                Some(Talk::Player { person: from })
+            }
+            // The same for both directions.
+            (DIRECT, Reader::Storyteller) => {
+                let with = self.with?;
+                let (one, other) = (from.min(with), from.max(with));
+                Some(Talk::Between { one, other })
+            }
+            _ => None,
+        }
+    }
+}
+
+/// A message as it is kept.
+pub struct Note {
+    pub id: Uuid,
+    pub channel: Channel,
+    pub from: Uuid,
+    pub text: String,
+    pub at: DateTime<Utc>,
+}
+
+impl Note {
+    /// What one person receives of it.
+    pub fn seen_by(
+        &self,
+        who: Uuid,
+        reader: Reader,
+        names: &BTreeMap<Uuid, String>,
+    ) -> Option<ChatMessage> {
+        let talk = self.channel.seen_by(who, reader, self.from)?;
+        let name = |id: &Uuid| names.get(id).cloned().unwrap_or_default();
+        Some(ChatMessage {
+            id: self.id,
+            talk,
+            from: self.from,
+            name: name(&self.from),
+            with: match talk {
+                Talk::Player { person } => Some(name(&person)),
+                Talk::Between { one, other } => {
+                    Some(format!("{} and {}", name(&one), name(&other)))
+                }
+                _ => None,
+            },
+            text: self.text.clone(),
+            at: self.at.timestamp_millis(),
+        })
+    }
+}
+
+/// The newest messages of this game that someone may read, oldest first.
 pub async fn history(
     conn: &mut Connection,
     session: Uuid,
+    who: Uuid,
     reader: Reader,
     now: DateTime<Utc>,
 ) -> Result<Vec<ChatMessage>> {
     let mut query = messages::table
-        .inner_join(accounts::table)
         .filter(messages::session_id.eq(session))
         .order((messages::sent_at.desc(), messages::id.desc()))
         .limit(MOST_SHOWN)
         .select((
             messages::id,
             messages::account_id,
-            accounts::display_name,
+            messages::channel,
+            messages::with_id,
             messages::body,
             messages::sent_at,
         ))
         .into_boxed();
-    if reader == Reader::Spectator {
+    if reader != Reader::Storyteller {
         query = query.filter(messages::sent_at.gt(now - SHOWN_FOR));
     }
-    type Row = (Uuid, Uuid, Option<String>, String, DateTime<Utc>);
+    // `seen_by` has the last word. This only keeps the limit for what counts.
+    query = match reader {
+        Reader::Storyteller => query,
+        Reader::Spectator => query.filter(messages::channel.eq_any([EVERYONE, SPECTATORS])),
+        Reader::Player => query.filter(
+            messages::channel
+                .eq(EVERYONE)
+                .or(messages::with_id.eq(who))
+                .or(messages::channel
+                    .eq(DIRECT)
+                    .and(messages::account_id.eq(who))),
+        ),
+    };
+    type Row = (Uuid, Uuid, String, Option<Uuid>, String, DateTime<Utc>);
     let rows: Vec<Row> = query.load(conn).await?;
-    let shown = rows
+    let notes: Vec<Note> = rows
         .into_iter()
         .rev()
-        .map(|(id, from, name, text, at)| ChatMessage {
-            id,
-            from,
-            name: name.unwrap_or_default(),
-            text,
-            at: at.timestamp_millis(),
-        });
-    Ok(shown.collect())
+        .filter_map(|(id, from, kind, with, text, at)| {
+            let kinds = [EVERYONE, SPECTATORS, STORYTELLERS, DIRECT];
+            let kind = kinds.into_iter().find(|one| *one == kind)?;
+            Some(Note {
+                id,
+                channel: Channel { kind, with },
+                from,
+                text,
+                at,
+            })
+        })
+        .collect();
+    let mut people: Vec<Uuid> = notes
+        .iter()
+        .flat_map(|note| [Some(note.from), note.channel.with])
+        .flatten()
+        .collect();
+    people.sort();
+    people.dedup();
+    let names: Vec<(Uuid, Option<String>)> = accounts::table
+        .filter(accounts::id.eq_any(&people))
+        .select((accounts::id, accounts::display_name))
+        .load(conn)
+        .await?;
+    let names = names.into_iter();
+    let names = names
+        .map(|(id, name)| (id, name.unwrap_or_default()))
+        .collect();
+    let seen = notes.iter();
+    Ok(seen
+        .filter_map(|note| note.seen_by(who, reader, &names))
+        .collect())
 }
 
 /// Whether someone has to wait before writing more.
@@ -83,15 +248,16 @@ pub async fn too_fast(
 
 /// Keeps a message. False if it was already there, sent twice by a browser that
 /// lost the answer.
-pub async fn keep(conn: &mut Connection, session: Uuid, message: &ChatMessage) -> Result<bool> {
-    let at = DateTime::from_timestamp_millis(message.at).unwrap_or_default();
+pub async fn keep(conn: &mut Connection, session: Uuid, note: &Note) -> Result<bool> {
     let kept = diesel::insert_into(messages::table)
         .values((
-            messages::id.eq(message.id),
+            messages::id.eq(note.id),
             messages::session_id.eq(session),
-            messages::account_id.eq(message.from),
-            messages::body.eq(&message.text),
-            messages::sent_at.eq(at),
+            messages::account_id.eq(note.from),
+            messages::channel.eq(note.channel.kind),
+            messages::with_id.eq(note.channel.with),
+            messages::body.eq(&note.text),
+            messages::sent_at.eq(note.at),
         ))
         .on_conflict(messages::id)
         .do_nothing()

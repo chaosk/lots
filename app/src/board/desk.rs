@@ -12,6 +12,7 @@ use lots_types::sessions::session::SEAT_KEPT_MS;
 use lots_types::sessions::view::{Board, Sitter};
 use uuid::Uuid;
 
+use super::chat::Texts;
 use super::link::{Link, State};
 use super::pointer::{self, Pointing};
 use super::seen::{Kind, You};
@@ -65,14 +66,15 @@ pub struct Desk {
     /// Whether keyboard shortcuts work, and whether their list is open.
     pub shortcuts: RwSignal<bool>,
     pub help: RwSignal<bool>,
-    pub leaving: RwSignal<bool>,
-    /// Whether the session's code and link are shown.
+    /// Whether the session's details are open.
     pub about: RwSignal<bool>,
     /// Whether the list of every nomination is open.
     pub history: RwSignal<bool>,
     /// Whether the question of who won is open.
     pub ending: RwSignal<bool>,
     pub sheets: Sheets,
+    /// What people write.
+    pub texts: Texts,
 }
 
 impl Desk {
@@ -85,6 +87,7 @@ impl Desk {
                 }
             });
         }
+        let texts = Texts::new(kind);
         Self {
             link,
             kind,
@@ -97,11 +100,11 @@ impl Desk {
             nominating: RwSignal::new(None),
             shortcuts: RwSignal::new(super::keys::wanted()),
             help: RwSignal::new(false),
-            leaving: RwSignal::new(false),
             about: RwSignal::new(false),
             history: RwSignal::new(false),
             ending: RwSignal::new(false),
-            sheets: Sheets::new(),
+            sheets: Sheets::new(texts.open),
+            texts,
         }
     }
 
@@ -192,7 +195,7 @@ impl Desk {
             return;
         }
         let board = untrack(|| self.board());
-        self.show(if self.content().is_none() {
+        self.show(if self.content().is_none() || board.phase == Phase::Ended {
             Tab::Game
         } else if board.seats.is_empty() || board.phase != Phase::Setup {
             Tab::Circle
@@ -212,6 +215,18 @@ impl Desk {
     /// Whether the seats can be moved, named and removed.
     pub fn arranges(self) -> bool {
         self.tab.get() == Some(Tab::Circle)
+    }
+
+    /// The phase before this one, while the server still lets a storyteller go back
+    /// to it. How long that lasts isn't shown.
+    pub fn way_back(self) -> Option<Phase> {
+        let back = self.board().way_back?;
+        (self.link.now.get() < back.until).then_some(back.phase)
+    }
+
+    /// Whether the game is over. It can still be looked at, but not changed.
+    pub fn ended(self) -> bool {
+        self.board().phase == Phase::Ended
     }
 
     /// What is being chosen on the screen, if anything.
@@ -392,6 +407,12 @@ pub fn side_value(side: Option<Side>) -> &'static str {
 fn has_bluffs(board: &Board) -> bool {
     let mut players = board.seats.iter().filter(|seat| !seat.traveller);
     board.bluffs_wanted > 0 && players.any(|seat| seat.character.is_some())
+}
+
+/// Whether the final reveal has the screen to itself. Afterwards the board is
+/// back, with every character on it.
+pub fn revealing(board: &Board) -> bool {
+    board.reveal.is_some() && board.phase != Phase::Ended
 }
 
 /// Whether a vote is open, which holds the phase and the circle as they are.

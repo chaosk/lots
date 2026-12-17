@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use crate::content::Content;
 use crate::part::Part;
-use crate::session::{Access, Around, Screen, Session};
+use crate::session::{Access, Around, Beside, Screen, Session};
 
 pub use board::{BackTo, Board, Managing, NightLine, PersonHere, RevealView};
 pub use public::{Public, PublicReveal, PublicSeat, Sitter};
@@ -27,6 +27,8 @@ pub enum View {
 pub struct PlayerView {
     pub public: Public,
     pub own: Screen,
+    /// Whom they can write to.
+    pub beside: Vec<Beside>,
     /// Asked to become a storyteller.
     pub invited: bool,
 }
@@ -54,6 +56,7 @@ impl Session {
             Part::Player { .. } => View::Player(Box::new(PlayerView {
                 public: self.public(content, around),
                 own: self.screen(who)?.clone(),
+                beside: self.beside(who),
                 invited,
             })),
             Part::Spectator => {

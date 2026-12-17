@@ -1,19 +1,18 @@
 //! The final reveal. Others may be looking at this screen, so it shows only
-//! what has been revealed.
+//! what has been revealed. Once that is everything, the board is back.
 
 use leptos::prelude::*;
-use lots_types::sessions::command::{Command, Warning};
+use lots_types::sessions::command::Command;
 use lots_types::sessions::content::Side;
-use lots_types::sessions::game::Phase;
 use uuid::Uuid;
 
 use super::circle::Circle;
+use super::day::Winner;
 use super::desk::{Desk, find, side_name};
 use super::dialogs::Ask;
 use super::faces::{Lost, Picture, longest};
-use super::files::FilesPanel;
 use super::notices::Notices;
-use super::sheets::ChatColumn;
+use super::trays::TextTray;
 use super::{Bar, Refused};
 
 #[component]
@@ -27,13 +26,9 @@ pub fn RevealScreen() -> impl IntoView {
             .unwrap_or_default()
     });
     let winner = desk.part(|board| board.reveal.as_ref().and_then(|reveal| reveal.winner));
-    let ended = desk.part(|board| board.phase == Phase::Ended);
     let is_shown = move |seat: Uuid| shown.with(|shown| shown.contains(&seat));
     let pick = move |seat: Uuid| {
-        if desk.runs()
-            && !ended.get_untracked()
-            && !shown.with_untracked(|shown| shown.contains(&seat))
-        {
+        if desk.runs() && !shown.with_untracked(|shown| shown.contains(&seat)) {
             desk.send(Command::RevealSeat { seat });
         }
     };
@@ -83,16 +78,11 @@ pub fn RevealScreen() -> impl IntoView {
         .into_any()
     };
     let lost = move || !desk.live();
-    // There is nothing left to lose, so nothing to ask.
-    let again = move |_| {
-        desk.link
-            .insist(Command::StartAnotherGame, vec![Warning::ClearsGame]);
-    };
     let everyone = move || shown.with(Vec::len) == order.with(Vec::len);
     view! {
             <Bar>
-                <h1>{move || if ended.get() { "The game has ended" } else { "The final reveal" }}</h1>
-                <Show when=move || desk.runs() && !ended.get()>
+                <h1>"The final reveal"</h1>
+                <Show when=move || desk.runs()>
                     <button
                         type="button"
                         disabled=move || winner.get().is_some()
@@ -118,23 +108,9 @@ pub fn RevealScreen() -> impl IntoView {
                     </button>
                 </Show>
             </Bar>
-        <Show when=move || desk.runs() && ended.get()>
-            <aside class="side" aria-label="Play again">
-                <h2>"Play again"</h2>
-                <p>"Everyone keeps their seat and name."</p>
-                <div class="actions">
-                    <button type="button" disabled=move || !desk.live() on:click=again>
-                        "Start another game"
-                    </button>
-                    <a class="button quiet" href="/">"Back to your sessions"</a>
-                </div>
-                <details>
-                    <summary>"With other files"</summary>
-                    <FilesPanel/>
-                </details>
-            </aside>
-        </Show>
-        <section class="stage" class:whole=move || !(desk.runs() && ended.get()) aria-label="The final reveal">
+        // The other trays would give something away.
+        <TextTray/>
+        <section class="stage" aria-label="The final reveal">
             <div class="notices">
                 <Refused/>
                 <Notices/>
@@ -149,31 +125,20 @@ pub fn RevealScreen() -> impl IntoView {
                 name=move |seat| desk.name(seat)
                 class=move |seat| if is_shown(seat) { String::new() } else { "hidden".into() }
                 chosen=Signal::derive(|| None)
+                passing=desk.link.passing
             >
                 <div class="state" role="status">
-                    {move || match winner.get() {
-                        Some(side) => {
-                            view! {
-                                <strong class="winner">{side_name(side)}</strong>
-                                <span>"has won"</span>
-                            }
-                                .into_any()
-                        }
-                        None => {
-                            view! {
-                                <strong>"Who was who?"</strong>
-                                {desk.runs().then(|| view! { <small>"Select a seat to reveal it"</small> })}
-                            }
-                                .into_any()
-                        }
-                    }}
+                    <Winner/>
+                    <Show when=move || winner.get().is_none()>
+                        <strong>"Who was who?"</strong>
+                        {desk.runs().then(|| view! { <small>"Select a seat to reveal it"</small> })}
+                    </Show>
                 </div>
             </Circle>
             <div class:standing=lost class:lost=lost>
                 <Lost/>
             </div>
         </section>
-        {(!desk.plays()).then(|| view! { <ChatColumn/> })}
     }
 }
 

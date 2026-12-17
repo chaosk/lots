@@ -12,6 +12,7 @@ use super::day::{Asking, Idle, OpenVote};
 use super::desk::{Desk, Nominating, open_vote, phase_name, side_name, time, voting};
 use super::geometry::Landing;
 use super::seen::Kind;
+use super::sky::Sky;
 
 #[component]
 pub fn Seats() -> impl IntoView {
@@ -100,6 +101,7 @@ pub fn Seats() -> impl IntoView {
         class
     };
     let label = move |id: Uuid| describe(desk, id);
+    let phase = desk.phase();
     view! {
         <Circle
             seats=order.into()
@@ -112,7 +114,9 @@ pub fn Seats() -> impl IntoView {
             class
             chosen=desk.chosen
             hand=Signal::derive(move || desk.pointing.get().map(|pointing| pointing.turn))
+            passing=desk.link.passing
         >
+            <Sky phase/>
             <Middle/>
         </Circle>
     }
@@ -467,7 +471,7 @@ pub fn Standing() -> impl IntoView {
         <div class="standing" class:lost=lost>
             <Lost/>
             {plays.map(|plays| view! { <span class="plays">{plays}</span> })}
-            <strong>{stage}</strong>
+            <strong class="stands"><Sky phase/> {stage}</strong>
             <Show when=move || !no_files fallback=move || view! { <span>{count}</span> }>
                 <button type="button" class="alive" aria-describedby="usual-characters">
                     {count}

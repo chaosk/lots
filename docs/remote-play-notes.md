@@ -16,8 +16,7 @@ Items marked *(assumed)* were not stated and need confirming.
 - Sessions are not permanent. The server deletes a session and its game once its storytellers have
   been gone for 15 minutes. Anyone still there is taken out and told why. Leaving, closing the page
   and losing the connection are the same.
-- Storytellers can remove someone, replace the link so the old one stops working, and lock
-  the game to newcomers. People already in a locked game can still reconnect.
+- Storytellers can remove someone, and replace the link so the old one stops working.
 - Limit how many games one account can have open, because sign-up is open to anyone.
 
 ## Voting (003)
@@ -80,6 +79,10 @@ Items marked *(assumed)* were not stated and need confirming.
 - A disconnected player can reconnect to their seat.
 - People can be in a session without a seat, as spectators. They see only public information.
 - Leaving a seat makes a player a spectator, so they can no longer talk.
+- Text messages are in one pane on the left, with a tab for everyone, one for spectators, and one
+  with each person there are messages with.
+- Spectators only read what players and storytellers write to everyone.
+- Players can write to the storyteller, and storytellers to any player. All storytellers share it.
 - Spectators have their own text chat, which players cannot see. They have no other way to
   communicate. Storytellers can read and write in it, but nobody can delete messages.
 - Text chats show only the last 5 minutes to anyone who is not a storyteller. Older messages
@@ -124,6 +127,7 @@ Items marked *(assumed)* were not stated and need confirming.
 - They then click players to reveal their characters, and press a button to reveal the winner.
   Everyone sees each reveal as it happens.
 - They can cancel at any time before it finishes. Characters already shown cannot be unseen.
+- Once it is finished, everyone is back at the circle, with the true characters on the tokens.
 - The button name and presentation will be our own.
 
 ## Night (004 and 005)
@@ -159,13 +163,14 @@ Items marked *(assumed)* were not stated and need confirming.
 - To show a player the board, the storyteller edits a copy first and then sends it. The
   copy does not update afterwards.
 
-## Neighbour text (006)
+## Neighbour text (built with 003)
 
 - Players can text only the seats directly beside them. Dead players are not skipped.
 - It works by day and by night.
 - Messages disappear after 5 minutes.
 - Everyone sees an animation of a message passing between the two seats, but not its
   content. Longer messages look larger and stay visible for longer.
+- Storytellers can read these messages, and players are told so.
 - This is a deliberate public signal, not a leak under Principle II.
 
 ## Traits (007)

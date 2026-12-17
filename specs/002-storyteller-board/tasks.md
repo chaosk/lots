@@ -184,6 +184,27 @@ the pages in T011 and T021. "Games" became "sessions" wherever the lasting thing
 
 - [x] T091 [US3] Keep and show when a night or a day began (FR-060) in `core/src/game/night.rs` and `app/src/board/faces.rs`, with tests in `core/tests/recovery.rs` and `e2e/tests/board-sheets.spec.ts`
 
+## Phase 10o: Trays that open on their own (US2 and US7, added after the sixth try-out)
+
+- [x] T092 [US7] Show mutators as tokens like bluffs, each in a tray of its own (FR-067, FR-068), in `app/src/board/trays.rs`, with tests in `e2e/tests/board-day.spec.ts` and `e2e/tests/notes.spec.ts`
+- [x] T093 [US2] Let the circle slide to its new place from where it was (FR-063) in `app/src/board/circle.rs`, with a test in `e2e/tests/board-sheets.spec.ts`
+- [x] T094 [US2] Leave seats with only a number where they are when shuffling (FR-031) in `core/src/game/circle.rs`, with a failing test first in `core/tests/setup.rs`
+- [x] T095 [US3] Open tonight's order with names only (FR-059) in `app/src/board/sheets.rs`, with a test in `e2e/tests/board-sheets.spec.ts`
+- [x] T096 [US6] Return to the board once the reveal is finished (FR-033) in `app/src/board/mod.rs`, `reveal.rs` and `seat.rs`, with tests in `e2e/tests/board-recovery.spec.ts` and `e2e/tests/reveal.spec.ts`
+
+## Phase 10p: Less at the top, and day and night (US2, US3, US6 and US8, added after the seventh try-out)
+
+- [x] T097 [US3] Change the phase with one button that also goes back (FR-074) in `app/src/board/mod.rs` and `desk.rs`, with a test in `e2e/tests/board-night.spec.ts`
+- [x] T098 [US8] Put leaving into the session's dialog and cover the code there (FR-062) in `app/src/board/about.rs`, with tests in `e2e/tests/sessions.spec.ts` and `e2e/tests/board-keys.spec.ts`
+- [x] T099 [US5] Close dialogs that ask nothing with a press outside (FR-078) in `app/src/board/dialogs.rs`, with a test in `e2e/tests/board-day.spec.ts`
+- [x] T100 [US3] Give day and night their own colours, sun and moon (FR-076) in `app/style/main.css` and `app/src/board/sky.rs`, with a test in `e2e/tests/board-sheets.spec.ts`
+- [x] T101 [US2] Slide the controls, trays and lists in and out (FR-077) in `app/src/board/slide.rs`, with a test in `e2e/tests/board-sheets.spec.ts`
+- [x] T102 [US6] Clear the board without removing seats (FR-075) in `app/src/board/people.rs`, with a test in `e2e/tests/board-recovery.spec.ts`
+
+## Phase 10q: Characters to choose from as tokens (US2, added after the eighth try-out)
+
+- [x] T103 [US2] Show the characters to choose from as tokens, at most seven in a row, with a button that shuffles each team (FR-055), in `app/src/board/setup.rs`, with a test in `e2e/tests/board-setup.spec.ts`
+
 ## Phase 11: Finish
 
 - [x] T043 [P] Check generated games against every rule listed in data-model.md, and the core against built-in team or character IDs, in `core/tests/rules.rs`

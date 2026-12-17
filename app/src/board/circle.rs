@@ -6,10 +6,11 @@ use leptos::html::Div;
 use leptos::prelude::*;
 use leptos::web_sys::{Element, HtmlElement, ResizeObserver};
 use uuid::Uuid;
-use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
+use wasm_bindgen::{JsCast, JsValue};
 
 use super::geometry::{self, Landing, Point};
+use super::link::Passing;
 
 /// A press becomes a drag after moving this far.
 const DRAG_AFTER: f64 = 6.0;
@@ -42,6 +43,9 @@ pub fn Circle(
     /// are, after going around.
     #[prop(optional, into)]
     hand: Signal<Option<usize>>,
+    /// Messages on their way from seat to seat.
+    #[prop(into)]
+    passing: Signal<Vec<Passing>>,
     children: Children,
 ) -> impl IntoView {
     let ring = NodeRef::<Div>::new();
@@ -202,8 +206,8 @@ pub fn Circle(
                 aria-label=move || label.run(id)
                 aria-pressed=move || (chosen.get() == Some(id)).to_string()
                 data-seat=id.to_string()
-                style:left=move || format!("{:.1}px", spot.get().x)
-                style:top=move || format!("{:.1}px", spot.get().y)
+                style:left=move || from_middle(spot.get().x, size.get().0)
+                style:top=move || from_middle(spot.get().y, size.get().1)
                 style:--layer=layer
                 style:--inward-x=inward(|point| point.x)
                 style:--inward-y=inward(|point| point.y)
@@ -235,6 +239,38 @@ pub fn Circle(
             })
         })
     };
+    let pass = move |passing: Passing| {
+        let spot = move |seat| {
+            let place = place_of(seat)?;
+            layout.with(|layout| layout.places.get(place).copied())
+        };
+        let side = move |seat, across: bool| {
+            move || {
+                let (at, size) = (spot(seat).unwrap_or_default(), size.get());
+                if across {
+                    from_middle(at.x, size.0)
+                } else {
+                    from_middle(at.y, size.1)
+                }
+            }
+        };
+        view! {
+            <span
+                class="passing"
+                aria-hidden="true"
+                style:--from-x=side(passing.from, true)
+                style:--from-y=side(passing.from, false)
+                style:--to-x=side(passing.to, true)
+                style:--to-y=side(passing.to, false)
+                style:--size=format!("{:.2}", passing.size())
+                style:--takes=format!("{}ms", passing.takes())
+            >
+                <svg viewBox="0 0 24 18">
+                    <path d="M1.5 1.5h21v15h-21zM1.5 2l10.5 8L22.5 2"/>
+                </svg>
+            </span>
+        }
+    };
     let pointing = Memo::new(move |_| hand.get().is_some());
     let turned = move || {
         let count = seats.with(Vec::len).max(1);
@@ -264,6 +300,7 @@ pub fn Circle(
             <div class="middle">{children()}</div>
             <Show when=move || size.get().0 != 0.0>
                 <For each=move || seats.get() key=|id| *id children=seat/>
+                <For each=move || passing.get() key=|passing| passing.id children=pass/>
             </Show>
             {move || {
                 gap()
@@ -271,8 +308,8 @@ pub fn Circle(
                         view! {
                             <span
                                 class="gap"
-                                style:left=format!("{:.1}px", at.x)
-                                style:top=format!("{:.1}px", at.y)
+                                style:left=from_middle(at.x, size.get().0)
+                                style:top=from_middle(at.y, size.get().1)
                             ></span>
                         }
                     })
@@ -281,7 +318,64 @@ pub fn Circle(
     }
 }
 
-/// How big an element is, kept up to date. Zero until it is on the page.
+/// A place along one side of the circle's box, measured from its middle. What is
+/// opened beside the circle moves the middle, and `slide` follows that for all.
+fn from_middle(at: f64, side: f64) -> String {
+    format!("calc(50% + {:.1}px)", at - side / 2.0)
+}
+
+/// How far the circle is from its place, while it is on its way there.
+fn on_the_way(ring: &HtmlElement) -> Point {
+    let style = window().get_computed_style(ring).ok().flatten();
+    let side = |side| {
+        let length = style.as_ref()?.get_property_value(side).ok()?;
+        length.trim_end_matches("px").parse().ok()
+    };
+    Point {
+        x: side("left").unwrap_or_default(),
+        y: side("top").unwrap_or_default(),
+    }
+}
+
+/// Where the middle of the circle's place is on the page, and how big the window
+/// is.
+fn middle_of(ring: &HtmlElement) -> (Point, Point) {
+    let off = on_the_way(ring);
+    let middle = Point {
+        x: f64::from(ring.offset_left()) + f64::from(ring.offset_width()) / 2.0 - off.x,
+        y: f64::from(ring.offset_top()) + f64::from(ring.offset_height()) / 2.0 - off.y,
+    };
+    let side = |side: Result<JsValue, JsValue>| side.ok().and_then(|side| side.as_f64());
+    let window = window();
+    let window = Point {
+        x: side(window.inner_width()).unwrap_or_default(),
+        y: side(window.inner_height()).unwrap_or_default(),
+    };
+    (middle, window)
+}
+
+/// Lets the circle go from where it is seen now to its new place, which it
+/// already has. It may still be on its way to the one before. This uses no
+/// transform, because Safari can show the start again for a moment at the end.
+fn slide(ring: &HtmlElement, before: Point, now: Point) {
+    let off = on_the_way(ring);
+    let style = ring.style();
+    // At once, but the seats may go on changing their size.
+    let _ = style.set_property("transition", "--token 0.25s");
+    for (side, from) in [
+        ("left", before.x - now.x + off.x),
+        ("top", before.y - now.y + off.y),
+    ] {
+        let _ = style.set_property(side, &format!("{from:.1}px"));
+    }
+    // Reading this makes the browser start from there.
+    let _ = ring.offset_width();
+    for name in ["transition", "left", "top"] {
+        let _ = style.remove_property(name);
+    }
+}
+
+/// How big the circle's box is, kept up to date. Zero until it is on the page.
 fn size_of(element: NodeRef<Div>) -> ReadSignal<(f64, f64)> {
     let (size, set_size) = signal((0.0, 0.0));
     let watching = StoredValue::new_local(None::<(ResizeObserver, Closure<dyn FnMut()>)>);
@@ -291,7 +385,23 @@ fn size_of(element: NodeRef<Div>) -> ReadSignal<(f64, f64)> {
         };
         let element: HtmlElement = element.into();
         let measured = element.clone();
+        let mut last = None::<(Point, Point)>;
         let measure = Closure::<dyn FnMut()>::new(move || {
+            let (middle, window) = middle_of(&measured);
+            match last.replace((middle, window)) {
+                // Nothing moves before it has been seen.
+                None => {
+                    let ring = measured.clone();
+                    request_animation_frame(move || {
+                        let _ = ring.class_list().add_1("moves");
+                    });
+                }
+                // Someone who resizes the window is moving it themselves.
+                Some((before, same)) if same == window && before.distance(middle) > 0.5 => {
+                    slide(&measured, before, middle);
+                }
+                Some(_) => {}
+            }
             let now = (
                 f64::from(measured.client_width()),
                 f64::from(measured.client_height()),

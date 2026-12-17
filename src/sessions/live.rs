@@ -12,12 +12,12 @@ use lots_core::part::Part;
 use lots_core::session::{Around, Session};
 use lots_core::view::View;
 use lots_types::ErrorCode;
-use lots_types::sessions::{Asked, CHAT_MAX, ChatMessage, NewMessage, Told, closed};
+use lots_types::sessions::{Asked, CHAT_MAX, NewMessage, Told, closed};
 use tokio::sync::{broadcast, mpsc, oneshot};
 use tokio::time::MissedTickBehavior;
 use uuid::Uuid;
 
-use super::chat::{self, Reader};
+use super::chat::{self, Channel, Note, Reader};
 use super::store::{self, Saved};
 use super::sweep;
 use crate::accounts::devices;
@@ -284,7 +284,7 @@ struct Window {
     /// Views sent, and what the last one showed.
     sent: u64,
     last: Option<(View, String)>,
-    /// Whose chat they were last sent: for whom, and of which game.
+    /// Whose messages they were last sent: for whom, and of which game.
     chat: Option<(Reader, u32)>,
 }
 
@@ -460,33 +460,29 @@ impl Live<'_> {
         Ok(())
     }
 
-    /// Who someone is in the chat. Players have no part in it.
     fn reader(&self, account: Uuid) -> Option<Reader> {
-        match self.saved.session.part_of(account)? {
-            Part::Storyteller => Some(Reader::Storyteller),
-            Part::Player { .. } => None,
-            Part::Spectator => Some(Reader::Spectator),
-        }
+        self.saved.session.part_of(account).map(Reader::from)
     }
 
-    /// Sends what was said so far to whoever has just come to the chat.
+    /// Sends what was written so far to whoever has just come or has another part.
     async fn show_chat(&mut self) {
         let game = self.saved.session.number;
         let mut new = Vec::new();
         for (id, window) in &self.windows {
             let chat = self.reader(window.viewer.account).map(|one| (one, game));
             if window.chat != chat {
-                new.push((*id, chat));
+                new.push((*id, window.viewer.account, chat));
             }
         }
-        for (id, chat) in new {
+        for (id, account, chat) in new {
             let history = async {
                 let Some((reader, _)) = chat else {
                     return Ok(None);
                 };
                 let mut conn = self.web.db.get().await?;
                 let now = self.web.clock.now();
-                let messages = chat::history(&mut conn, self.saved.id, reader, now).await?;
+                let messages =
+                    chat::history(&mut conn, self.saved.id, account, reader, now).await?;
                 Ok::<_, Error>(Some(messages))
             };
             let history = history.await;
@@ -536,35 +532,54 @@ impl Live<'_> {
 
     /// Passes a message on, or says why not.
     async fn try_to_say(&self, from: Uuid, new: NewMessage) -> Result<Option<&'static str>> {
-        if self.reader(from).is_none() {
-            return Ok(Some("Only spectators and storytellers can write here."));
-        }
-        let text = new.chat.trim();
+        let channel = match Channel::of(&self.saved.session, from, new.to) {
+            Ok(channel) => channel,
+            Err(reason) => return Ok(Some(reason)),
+        };
+        let text = new.text.trim();
         let length = text.chars().count();
         if length == 0 || length > CHAT_MAX || text.chars().any(char::is_control) {
             return Ok(Some("Write 1 to 500 characters."));
         }
         let now = self.web.clock.now();
-        let message = ChatMessage {
+        let note = Note {
             id: new.id,
+            channel,
             from,
-            name: self.around.names.get(&from).cloned().unwrap_or_default(),
             text: text.into(),
-            at: now.timestamp_millis(),
+            at: now,
         };
         let mut conn = self.web.db.get().await?;
         if chat::too_fast(&mut conn, self.saved.id, from, now).await? {
             return Ok(Some("Wait a moment before writing more."));
         }
-        if chat::keep(&mut conn, self.saved.id, &message).await? {
-            let told = Told::Chat {
-                afresh: false,
-                messages: vec![message],
-            };
-            for window in self.windows.values() {
-                if self.reader(window.viewer.account).is_some() {
-                    window.tell(&told);
-                }
+        if !chat::keep(&mut conn, self.saved.id, &note).await? {
+            return Ok(None);
+        }
+        // Everyone sees that one was passed, but not what it says.
+        let seat = |person| match self.saved.session.part_of(person) {
+            Some(Part::Player { seat }) => Some(seat),
+            _ => None,
+        };
+        let between = channel.between_players();
+        let between = between.and_then(|to| Some((seat(from)?, seat(to)?)));
+        let passed = between.map(|(from, to)| Told::Passed {
+            from,
+            to,
+            length: length as u32,
+        });
+        for window in self.windows.values() {
+            let who = window.viewer.account;
+            let reader = self.reader(who);
+            let message = reader.and_then(|one| note.seen_by(who, one, &self.around.names));
+            if let Some(message) = message {
+                window.tell(&Told::Chat {
+                    afresh: false,
+                    messages: vec![message],
+                });
+            }
+            if let Some(passed) = &passed {
+                window.tell(passed);
             }
         }
         Ok(None)
@@ -658,7 +673,7 @@ impl Live<'_> {
             }
         }
         let Some(session) = session.enter(account, now) else {
-            return (Err(ErrorCode::SessionLocked.into()), Ok(()));
+            return (Err(ErrorCode::RemovedFromSession.into()), Ok(()));
         };
         if let Err(stopped) = self.keep(session).await {
             let why = Error::Internal("someone could not be let in".into());

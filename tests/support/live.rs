@@ -279,7 +279,7 @@ impl Live {
         self.send(asked).await;
         loop {
             match self.next().await {
-                Ok(Told::View { .. } | Told::Chat { .. }) => {}
+                Ok(Told::View { .. } | Told::Chat { .. } | Told::Passed { .. }) => {}
                 Ok(answer) => return answer,
                 Err(code) => panic!("closed with {code} instead of answering {asked:?}"),
             }

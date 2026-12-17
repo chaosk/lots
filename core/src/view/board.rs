@@ -63,7 +63,6 @@ pub struct Managing {
     pub people: Vec<PersonHere>,
     /// Who can't come back, with their names.
     pub removed: BTreeMap<Uuid, String>,
-    pub locked: bool,
     /// Whether this storyteller owns the session.
     pub owner: bool,
 }
@@ -187,7 +186,6 @@ impl Session {
                 // Not those whose accounts are gone.
                 .filter_map(|id| Some((*id, around.names.get(id)?.clone())))
                 .collect(),
-            locked: self.locked,
             owner: self.owner == who,
         }
     }

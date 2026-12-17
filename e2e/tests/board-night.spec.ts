@@ -1,4 +1,4 @@
-import { deal, sessionFor, seat, showTab, startNight } from "./board";
+import { deal, goOn, sessionFor, seat, showTab, startNight } from "./board";
 import { expect, test } from "./support";
 
 test("the night is run in the order of the files", async ({ page, address }) => {
@@ -11,7 +11,7 @@ test("the night is run in the order of the files", async ({ page, address }) => 
   await page.getByRole("combobox", { name: "Bo" }).selectOption({ label: "Fogsinger" });
   await page.getByRole("button", { name: "Assign again" }).click();
   await expect(seat(page, "Bo")).toHaveAttribute("aria-label", "Bo, Fogsinger");
-  await page.getByRole("button", { name: "Start the first night" }).click();
+  await page.getByRole("button", { name: "Go to night" }).click();
 
   // Tonight's sheet opens by itself.
   const first = page.getByRole("region", { name: "First night" });
@@ -41,9 +41,9 @@ test("the night is run in the order of the files", async ({ page, address }) => 
   await expect(page.getByRole("heading", { name: "Ada" })).toBeVisible();
 
   await page.getByRole("button", { name: "Close" }).click();
-  await page.getByRole("button", { name: "Start day 1" }).click();
+  await page.getByRole("button", { name: "Go to day" }).click();
   await expect(first).toHaveCount(0);
-  await page.getByRole("button", { name: "Start night 2" }).click();
+  await goOn(page, "Night 2");
   await expect(page.getByRole("checkbox", { name: "Fogsinger" })).not.toBeChecked();
   const other = page.getByRole("region", { name: "Other nights" });
   await expect(other.getByRole("listitem").filter({ hasText: "Saboteur" })).toBeVisible();
@@ -86,7 +86,7 @@ test("deaths at night stay secret until they are announced", async ({ page, addr
   await expect(seat(page, "Dee")).not.toHaveAttribute("aria-label", secret);
   await expect(page.getByText("8 of 8 players alive")).toBeVisible();
 
-  await page.getByRole("button", { name: "Start day 1" }).click();
+  await page.getByRole("button", { name: "Go to day" }).click();
   await expect(seat(page, "Cy")).toHaveAttribute("aria-label", secret);
   await expect(page.getByText("8 of 8 players alive")).toBeVisible();
   await page.getByRole("button", { name: "Announce Cy" }).click();
@@ -100,17 +100,24 @@ test("deaths at night stay secret until they are announced", async ({ page, addr
   await expect(seat(page, "Eli")).not.toHaveAttribute("aria-label", secret);
 });
 
-test("the way back is open for half a minute", async ({ page, address }) => {
+test("the way back is open for half a minute, unless something has happened since", async ({ page, address }) => {
   await page.clock.install();
   await sessionFor(page, address);
   await startNight(page);
-  await page.getByRole("checkbox", { name: "Fogsinger" }).check();
-  await page.getByRole("button", { name: "Start day 1" }).click();
-  await page.getByRole("button", { name: /^Back to night 1/ }).click();
-  await expect(page.getByRole("checkbox", { name: "Fogsinger" })).toBeChecked();
+  const standing = page.locator(".standing");
+  const step = page.getByRole("checkbox", { name: "Fogsinger" });
+  await step.check();
+  await page.getByRole("button", { name: "Go to day" }).click();
+  await expect(standing).toContainText("Day 1");
+  // Too soon for a day to have passed, so it is the same night as before.
+  await page.getByRole("button", { name: "Go to night" }).click();
+  await expect(standing).toContainText("Night 1");
+  await expect(step).toBeChecked();
 
-  await page.getByRole("button", { name: "Start day 1" }).click();
-  await expect(page.getByRole("button", { name: /^Back to night 1/ })).toBeVisible();
+  await page.getByRole("button", { name: "Go to day" }).click();
+  await expect(standing).toContainText("Day 1");
   await page.clock.fastForward(31_000);
-  await expect(page.getByRole("button", { name: /^Back to/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Go to night" }).click();
+  await expect(standing).toContainText("Night 2");
+  await expect(step).not.toBeChecked();
 });

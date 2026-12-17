@@ -26,8 +26,6 @@ pub const SEAT_KEPT_MS: i64 = 3 * 60_000;
 pub struct Session {
     pub owner: Uuid,
     pub people: BTreeMap<Uuid, Person>,
-    /// Whether newcomers are kept out.
-    pub locked: bool,
     /// Who can't come back until a storyteller lets them.
     pub removed: BTreeSet<Uuid>,
     /// Who may become a storyteller by accepting.
@@ -50,6 +48,13 @@ pub struct Person {
     pub part: Part,
     /// When they got this part.
     pub since: i64,
+}
+
+/// Someone who sits beside a player.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Beside {
+    pub seat: Uuid,
+    pub person: Uuid,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -78,7 +83,6 @@ impl Session {
         Self {
             owner,
             people: BTreeMap::from([(owner, Person { part, since: now })]),
-            locked: false,
             removed: BTreeSet::new(),
             invited: BTreeSet::new(),
             board_access: BTreeMap::new(),
@@ -206,7 +210,6 @@ impl Command {
         matches!(
             self,
             FreeSeat { .. }
-                | Lock { .. }
                 | RemovePerson { .. }
                 | LetBackIn { .. }
                 | Invite { .. }

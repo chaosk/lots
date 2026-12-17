@@ -70,6 +70,8 @@ export async function sitDown(page: Page, code: string, guest: (name: string) =>
     await them.goto(`/sessions/${code}`);
     await seat(them, seats[at]).click();
     await expect(seat(page, names[at])).toBeVisible();
+    // Their own screen has changed to a player's.
+    await expect(seat(them, names[at])).toHaveAttribute("aria-label", /your seat/);
   }
   return people;
 }
@@ -108,14 +110,34 @@ export async function deal(page: Page) {
 
 export async function startNight(page: Page) {
   await deal(page);
-  await page.getByRole("button", { name: "Start the first night" }).click();
-  await expect(page.getByRole("button", { name: "Start day 1" })).toBeVisible();
+  await page.getByRole("button", { name: "Go to night" }).click();
+  await expect(page.getByRole("button", { name: "Go to day" })).toBeVisible();
 }
 
 export async function startDay(page: Page) {
   await startNight(page);
-  await page.getByRole("button", { name: "Start day 1" }).click();
-  await expect(page.getByRole("button", { name: "Start night 2" })).toBeVisible();
+  await page.getByRole("button", { name: "Go to day" }).click();
+  await expect(page.getByRole("button", { name: "Go to night" })).toBeVisible();
+}
+
+/** Goes on, however little time has passed. The button would first offer the way back. */
+export async function goOn(page: Page, to: string) {
+  await page.evaluate(async () => {
+    const code = location.pathname.split("/")[2];
+    const { id } = await (await fetch(`/api/sessions/${code}/enter`, { method: "POST" })).json();
+    const socket = new WebSocket(`ws://${location.host}/api/sessions/${id}/live`);
+    await new Promise<void>((done, failed) => {
+      const message = { commandId: crypto.randomUUID(), command: { type: "advance" }, acknowledged: [] };
+      socket.onopen = () => socket.send(JSON.stringify(message));
+      socket.onmessage = ({ data }) => {
+        if (JSON.parse(data).type === "accepted") done();
+      };
+      socket.onclose = () => failed(new Error("the session closed the connection"));
+    });
+    socket.onclose = null;
+    socket.close();
+  });
+  await expect(page.locator(".standing")).toContainText(to);
 }
 
 export async function nominate(page: Page, who: string, whom: string) {

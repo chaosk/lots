@@ -68,7 +68,6 @@ fn allowed(command: &Command) -> (bool, bool, bool) {
         | FinishReveal
         | SendCharacters
         | FreeSeat { .. }
-        | Lock { .. }
         | RemovePerson { .. }
         | LetBackIn { .. }
         | Invite { .. }
@@ -187,7 +186,6 @@ fn every_command(id: Uuid) -> Vec<Command> {
         FinishReveal,
         SendCharacters,
         FreeSeat { seat: id },
-        Lock { locked: true },
         RemovePerson { person: id },
         LetBackIn { person: id },
         Invite { person: id },
@@ -250,17 +248,12 @@ fn everyone_can_do_what_their_part_allows_and_nothing_else() {
 }
 
 #[test]
-fn newcomers_watch_unless_the_session_is_locked() {
+fn newcomers_watch() {
     let mut table = Table::seated(5);
     let wren = table.join(1, "Wren");
     assert_eq!(table.session.part_of(wren), Some(Part::Spectator));
-    table.tell(Command::Lock { locked: true });
-    let late = Uuid::from_u128(50);
-    assert!(table.session.enter(late, 0).is_none());
     // Those already here can come back, and nothing about them changes.
     assert_eq!(table.session.enter(wren, 5), Some(table.session.clone()));
-    table.tell(Command::Lock { locked: false });
-    assert!(table.session.enter(late, 0).is_some());
 }
 
 #[test]
@@ -426,4 +419,32 @@ fn a_spectator_sees_the_board_only_when_let_in() {
         [Warning::ClearsGame]
     );
     table.tell_as(wren, Command::Sit { seat: free });
+}
+
+#[test]
+fn players_are_beside_those_in_the_next_seats() {
+    let mut table = Table::seated(5);
+    let (one, two) = (table.join_at(1, "P1"), table.join_at(2, "P2"));
+    let (three, five) = (table.join_at(3, "P3"), table.join_at(5, "P5"));
+    let beside = |table: &Table, who| -> Vec<Uuid> {
+        let beside = table.session.beside(who).into_iter();
+        beside.map(|one| one.person).collect()
+    };
+    assert_eq!(beside(&table, one), [five, two]);
+    // An empty seat isn't passed over.
+    assert_eq!(beside(&table, three), [two]);
+    assert_eq!(beside(&table, five), [one]);
+    assert!(beside(&table, TELLER).is_empty());
+    table.tell(Command::SwapSeats {
+        seats: [table.id("P2"), table.id("P4")],
+    });
+    assert_eq!(beside(&table, one), [five]);
+}
+
+#[test]
+fn two_players_are_beside_each_other_once() {
+    let mut table = Table::seated(2);
+    let (one, two) = (table.join_at(1, "P1"), table.join_at(2, "P2"));
+    assert_eq!(table.session.beside(one).len(), 1);
+    assert_eq!(table.session.beside(two)[0].person, one);
 }

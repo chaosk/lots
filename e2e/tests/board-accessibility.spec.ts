@@ -60,8 +60,8 @@ test.describe("at every size", () => {
   test("playing and ending a game passes automated checks", async ({ page, address }) => {
     await sessionFor(page, address);
     await deal(page);
-    await page.getByRole("button", { name: "Start the first night" }).click();
-    await expect(page.getByRole("button", { name: "Start day 1" })).toBeVisible();
+    await page.getByRole("button", { name: "Go to night" }).click();
+    await expect(page.getByRole("button", { name: "Go to day" })).toBeVisible();
     await check(page);
     await seat(page, "Cy").click();
     await page.getByRole("button", { name: "Watched Lampkeeper" }).click();
@@ -69,7 +69,7 @@ test.describe("at every size", () => {
     await expect(page.getByRole("region", { name: "Cause of death" })).toBeVisible();
     await page.getByText("Character, side and final vote").click();
     await check(page);
-    await page.getByRole("button", { name: "Start day 1" }).click();
+    await page.getByRole("button", { name: "Go to day" }).click();
     await page.getByRole("button", { name: "Announce Cy" }).click();
     await openVote(page, "Ada", "Bo");
     await seat(page, "Cy").click();
@@ -84,7 +84,7 @@ test.describe("at every size", () => {
     await page.getByRole("button", { name: "Cancel it" }).click();
     await page.getByRole("button", { name: "Votes", exact: true }).click();
     await check(page);
-    await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+    await page.keyboard.press("Escape");
 
     await page.getByRole("button", { name: "End game" }).click();
     await check(page);
@@ -132,12 +132,12 @@ test("a game is set up with only a keyboard", async ({ page, address, browserNam
   await page.keyboard.press("5");
   for (const character of ["Cook", "Diver", "Ferrier", "Saboteur", "Fogsinger"]) await press(character);
   await press("Assign characters");
-  await press("Start the first night");
-  await expect(page.getByRole("button", { name: "Start day 1" })).toBeVisible();
+  await press("Go to night");
+  await expect(page.getByRole("button", { name: "Go to day" })).toBeVisible();
   await press(/^Bo,/);
   await press("Mark dead");
   await press("Skip");
-  await press("Start day 1");
+  await press("Go to day");
   await press("Announce Bo's death");
   await expect(page.getByText("4 of 5 players alive")).toBeVisible();
 });

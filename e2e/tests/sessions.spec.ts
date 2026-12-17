@@ -12,7 +12,7 @@ test("a new member is in a session with the example after two clicks", async ({ 
   expect(cut).toBe(0);
   expect(await createSession(page)).toBe(offered);
   await expect(page.getByRole("heading", { name: "Choose what to play" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Start the first night" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Go to night" })).toBeDisabled();
   await page.getByRole("button", { name: "Use the example" }).click();
   await expect(page.locator(".standing")).toContainText("Night at Gull Rock · Lighthouse");
 });
@@ -47,6 +47,7 @@ test("people choose their own code, and hear when it is taken", async ({ page, a
   await page.getByRole("button", { name: "Create session" }).click();
   await page.waitForURL(`/sessions/${code}`);
   await page.getByRole("button", { name: "Session", exact: true }).click();
+  await page.getByRole("button", { name: "Show the code" }).hover();
   await expect(page.getByText(code)).toBeVisible();
 
   const context = await browser.newContext({ extraHTTPHeaders });
@@ -128,7 +129,7 @@ test("files are imported and changed inside the session", async ({ page, address
   // During a game it asks first, and keeps only the people.
   await startNight(page);
   await showTab(page, "Game");
-  await page.getByText("Start over, or change the files").click();
+  await page.getByText("Change the files").click();
   await page.getByRole("button", { name: "Start a new game with these" }).click();
   await expect(page.getByText("Everyone keeps their seat and name")).toBeVisible();
   await page.getByRole("button", { name: "Keep it" }).click();
@@ -150,11 +151,18 @@ test("the code is only shown on request, with its link to copy", async ({ page, 
   const shown = page.getByText(code);
   await expect(shown).toHaveCount(0);
   await page.getByRole("button", { name: "Session", exact: true }).click();
+  const session = page.getByRole("dialog", { name: "This session" });
+  await expect(session).toBeVisible();
+  await expect(shown).toHaveCount(0);
+  await expectAccessible(page);
+  await session.getByRole("button", { name: "Show the code" }).hover();
   await expect(shown).toBeVisible();
   await expectAccessible(page);
+  await session.getByRole("heading", { name: "This session" }).hover();
+  await expect(shown).toHaveCount(0);
   await page.getByRole("button", { name: "Copy link" }).click();
   await expect(page.getByText("Link copied")).toBeVisible();
   expect(await page.evaluate(() => (window as any).copied)).toBe(page.url());
-  await page.keyboard.press("Escape");
-  await expect(shown).toHaveCount(0);
+  await page.mouse.click(3, 3);
+  await expect(session).toBeHidden();
 });

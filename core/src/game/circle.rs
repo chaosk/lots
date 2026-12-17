@@ -17,6 +17,18 @@ fn clean_name(name: &str) -> Result<String, Rejection> {
     }
 }
 
+/// What a seat is called until it has someone's name.
+fn numbered(number: usize) -> String {
+    format!("Seat {number}")
+}
+
+impl Seat {
+    /// Whether it has someone's name, and not only a number.
+    pub fn is_named(&self) -> bool {
+        (1..=MOST_SEATS + 1).all(|number| self.name != numbered(number))
+    }
+}
+
 impl Table<'_, '_> {
     pub(super) fn add_seat(&mut self, name: &str, to: Option<usize>) -> Outcome {
         let name = clean_name(name)?;
@@ -32,9 +44,7 @@ impl Table<'_, '_> {
 
     pub(super) fn add_empty_seat(&mut self) -> Outcome {
         let taken = |name: &String| self.game.seats.iter().any(|seat| seat.name == *name);
-        let name = (1..=MOST_SEATS + 1)
-            .map(|number| format!("Seat {number}"))
-            .find(|name| !taken(name));
+        let name = (1..=MOST_SEATS + 1).map(numbered).find(|name| !taken(name));
         self.add_seat(&name.unwrap_or_default(), None)
     }
 
@@ -81,13 +91,20 @@ impl Table<'_, '_> {
         Ok(())
     }
 
+    /// Seats with only a number stay where they are.
     pub(super) fn shuffle_seats(&mut self) -> Outcome {
         if self.game.phase != Phase::Setup {
             self.warnings.push(Warning::ShufflesGame);
         }
-        let mut seats = std::mem::take(&mut self.game.seats);
-        self.shuffle(&mut seats);
-        self.game.seats = seats;
+        let seats = &self.game.seats;
+        let places: Vec<_> = (0..seats.len())
+            .filter(|place| seats[*place].is_named())
+            .collect();
+        let mut named: Vec<_> = places.iter().map(|place| seats[*place].clone()).collect();
+        self.shuffle(&mut named);
+        for (place, seat) in places.into_iter().zip(named) {
+            self.game.seats[place] = seat;
+        }
         Ok(())
     }
 

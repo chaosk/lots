@@ -7,11 +7,12 @@ use lots_types::sessions::content::TeamKind;
 use lots_types::sessions::game::{Change, Phase};
 use uuid::Uuid;
 
+use super::chat::WriteTo;
 use super::desk::{Desk, Nominating, side, side_name, side_value, sides};
 use super::faces::Pin;
 use super::fields::{Check, Choose, Select, options, with_none};
 use super::markers::{Cause, Markers};
-use super::own::Beliefs;
+use super::own::{Beliefs, LeaveSeat};
 use super::pairs::PairsWith;
 use super::seen::Kind;
 use crate::pages::typed;
@@ -64,6 +65,7 @@ fn Details(id: Uuid) -> impl IntoView {
         Some(words.join(" · "))
     };
     let phase = desk.phase();
+    let ended = Memo::new(move |_| desk.ended());
     let traveller = Memo::new(move |_| seat.get().is_some_and(|seat| seat.traveller));
     let by_day = move || matches!(phase.get(), Phase::Day { .. });
     view! {
@@ -83,7 +85,9 @@ fn Details(id: Uuid) -> impl IntoView {
         </p>
         <p class="note">{move || character.get().map(|character| character.ability)}</p>
         <PairsWith character=Signal::derive(move || seat.get()?.character)/>
-        {match desk.kind {
+        <WriteTo seat=id/>
+        {move || match desk.kind {
+            _ if ended.get() => view! { <Afterwards id/> }.into_any(),
             Kind::Storyteller => {
                 view! {
                     <Life id/>
@@ -100,20 +104,37 @@ fn Details(id: Uuid) -> impl IntoView {
                     .into_any()
             }
             Kind::Player => view! { <Beliefs id/> }.into_any(),
-            Kind::Watcher => {
-                view! {
-                    <div class="labels">
-                        {move || {
-                            let markers = seat.get().map(|seat| seat.markers);
-                            let markers = markers.unwrap_or_default().into_iter();
-                            markers.map(|marker| view! { <Pin says=marker.says/> }).collect_view()
-                        }}
-                    </div>
-                }
-                    .into_any()
-            }
+            Kind::Watcher => view! { <Pins id/> }.into_any(),
             Kind::Spectator => ().into_any(),
         }}
+    }
+}
+
+/// Markers to look at.
+#[component]
+fn Pins(id: Uuid) -> impl IntoView {
+    let desk: Desk = expect_context();
+    let seat = desk.seat(id);
+    let pins = move || {
+        let markers = seat.get().map(|seat| seat.markers);
+        let markers = markers.unwrap_or_default().into_iter();
+        markers
+            .map(|marker| view! { <Pin says=marker.says/> })
+            .collect_view()
+    };
+    view! { <div class="labels">{pins}</div> }
+}
+
+/// What is left to see and do once the game has ended.
+#[component]
+fn Afterwards(id: Uuid) -> impl IntoView {
+    let desk: Desk = expect_context();
+    let own = desk.own_seat();
+    view! {
+        <Pins id/>
+        <Show when=move || own.get() == Some(id)>
+            <LeaveSeat/>
+        </Show>
     }
 }
 

@@ -30,7 +30,7 @@ test("leaving the session gives the seat up", async ({ page, address, guest }) =
   const code = await sessionFor(page, address, SEATS);
   const [ada] = await sitDown(page, code, guest, ["Ada"], SEATS);
   await ada.keyboard.press("l");
-  await ada.getByRole("button", { name: "Leave", exact: true }).click();
+  await ada.getByRole("button", { name: "Leave session" }).click();
   await ada.waitForURL("/");
   await expect(page.getByText("You have 1 session")).toHaveCount(0);
   await expect(seat(page, "Ada")).toHaveAttribute("aria-label", "Ada, no character");

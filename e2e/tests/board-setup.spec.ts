@@ -139,7 +139,7 @@ test("a wrong number of characters isn't assigned, and the right one is", async 
 
 });
 
-test("bluffs have a sheet, and are chosen like characters", async ({ page, address }) => {
+test("bluffs have a tray, and are chosen like characters", async ({ page, address }) => {
   await sessionFor(page, address);
   const left = page.getByRole("group", { name: "This game" });
   await expect(left).toHaveCount(0);
@@ -177,14 +177,14 @@ test("bluffs have a sheet, and are chosen like characters", async ({ page, addre
   await expect(empty).toHaveCount(0);
   await expectAccessible(page);
 
-  // Its tab closes it.
-  await left.getByRole("button", { name: "Bluffs" }).click();
+  // Its name closes it.
+  await left.getByRole("button", { name: "Bluffs", exact: true }).click();
   await expect(sheet).toHaveCount(0);
 
   // They can also be changed at night.
-  await page.getByRole("button", { name: "Start the first night" }).click();
-  await expect(page.getByRole("button", { name: "Start day 1" })).toBeVisible();
-  await left.getByRole("button", { name: "Bluffs" }).click();
+  await page.getByRole("button", { name: "Go to night" }).click();
+  await expect(page.getByRole("button", { name: "Go to day" })).toBeVisible();
+  await left.getByRole("button", { name: "Bluffs", exact: true }).click();
   await sheet.getByRole("button", { name: "Signaller" }).click();
   await tile("Signaller").click();
   await expect(sheet.getByRole("listitem")).toHaveText(["Netmender"]);
@@ -245,4 +245,40 @@ test("assigning right after choosing the last character shows the circle", async
     for (const name of [...names, "Assign characters"]) press(name);
   }, CHARACTERS);
   for (const name of EIGHT) await expect(seat(page, name)).toHaveAttribute("aria-label", /, \w/);
+});
+
+test("characters are tokens, at most seven in a row, and shuffle within their team", async ({ page, address }) => {
+  await sessionFor(page, address);
+  await showTab(page, "Characters");
+  const picker = page.getByRole("region", { name: "Choose characters" });
+  const names = () => picker.locator(".team").evaluateAll((teams) =>
+    teams.map((team) => [...team.querySelectorAll(".tile > strong")].map((name) => name.textContent!)));
+  await picker.getByRole("button", { name: "Cook", exact: true }).click();
+  const before = await names();
+  const rows = await picker.locator(".tiles").evaluateAll((teams) =>
+    teams.flatMap((team) => {
+      const tops = [...team.children].map((one) => Math.round(one.getBoundingClientRect().top));
+      return [...new Set(tops)].map((top) => tops.filter((one) => one === top).length);
+    }));
+  expect(Math.max(...rows)).toBeLessThanOrEqual(7);
+  for (const disc of await picker.locator(".disc").all()) {
+    const { width, height } = (await disc.boundingBox())!;
+    expect(Math.abs(width - height)).toBeLessThan(1);
+  }
+
+  // By chance the order can stay the same, but not for long.
+  await expect(async () => {
+    await picker.getByRole("button", { name: "Shuffle" }).click();
+    expect(await names()).not.toEqual(before);
+  }).toPass();
+  const sorted = (teams: string[][]) => teams.map((team) => [...team].sort());
+  expect(sorted(await names())).toEqual(sorted(before));
+  await expect(picker.getByRole("button", { name: "Cook", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expectAccessible(page);
+
+  // Opening it again brings the script's order back.
+  await page.getByRole("button", { name: "Show the circle" }).click();
+  await page.getByRole("button", { name: "Choose characters" }).click();
+  await expect(picker).toBeVisible();
+  expect(await names()).toEqual(before);
 });

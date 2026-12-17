@@ -1,19 +1,117 @@
-//! What spectators and storytellers write to each other. Players don't have it,
-//! and don't know about it.
+//! What people here write: to everyone, among spectators, with storytellers, and
+//! between players beside each other. It is one tray with a tab for each.
+
+use std::collections::HashMap;
 
 use leptos::html::{Div, Input};
 use leptos::prelude::*;
-use lots_types::sessions::{CHAT_MAX, CHAT_SHOWN_MS, ChatMessage};
+use lots_types::sessions::part::Part;
+use lots_types::sessions::{CHAT_MAX, CHAT_SHOWN_MS, ChatMessage, Talk};
+use uuid::Uuid;
 
 use super::desk::{Desk, time};
+use super::link::Passing;
 use super::seen::Kind;
-use super::sheets::Sheet;
 use crate::Person;
 use crate::pages::typed;
 
-/// What is still shown. Spectators see the last five minutes, and storytellers
-/// the whole game.
-pub fn shown(desk: Desk) -> Memo<Vec<ChatMessage>> {
+/// Which messages are on the screen, and what was read.
+#[derive(Clone, Copy)]
+pub struct Texts {
+    pub open: RwSignal<bool>,
+    /// The tab that is open, and whom it is with.
+    talk: RwSignal<Talk>,
+    /// The name of someone to whom nothing was written yet.
+    name: RwSignal<String>,
+    /// Whether someone to write to is being chosen.
+    choosing: RwSignal<bool>,
+    /// When the newest message was written that was seen in each tab.
+    read: RwSignal<HashMap<Talk, i64>>,
+    /// Counts how often a tab was opened to write in it.
+    writes: RwSignal<u32>,
+}
+
+impl Texts {
+    pub fn new(kind: Kind) -> Self {
+        Self {
+            open: RwSignal::new(false),
+            talk: RwSignal::new(match kind {
+                Kind::Storyteller | Kind::Player => Talk::Everyone,
+                Kind::Watcher | Kind::Spectator => Talk::Spectators,
+            }),
+            name: RwSignal::new(String::new()),
+            choosing: RwSignal::new(false),
+            read: RwSignal::new(HashMap::new()),
+            writes: RwSignal::new(0),
+        }
+    }
+
+    fn show(self, talk: Talk) {
+        self.talk.set(talk);
+        self.choosing.set(false);
+    }
+
+    /// Opens the tab with someone, to write to them. Their seat's details make
+    /// space for it.
+    fn write(self, desk: Desk, contact: &Contact) {
+        desk.chosen.set(None);
+        self.name.set(contact.name.clone());
+        self.show(contact.talk);
+        if !self.open.get_untracked() {
+            desk.sheets.toggle(self.open);
+        }
+        self.writes.update(|count| *count += 1);
+    }
+}
+
+/// Someone to write to.
+#[derive(Clone, Debug, PartialEq)]
+struct Contact {
+    talk: Talk,
+    name: String,
+    seat: Option<Uuid>,
+}
+
+/// Whom this person can write to alone. Players have those beside them and the
+/// storytellers, and storytellers have every player.
+fn contacts(desk: Desk) -> Memo<Vec<Contact>> {
+    Memo::new(move |_| {
+        let board = desk.board();
+        match desk.kind {
+            Kind::Storyteller => {
+                let people = board.managing.iter().flat_map(|managing| &managing.people);
+                let players = people.filter_map(|person| match person.part {
+                    Part::Player { seat } => Some(Contact {
+                        talk: Talk::Player { person: person.id },
+                        name: person.name.clone(),
+                        seat: Some(seat),
+                    }),
+                    _ => None,
+                });
+                players.collect()
+            }
+            Kind::Player => {
+                let you = desk.you();
+                let beside = you.beside.iter().map(|one| Contact {
+                    talk: Talk::Player { person: one.person },
+                    name: desk.name(one.seat),
+                    seat: Some(one.seat),
+                });
+                let tellers = Contact {
+                    talk: Talk::Storytellers,
+                    name: "Storyteller".into(),
+                    seat: None,
+                };
+                beside.chain([tellers]).collect()
+            }
+            Kind::Watcher | Kind::Spectator => Vec::new(),
+        }
+    })
+}
+
+/// What is still shown. Storytellers see the whole game, and everyone else the
+/// last five minutes.
+fn shown(desk: Desk) -> Memo<Vec<ChatMessage>> {
     Memo::new(move |_| {
         let since = match desk.kind {
             Kind::Storyteller => 0,
@@ -26,32 +124,212 @@ pub fn shown(desk: Desk) -> Memo<Vec<ChatMessage>> {
     })
 }
 
-/// How many messages arrived since this person last looked.
-pub fn unread(desk: Desk) -> Memo<usize> {
-    let shown = shown(desk);
+/// How many messages arrived in each tab since this person last looked.
+fn unread(desk: Desk, shown: Memo<Vec<ChatMessage>>) -> Memo<HashMap<Talk, usize>> {
     let Person(person) = expect_context();
-    let read = RwSignal::new(0_i64);
-    let looking = move || desk.sheets.is_open(Sheet::Chat);
+    let texts = desk.texts;
     Effect::new(move |_| {
-        if looking() {
-            let newest = shown.with(|shown| shown.last().map(|message| message.at));
-            read.set(newest.unwrap_or_default());
+        if !texts.open.get() || texts.choosing.get() {
+            return;
+        }
+        let talk = texts.talk.get();
+        let newest = shown.with(|shown| {
+            let here = shown.iter().filter(|message| message.talk == talk);
+            here.map(|message| message.at).max()
+        });
+        let known = texts
+            .read
+            .with_untracked(|read| read.get(&talk).copied().unwrap_or_default());
+        if let Some(newest) = newest.filter(|newest| *newest > known) {
+            texts.read.update(|read| {
+                read.insert(talk, newest);
+            });
         }
     });
     Memo::new(move |_| {
         let me = person.with(|me| me.as_ref().map(|me| me.id));
-        let read = read.get();
-        shown.with(|shown| {
-            let new = |message: &&ChatMessage| message.at > read && Some(message.from) != me;
-            shown.iter().filter(new).count()
+        let mut unread = HashMap::new();
+        texts.read.with(|read| {
+            shown.with(|shown| {
+                for message in shown {
+                    let known = read.get(&message.talk).copied().unwrap_or_default();
+                    if message.at > known && Some(message.from) != me {
+                        *unread.entry(message.talk).or_default() += 1;
+                    }
+                }
+            })
+        });
+        unread
+    })
+}
+
+/// Whether there is anyone to write to. At a table, the storyteller is alone
+/// here.
+pub fn is_there(desk: Desk) -> bool {
+    let others = |board: &lots_types::sessions::view::Board| {
+        let managing = board.managing.as_ref();
+        managing.is_some_and(|managing| managing.people.len() > 1)
+    };
+    desk.kind != Kind::Storyteller
+        || others(&desk.board())
+        || desk.link.chat.with(|chat| !chat.is_empty())
+}
+
+/// How many messages are waiting in all tabs.
+pub fn waiting(desk: Desk) -> Memo<usize> {
+    let unread = unread(desk, shown(desk));
+    Memo::new(move |_| unread.with(|unread| unread.values().sum()))
+}
+
+#[component]
+pub fn Count(#[prop(into)] count: Signal<usize>) -> impl IntoView {
+    move || {
+        let count = count.get();
+        (count > 0).then(|| {
+            view! {
+                <strong class="unread" aria-label=format!("{count} new")>
+                    {count}
+                </strong>
+            }
         })
+    }
+}
+
+/// The tabs: the two for many people first, then one for each person with whom
+/// there are messages, or who was just chosen.
+fn tabs(desk: Desk, shown: Memo<Vec<ChatMessage>>) -> Memo<Vec<(Talk, String)>> {
+    let texts = desk.texts;
+    Memo::new(move |_| {
+        let mut tabs = vec![(Talk::Everyone, "Everyone".to_string())];
+        let spectators = match desk.kind {
+            Kind::Player => false,
+            Kind::Storyteller => {
+                let wrote =
+                    |shown: &Vec<ChatMessage>| shown.iter().any(|one| one.talk == Talk::Spectators);
+                desk.board().spectators > 0 || shown.with(wrote)
+            }
+            Kind::Watcher | Kind::Spectator => true,
+        };
+        if spectators {
+            tabs.push((Talk::Spectators, "Spectators".into()));
+        }
+        let mut add = |talk: Talk, name: String| {
+            if !tabs.iter().any(|(there, _)| *there == talk) {
+                tabs.push((talk, name));
+            }
+        };
+        shown.with(|shown| {
+            for message in shown {
+                match message.talk {
+                    Talk::Storytellers => add(message.talk, "Storyteller".into()),
+                    talk @ (Talk::Player { .. } | Talk::Between { .. }) => {
+                        add(talk, message.with.clone().unwrap_or_default());
+                    }
+                    Talk::Everyone | Talk::Spectators => {}
+                }
+            }
+        });
+        if let talk @ (Talk::Storytellers | Talk::Player { .. }) = texts.talk.get() {
+            add(talk, texts.name.get());
+        }
+        tabs
     })
 }
 
 #[component]
-pub fn ChatSheet() -> impl IntoView {
+pub fn TextPane() -> impl IntoView {
     let desk: Desk = expect_context();
-    let messages = shown(desk);
+    let texts = desk.texts;
+    let shown = shown(desk);
+    let unread = unread(desk, shown);
+    let contacts = contacts(desk);
+    let tabs = tabs(desk, shown);
+    // One of them can go, such as the spectators' when the last one leaves.
+    Effect::new(move |_| {
+        let talk = texts.talk.get();
+        if !tabs.with(|tabs| tabs.iter().any(|(there, _)| *there == talk)) {
+            texts.talk.set(Talk::Everyone);
+        }
+    });
+    let tab = move |(talk, name): (Talk, String)| {
+        let open = move || texts.talk.get() == talk && !texts.choosing.get();
+        // Once it is open, its name is needed even when its messages are gone.
+        let own = name.clone();
+        let press = move |_| {
+            texts.name.set(own.clone());
+            texts.show(talk);
+        };
+        let count =
+            Signal::derive(move || unread.with(|all| all.get(&talk).copied().unwrap_or_default()));
+        view! {
+            <button type="button" aria-pressed=move || open().to_string() on:click=press>
+                <span>{name}</span>
+                <Count count/>
+            </button>
+        }
+    };
+    let choose = move |_| texts.choosing.update(|choosing| *choosing = !*choosing);
+    view! {
+        <div class="chat">
+            <div class="talks" role="group" aria-label="Write with">
+                <For each=move || tabs.get() key=Clone::clone children=tab/>
+                <Show when=move || contacts.with(|contacts| !contacts.is_empty())>
+                    <button
+                        type="button"
+                        aria-label="Write to someone"
+                        title="Write to someone"
+                        aria-pressed=move || texts.choosing.get().to_string()
+                        on:click=choose
+                    >
+                        "+"
+                    </button>
+                </Show>
+            </div>
+            <Show
+                when=move || texts.choosing.get()
+                fallback=move || view! { <Talking shown contacts/> }
+            >
+                <div class="contacts">
+                    <p class="note">
+                        {if desk.runs() {
+                            "Only the player you choose and the storytellers read it."
+                        } else {
+                            "You can write to the players beside you, and to the storyteller."
+                        }}
+                    </p>
+                    {move || {
+                        let contacts = contacts.get().into_iter();
+                        contacts
+                            .map(|contact| {
+                                let name = contact.name.clone();
+                                let press = move |_| texts.write(desk, &contact);
+                                view! {
+                                    <button type="button" class="quiet" on:click=press>
+                                        {name}
+                                    </button>
+                                }
+                            })
+                            .collect_view()
+                    }}
+                </div>
+            </Show>
+        </div>
+    }
+}
+
+/// The messages of the open tab, and a place to write more.
+#[component]
+fn Talking(shown: Memo<Vec<ChatMessage>>, contacts: Memo<Vec<Contact>>) -> impl IntoView {
+    let desk: Desk = expect_context();
+    let texts = desk.texts;
+    let talk = texts.talk;
+    let messages = Memo::new(move |_| {
+        let talk = talk.get();
+        shown.with(|shown| {
+            let here = shown.iter().filter(|message| message.talk == talk);
+            here.cloned().collect::<Vec<_>>()
+        })
+    });
     let list = NodeRef::<Div>::new();
     let field = NodeRef::<Input>::new();
     // The newest one is at the bottom.
@@ -61,53 +339,95 @@ pub fn ChatSheet() -> impl IntoView {
             request_animation_frame(move || list.set_scroll_top(list.scroll_height()));
         }
     });
+    // Whoever chose someone to write to wants to write.
+    Effect::new(move |before: Option<u32>| {
+        let writes = texts.writes.get();
+        if let Some(field) = field.get().filter(|_| before.unwrap_or_default() != writes) {
+            let _ = field.focus();
+        }
+        writes
+    });
+    let may_write = Memo::new(move |_| match talk.get() {
+        Talk::Everyone => matches!(desk.kind, Kind::Storyteller | Kind::Player),
+        Talk::Spectators => desk.kind != Kind::Player,
+        with => contacts.with(|contacts| contacts.iter().any(|one| one.talk == with)),
+    });
     let send = move |event: leptos::ev::SubmitEvent| {
         event.prevent_default();
         let text = typed(field);
         if text.trim().is_empty() || !desk.link.state.with_untracked(|state| state.is_open()) {
             return;
         }
-        desk.link.write(text);
+        desk.link.write(talk.get_untracked(), text);
         if let Some(field) = field.get_untracked() {
             field.set_value("");
         }
     };
+    let refused = move || {
+        let refused = desk.link.unsent.get();
+        refused.filter(|(message, _)| message.to == talk.get())
+    };
     // Nobody has to type a refused message again.
     Effect::new(move |_| {
-        let refused = desk.link.unsent.get();
-        if let (Some((text, _)), Some(field)) = (refused, field.get())
+        if let (Some((message, _)), Some(field)) = (refused(), field.get())
             && field.value().is_empty()
         {
-            field.set_value(&text);
+            field.set_value(&message.text);
         }
     });
-    let about = match desk.kind {
-        Kind::Storyteller => "Spectators read this, and you. Players don't have it.",
-        Kind::Watcher => {
-            "Others here can't see the board, so don't give anything away. Storytellers read \
-             this too."
-        }
-        _ => {
-            "For spectators. Storytellers read this too, and players don't have it. Messages \
-             disappear after 5 minutes."
+    let about = move || {
+        let name = texts.name.get();
+        let fades = " Messages disappear after 5 minutes.";
+        match (talk.get(), desk.kind) {
+            (Talk::Everyone, Kind::Storyteller) => "Everyone here reads this.".to_string(),
+            (Talk::Everyone, Kind::Player) => format!("Everyone here reads this.{fades}"),
+            (Talk::Everyone, _) => format!("What players write to everyone.{fades}"),
+            (Talk::Spectators, Kind::Storyteller) => {
+                "Spectators read this, and you. Players don't have it.".into()
+            }
+            (Talk::Spectators, Kind::Watcher) => {
+                "Others here can't see the board, so don't give anything away. Storytellers read \
+                 this too."
+                    .into()
+            }
+            (Talk::Spectators, _) => format!(
+                "For spectators. Storytellers read this too, and players don't have it.{fades}"
+            ),
+            (Talk::Storytellers, _) => format!("Only storytellers read this.{fades}"),
+            (Talk::Player { .. }, Kind::Storyteller) => {
+                format!("Only {name} and the storytellers read this.")
+            }
+            (Talk::Player { .. }, _) => format!(
+                "Only {name} and the storytellers read this, but everyone sees that a message was \
+                 passed.{fades}"
+            ),
+            (Talk::Between { .. }, _) => {
+                "What they write to each other. They know that storytellers read it.".into()
+            }
         }
     };
+    let closed = move || match desk.kind {
+        Kind::Storyteller if matches!(talk.get(), Talk::Between { .. }) => {
+            "Only the two players write here."
+        }
+        Kind::Storyteller => "They aren't playing now.",
+        Kind::Player => "You can only write to the players beside you.",
+        Kind::Watcher | Kind::Spectator => "Only players and storytellers can write here.",
+    };
     view! {
-        <div class="chat">
-            <p class="note">{about}</p>
-            <div class="said" node_ref=list role="log" aria-label="Messages" tabindex="0">
-                <For each=move || messages.get() key=|message| message.id let(message)>
-                    <p>
-                        <strong>{message.name}</strong>
-                        " "
-                        <small>{time(message.at)}</small>
-                        <span>{message.text}</span>
-                    </p>
-                </For>
-            </div>
-            <p class="trouble" role="alert">
-                {move || desk.link.unsent.get().map(|(_, why)| why)}
-            </p>
+        <p class="note">{about}</p>
+        <div class="said" node_ref=list role="log" aria-label="Messages" tabindex="0">
+            <For each=move || messages.get() key=|message| message.id let(message)>
+                <p>
+                    <strong>{message.name}</strong>
+                    " "
+                    <small>{time(message.at)}</small>
+                    <span>{message.text}</span>
+                </p>
+            </For>
+        </div>
+        <p class="trouble" role="alert">{move || refused().map(|(_, why)| why)}</p>
+        <Show when=move || may_write.get() fallback=move || view! { <p class="note">{closed}</p> }>
             <form class="row" on:submit=send>
                 <input
                     node_ref=field
@@ -120,6 +440,49 @@ pub fn ChatSheet() -> impl IntoView {
                     "Send"
                 </button>
             </form>
-        </div>
+        </Show>
     }
+}
+
+/// In a seat's details: writing to whoever sits there.
+#[component]
+pub fn WriteTo(seat: Uuid) -> impl IntoView {
+    let desk: Desk = expect_context();
+    let contacts = contacts(desk);
+    let contact = Memo::new(move |_| {
+        contacts.with(|contacts| contacts.iter().find(|one| one.seat == Some(seat)).cloned())
+    });
+    move || {
+        contact.get().map(|contact| {
+            let text = format!("Write to {}", contact.name);
+            view! {
+                <button
+                    type="button"
+                    class="quiet"
+                    on:click=move |_| desk.texts.write(desk, &contact)
+                >
+                    {text}
+                </button>
+            }
+        })
+    }
+}
+
+/// Messages on their way between two players beside each other, in words.
+#[component]
+pub fn Passed() -> impl IntoView {
+    let desk: Desk = expect_context();
+    let words = move |passing: &Passing| {
+        format!(
+            "{} passed {} a message. ",
+            desk.name(passing.from),
+            desk.name(passing.to)
+        )
+    };
+    let words = move || {
+        desk.link
+            .passing
+            .with(|all| all.iter().map(words).collect::<String>())
+    };
+    view! { <p class="unseen" role="status">{words}</p> }
 }

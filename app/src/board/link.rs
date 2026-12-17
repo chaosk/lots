@@ -12,13 +12,13 @@ use lots_types::ErrorCode;
 use lots_types::sessions::command::{Command, Warning};
 use lots_types::sessions::content::Content;
 use lots_types::sessions::view::View;
-use lots_types::sessions::{Asked, ChatMessage, NewMessage, Said, Told, closed};
+use lots_types::sessions::{Asked, ChatMessage, NewMessage, Said, Talk, Told, closed};
 use uuid::Uuid;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
 
 use super::clock::Clock;
-use super::seen::{Kind, Seen};
+use super::seen::Seen;
 use crate::api;
 
 /// Something said without an answer for this long means that the line is dead.
@@ -78,14 +78,38 @@ pub struct Link {
     pub answers: RwSignal<u32>,
     /// A command that breaks a usual rule, waiting for a yes.
     pub doubt: RwSignal<Option<(Command, Vec<Warning>)>>,
-    /// What spectators and storytellers write, as far as this person may see it.
+    /// What people here write, as far as this person may see it.
     pub chat: RwSignal<Vec<ChatMessage>>,
     /// A message that was refused, and why.
-    pub unsent: RwSignal<Option<(String, String)>>,
+    pub unsent: RwSignal<Option<(NewMessage, String)>>,
+    /// Messages that players are passing to each other right now.
+    pub passing: RwSignal<Vec<Passing>>,
     /// The time on the server, several times a second.
     pub now: RwSignal<i64>,
     ahead: StoredValue<i64>,
     line: StoredValue<Line, LocalStorage>,
+}
+
+/// A message between two players, of which others see only this.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Passing {
+    pub id: Uuid,
+    /// The seats.
+    pub from: Uuid,
+    pub to: Uuid,
+    length: u32,
+}
+
+impl Passing {
+    /// How long it is, from 0 to 1. Few write more than 200 characters.
+    pub fn size(self) -> f64 {
+        (f64::from(self.length) / 200.0).min(1.0)
+    }
+
+    /// For how many milliseconds it is seen. A longer one takes longer.
+    pub fn takes(self) -> u64 {
+        2_500 + (self.size() * 3_500.0) as u64
+    }
 }
 
 #[derive(Default)]
@@ -154,6 +178,7 @@ impl Link {
             doubt: RwSignal::new(None),
             chat: RwSignal::new(Vec::new()),
             unsent: RwSignal::new(None),
+            passing: RwSignal::new(Vec::new()),
             now: RwSignal::new(js_sys::Date::now() as i64),
             ahead: StoredValue::new(0),
             line: StoredValue::new_local(Line::default()),
@@ -330,6 +355,7 @@ impl Link {
                 }
                 chat.extend(messages);
             }),
+            Told::Passed { from, to, length } => self.pass(from, to, length),
             Told::Pong { ping, now } => {
                 let here = js_sys::Date::now() as i64;
                 let ahead = self.line.try_update_value(|line| {
@@ -344,7 +370,7 @@ impl Link {
             Told::Accepted { command_id } => drop(self.answered(command_id)),
             Told::Rejected { command_id, reason } => {
                 if let Some(Said::Chat(message)) = self.answered(command_id) {
-                    return self.unsent.set(Some((message.chat, reason)));
+                    return self.unsent.set(Some((message, reason)));
                 }
                 self.refusals.update(|count| *count += 1);
                 self.refused.set(Some(reason));
@@ -410,8 +436,11 @@ impl Link {
 
     fn show(self, view: View) {
         let seen = Seen::from(view);
-        if seen.you.kind == Kind::Player {
-            // Nothing of it stays once someone has sat down.
+        // What was written comes again, with what someone's new part may see.
+        let same = self.seen.with_untracked(|before| {
+            before.as_ref().map(|one| one.you.kind) == Some(seen.you.kind)
+        });
+        if !same || self.state.get_untracked() != State::Open {
             self.chat.set(Vec::new());
         }
         self.seen.set(Some(seen));
@@ -494,10 +523,27 @@ impl Link {
         }));
     }
 
-    /// Writes to spectators and storytellers.
-    pub fn write(self, chat: String) {
+    pub fn write(self, to: Talk, text: String) {
         self.unsent.set(None);
-        self.say(Said::Chat(NewMessage { id: new_id(), chat }));
+        let id = new_id();
+        self.say(Said::Chat(NewMessage { id, to, text }));
+    }
+
+    /// Shows a message on its way from one seat to another, until it is there.
+    fn pass(self, from: Uuid, to: Uuid, length: u32) {
+        let id = new_id();
+        let passing = Passing {
+            id,
+            from,
+            to,
+            length,
+        };
+        self.passing.update(|all| all.push(passing));
+        let gone = move || {
+            self.passing
+                .try_update(|all| all.retain(|one| one.id != id));
+        };
+        set_timeout(gone, Duration::from_millis(passing.takes()));
     }
 
     fn say(self, said: Said) {

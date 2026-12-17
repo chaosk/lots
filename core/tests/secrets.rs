@@ -231,7 +231,6 @@ fn scrambled(table: &Table, who: Uuid, luck: u64) -> Session {
         reveal.winner = if odd(5) { Side::Good } else { Side::Evil };
     }
     session.sent = odd(6);
-    session.locked = odd(7);
     session.removed = BTreeSet::from([Uuid::from_u128(77)]);
     session.owner = Uuid::from_u128(1);
     for screen in session

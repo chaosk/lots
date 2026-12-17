@@ -1,4 +1,7 @@
-//! The session itself: its code, the link that others need, and who is in it.
+//! The session itself: its code, the link that others need, who is in it, and
+//! leaving it.
+
+use std::time::Duration;
 
 use leptos::html::Input;
 use leptos::prelude::*;
@@ -10,20 +13,22 @@ use uuid::Uuid;
 
 use super::desk::Desk;
 use super::dialogs::Ask;
-use super::fields::Check;
+use super::seen::Kind;
 use crate::api;
 use crate::pages::{Task, Trouble, typed};
 
 /// Nothing at the top of the screen gives the code away, because others may be
-/// looking. It is only shown here.
+/// looking. Even here it is covered until someone points at it.
 #[component]
 pub fn About() -> impl IntoView {
     let desk: Desk = expect_context();
     let code = desk.link.code;
-    let copied = RwSignal::new(None::<bool>);
-    // What was said about copying is over once it closes.
+    // What came of copying or changing it, until this closes.
+    let said = RwSignal::new(None::<&'static str>);
+    let changing = RwSignal::new(false);
     let close = move || {
-        copied.set(None);
+        said.set(None);
+        changing.set(false);
         desk.about.set(false);
     };
     let copy = move |_| {
@@ -38,39 +43,138 @@ pub fn About() -> impl IntoView {
                 Some(copying) => wasm_bindgen_futures::JsFuture::from(copying).await.is_ok(),
                 None => false,
             };
-            copied.try_set(Some(done));
+            said.try_set(Some(match done {
+                true => "Link copied.",
+                false => "That didn't work. Copy it from the address bar.",
+            }));
         });
     };
-    let said = move || {
-        copied.get().map(|done| match done {
-            true => "Link copied.",
-            false => "That didn't work. Copy it from the address bar.",
-        })
-    };
     view! {
-        <Ask open=desk.about close=move |()| close() label="This session">
+        <Ask open=desk.about close=move |()| close() label="This session" plain=true>
             <div class="about">
                 <h2>"This session"</h2>
-                <p>"Code: " <strong class="code">{code}</strong></p>
-                <p class="note" role="status">{said}</p>
-                <div class="actions">
-                    <button type="button" on:click=copy>"Copy link"</button>
-                    <button type="button" class="quiet" on:click=move |_| close()>"Close"</button>
+                <div class="code">
+                    <span>"Code"</span>
+                    <Code/>
+                    // A real link would show the code when pointed at.
+                    <button type="button" class="link" autofocus on:click=copy>
+                        "Copy link"
+                        <Outwards/>
+                    </button>
+                    {desk
+                        .runs()
+                        .then(|| {
+                            view! {
+                                <button
+                                    type="button"
+                                    class="link"
+                                    aria-label="Change the code"
+                                    aria-expanded=move || changing.get().to_string()
+                                    on:click=move |_| changing.update(|open| *open = !*open)
+                                >
+                                    "Change"
+                                </button>
+                            }
+                        })}
                 </div>
+                <Show when=move || changing.get()>
+                    <ChangeCode
+                        done=move || {
+                            changing.set(false);
+                            said.set(Some("Code changed."));
+                        }
+                    />
+                </Show>
+                <p class="note" role="status">{move || said.get()}</p>
                 {desk.runs().then(|| view! { <Managing/> })}
+                <Leaving/>
             </div>
         </Ask>
     }
 }
 
-/// Who may come in, and who is here. Only for storytellers.
+/// The usual sign for something that leads out of here.
+#[component]
+fn Outwards() -> impl IntoView {
+    view! {
+        <svg class="outwards" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M6.5 3H3v10h10V9.5M9.5 2.5h4v4M13.5 2.5 7.5 8.5"/>
+        </svg>
+    }
+}
+
+/// Shown while someone points at it or is on it with the keyboard. Without a
+/// mouse, a tap does it.
+#[component]
+fn Code() -> impl IntoView {
+    let desk: Desk = expect_context();
+    let code = desk.link.code;
+    let shown = RwSignal::new(false);
+    let label = move || match shown.get() {
+        true => format!("Code {}", code.get()),
+        false => "Show the code".into(),
+    };
+    view! {
+        <button
+            type="button"
+            class="secret"
+            class:shown=shown
+            aria-label=label
+            on:pointerenter=move |_| shown.set(true)
+            on:pointerleave=move |_| shown.set(false)
+            on:focus=move |_| shown.set(true)
+            on:blur=move |_| shown.set(false)
+            on:click=move |_| shown.set(true)
+        >
+            {move || if shown.get() { code.get() } else { "••••-••••".into() }}
+        </button>
+    }
+}
+
+/// What happens afterwards is said first, because one press is enough.
+#[component]
+fn Leaving() -> impl IntoView {
+    let desk: Desk = expect_context();
+    let after = move || {
+        let board = desk.board();
+        let people = board.managing.iter().flat_map(|managing| &managing.people);
+        let mut others = people.filter(|person| !person.you && person.away.is_none());
+        match desk.kind {
+            Kind::Storyteller if others.any(|one| one.part == Part::Storyteller) => {
+                "The other storytellers carry on. You can come back with the same link."
+            }
+            Kind::Storyteller => {
+                "It stays for 15 minutes. If you aren't back by then, it is deleted."
+            }
+            Kind::Player => {
+                "Your seat becomes free for others. Closing the page instead keeps it for \
+                 3 minutes."
+            }
+            Kind::Watcher | Kind::Spectator => "You can come back with the same link.",
+        }
+    };
+    let leave = move |_| {
+        if !desk.plays() || !desk.link.state.get_untracked().is_open() {
+            return api::load("/");
+        }
+        desk.send(Command::LeaveSeat);
+        // Going at once could lose it on the way. The seat is free in a few
+        // minutes even if it never arrives.
+        set_timeout(|| api::load("/"), Duration::from_millis(300));
+    };
+    view! {
+        <h3>"Leave"</h3>
+        <p class="note">{after}</p>
+        <button type="button" class="danger" on:click=leave>
+            "Leave session"
+        </button>
+    }
+}
+
+/// Who is here, and who was sent away. Only for storytellers.
 #[component]
 fn Managing() -> impl IntoView {
     let desk: Desk = expect_context();
-    let locked = desk.part(|board| {
-        let managing = board.managing.as_ref();
-        managing.is_some_and(|managing| managing.locked)
-    });
     let people = desk.part(|board| {
         let managing = board.managing.as_ref();
         managing
@@ -113,11 +217,6 @@ fn Managing() -> impl IntoView {
                     </For>
                 </ul>
             </Show>
-            <label class="check">
-                <Check checked=locked change=move |locked| desk.send(Command::Lock { locked })/>
-                <span>"Lock the session, so that nobody new can come in"</span>
-            </label>
-            <ChangeCode/>
         </fieldset>
     }
 }
@@ -228,18 +327,14 @@ fn Person(id: Uuid, people: Memo<Vec<PersonHere>>) -> impl IntoView {
 
 /// Another code, after which the old one opens nothing. Everyone here stays.
 #[component]
-fn ChangeCode() -> impl IntoView {
+fn ChangeCode(done: impl Fn() + Copy + Send + Sync + 'static) -> impl IntoView {
     let desk: Desk = expect_context();
     let task = Task::new();
     let field = NodeRef::<Input>::new();
-    let changed = RwSignal::new(false);
     let change = move |event: leptos::ev::SubmitEvent| {
         event.prevent_default();
-        changed.set(false);
         let code = typed(field);
-        task.run(api::change_code(desk.link.id(), code), move |()| {
-            changed.set(true)
-        });
+        task.run(api::change_code(desk.link.id(), code), move |()| done());
     };
     let offer = move |_| {
         if let Some(field) = field.get_untracked() {
@@ -247,13 +342,8 @@ fn ChangeCode() -> impl IntoView {
         }
     };
     view! {
-        <details>
-            <summary>"Change the code"</summary>
-            <p class="note">
-                "The old code and link stop working, and everyone here stays. Others could guess a \
-                 short or common code."
-            </p>
-            <form class="row" on:submit=change>
+        <form class="changing" on:submit=change>
+            <div class="row">
                 <input
                     node_ref=field
                     aria-label="New code"
@@ -263,11 +353,18 @@ fn ChangeCode() -> impl IntoView {
                     spellcheck="false"
                     required
                 />
-                <button type="submit" disabled=move || task.waits()>"Change"</button>
-            </form>
-            <button type="button" class="quiet" on:click=offer>"Make one up"</button>
+                <button type="submit" disabled=move || task.waits() || !desk.live()>
+                    "Change"
+                </button>
+            </div>
+            <button type="button" class="link" on:click=offer>
+                "Make one up"
+            </button>
             <Trouble task/>
-            <p class="note" role="status">{move || changed.get().then_some("Changed.")}</p>
-        </details>
+            <p class="note">
+                "The old code and link stop working, and everyone here stays. Others could guess a \
+                 short or common code."
+            </p>
+        </form>
     }
 }
