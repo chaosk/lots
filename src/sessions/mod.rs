@@ -171,6 +171,7 @@ async fn sessions_of(web: &Web, conn: &mut Connection, me: Uuid) -> Result<Vec<S
         String,
         Option<String>,
         String,
+        Option<Vec<u8>>,
         DateTime<Utc>,
         Option<DateTime<Utc>>,
     );
@@ -185,30 +186,39 @@ async fn sessions_of(web: &Web, conn: &mut Connection, me: Uuid) -> Result<Vec<S
             sessions::code,
             sessions::script_name,
             sessions::state,
+            sessions::pack_hash,
             sessions::created_at,
             sessions::storyteller_gone_since,
         ))
         .load(conn)
         .await?;
-    rows.into_iter()
-        .map(|(id, code, script, state, created_at, gone_since)| {
-            let session = store::read(&state)?;
-            let game = &session.game;
-            let winner = game.reveal.as_ref().map(|reveal| reveal.winner);
-            Ok(SessionSummary {
-                id,
-                code,
-                script,
-                phase: game.phase,
-                winner: winner.filter(|_| game.phase == Phase::Ended),
-                players: game.seats.iter().map(|seat| seat.name.clone()).collect(),
-                part: session.part_of(me).unwrap_or(Part::Spectator),
-                owner: session.owner == me,
-                created_at: created_at.to_rfc3339(),
-                deleted_at: gone_since.map(|gone| sweep::deleted_at(web, gone).to_rfc3339()),
-            })
-        })
-        .collect()
+    let mut summaries = Vec::with_capacity(rows.len());
+    for (id, code, script, state, pack, created_at, gone_since) in rows {
+        let session = store::read(&state)?;
+        let game = &session.game;
+        let reveal = game.reveal.as_ref();
+        let winner = reveal.filter(|_| game.phase == Phase::Ended);
+        let winner = match winner {
+            Some(reveal) => {
+                let sides = store::sides(conn, pack.as_deref()).await?;
+                Some(sides.name(reveal.winner).to_string())
+            }
+            None => None,
+        };
+        summaries.push(SessionSummary {
+            id,
+            code,
+            script,
+            phase: game.phase,
+            winner,
+            players: game.seats.iter().map(|seat| seat.name.clone()).collect(),
+            part: session.part_of(me).unwrap_or(Part::Spectator),
+            owner: session.owner == me,
+            created_at: created_at.to_rfc3339(),
+            deleted_at: gone_since.map(|gone| sweep::deleted_at(web, gone).to_rfc3339()),
+        });
+    }
+    Ok(summaries)
 }
 
 /// Gives a session another code, after which the old one opens nothing.

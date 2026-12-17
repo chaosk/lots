@@ -264,12 +264,17 @@ pub fn Compose(
     });
     let wants = move |gap: Option<Gap>| gap.is_some() && writing.wanted.get() == gap;
     let sign = move |(name, icon, block, gap): Sign| {
+        let side = match block() {
+            Block::Side { side } => Some(side),
+            _ => None,
+        };
+        let name = side.map_or_else(|| name.to_string(), |side| desk.side_name(side));
         view! {
             <button
                 type="button"
                 class="sign"
-                class:good=name == "Good"
-                class:evil=name == "Evil"
+                class:good=side == Some(Side::Good)
+                class:evil=side == Some(Side::Evil)
                 class:wanted=move || wants(gap)
                 on:click=move |_| writing.add(block())
             >

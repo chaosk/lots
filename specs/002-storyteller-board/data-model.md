@@ -89,7 +89,7 @@ it needs confirmation.
 
 - The type is exile if, and only if, the nominee is a traveller.
 - The required number is stored, so later deaths do not rewrite history.
-- Final votes are spent when an execution vote closes, not before.
+- Final votes are spent when an execution vote closes, not before. Only packs in which the dead vote once have them.
 
 ### Reveal
 
@@ -126,6 +126,9 @@ Setup -> Night 1 -> Day 1 -> Night 2 -> Day 2 -> ...
 1. `counted` = living seats, or all seats, as the pack says. Travellers are included.
 2. `required` = the pack's share of `counted`, rounded up, and never below 1.
 
+3. Once an execution vote today has reached that, a later one needs more than the highest. If the pack's `ties`
+   is `nobody`, as many are shown as a tie, until there has been one. If it is `last`, as many are enough.
+
 A vote with at least that many is marked in the vote history. Nothing follows from it by itself.
 
 ## Warnings
@@ -135,7 +138,7 @@ warnings acknowledged carries it out.
 
 | Warning | When |
 |---|---|
-| Already nominated | The nominator has nominated today, or the nominee has been nominated today. Not for exiles |
+| Already nominated | The nominator has nominated today, or the nominee has been nominated today, as often as the pack allows: once, unless it says otherwise. Not for exiles |
 | Final vote spent | A dead voter has no vote left. Not for exiles |
 | Dead nominator | A dead player nominates. Not for exiles |
 | Duplicate character | Assigning a character more than once after what allowed that is gone |

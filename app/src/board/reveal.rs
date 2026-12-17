@@ -12,7 +12,7 @@ use lots_types::sessions::view::Board;
 use uuid::Uuid;
 
 use super::day::Winner;
-use super::desk::{Desk, find, revealing, side_name};
+use super::desk::{Desk, find, revealing};
 use super::dialogs::Ask;
 use super::faces::unusual_side;
 
@@ -48,7 +48,7 @@ pub fn describe(desk: Desk, id: Uuid, shown: bool) -> String {
     let character = character.map(|character| desk.character_name(character));
     let side = seat.and_then(|seat| unusual_side(desk, seat));
     let mut said = vec![name, character.unwrap_or_else(|| "no character".into())];
-    said.extend(side.map(|side| side_name(side).to_lowercase()));
+    said.extend(side.map(|side| desk.side_name(side).to_lowercase()));
     said.extend(played_as(desk, id).map(|played| format!("played as {played}")));
     said.join(", ")
 }
@@ -237,7 +237,7 @@ pub fn Ending() -> impl IntoView {
                     desk.send(Command::StartReveal { winner });
                 }
             >
-                {format!("{} won", side_name(winner))}
+                {format!("{} won", desk.side_name(winner))}
             </button>
         }
     };

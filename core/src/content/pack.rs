@@ -7,7 +7,9 @@ use serde_json::{Value, json};
 use super::character::{self, Entry};
 use super::fields::{self, Fields, Problems, check_whole};
 use super::presets::{self, Preset};
-use super::{About, Counted, PACK_BYTES, Problem, Side, Size, Team, TeamKind, Votes};
+use super::{
+    About, Counted, DeadVotes, PACK_BYTES, Problem, Side, Sides, Size, Team, TeamKind, Ties, Votes,
+};
 
 /// A rules pack that passed every check.
 #[derive(Debug)]
@@ -17,6 +19,7 @@ pub struct Pack {
     pub(super) setup: BTreeMap<u32, BTreeMap<String, u32>>,
     pub(super) sizes: Vec<Size>,
     pub(super) votes: Votes,
+    pub(super) sides: Sides,
     pub(super) steps: Vec<Step>,
     pub(super) death_reminders: Vec<String>,
     pub(super) footnote: Option<String>,
@@ -36,7 +39,7 @@ pub(super) struct Step {
     pub other: Option<f64>,
 }
 
-const KNOWN: [&str; 13] = [
+const KNOWN: [&str; 14] = [
     "format",
     "formatVersion",
     "name",
@@ -46,6 +49,7 @@ const KNOWN: [&str; 13] = [
     "setup",
     "sizes",
     "votes",
+    "sides",
     "nightSteps",
     "deathReminders",
     "footnote",
@@ -82,6 +86,7 @@ impl Pack {
         let setup = setup(&file, &teams, &mut problems);
         let sizes = sizes(&file, &mut problems);
         let votes = votes(&file, &mut problems);
+        let sides = sides(&file, &mut problems);
         let steps = steps(&file, &mut problems);
         let death_reminders = file.texts("deathReminders", 20, 60, &mut problems);
         let footnote = file.text("footnote", 200, &mut problems);
@@ -108,6 +113,7 @@ impl Pack {
                 setup,
                 sizes,
                 votes,
+                sides,
                 steps,
                 death_reminders,
                 footnote: footnote.filter(|text| !text.is_empty()),
@@ -121,6 +127,10 @@ impl Pack {
 
     pub fn name(&self) -> &str {
         &self.about.name
+    }
+
+    pub fn sides(&self) -> &Sides {
+        &self.sides
     }
 
     /// What it asks for that LOTS can't do yet.
@@ -362,7 +372,60 @@ fn votes(file: &Fields, problems: &mut Problems) -> Votes {
             _ => problems.add(from.path("of"), "This must be living or everyone."),
         }
     }
+    match from.get("dead").map(Value::as_str) {
+        None => {}
+        Some(Some("once")) => votes.dead = DeadVotes::Once,
+        Some(Some("never")) => votes.dead = DeadVotes::Never,
+        Some(Some("always")) => votes.dead = DeadVotes::Always,
+        Some(_) => problems.add(from.path("dead"), "This must be once, never or always."),
+    }
+    match from.get("ties").map(Value::as_str) {
+        None => {}
+        Some(Some("nobody")) => votes.ties = Ties::Nobody,
+        Some(Some("first")) => votes.ties = Ties::First,
+        Some(Some("last")) => votes.ties = Ties::Last,
+        Some(_) => problems.add(from.path("ties"), "This must be nobody, first or last."),
+    }
+    if let Some(value) = from.get("nominations")
+        && let Some(from) = fields::fields(value, from.path("nominations"), problems)
+    {
+        for (field, limit) in [
+            ("made", &mut votes.nominations.made),
+            ("received", &mut votes.nominations.received),
+        ] {
+            // Elsewhere null is the same as nothing. Here it takes the limit away.
+            match from.object.get(field) {
+                None => {}
+                Some(Value::Null) => *limit = None,
+                Some(number) => {
+                    let number = check_whole(number, from.path(field), 1..=20, problems);
+                    *limit = number.or(*limit);
+                }
+            }
+        }
+    }
     votes
+}
+
+fn sides(file: &Fields, problems: &mut Problems) -> Sides {
+    let mut sides = Sides::default();
+    let Some(value) = file.get("sides") else {
+        return sides;
+    };
+    let Some(from) = fields::fields(value, "sides".into(), problems) else {
+        return sides;
+    };
+    for (field, name) in [("good", &mut sides.good), ("evil", &mut sides.evil)] {
+        if from.get(field).is_some()
+            && let Some(new) = from.name(field, 30, problems)
+        {
+            *name = new;
+        }
+    }
+    if sides.good.to_lowercase() == sides.evil.to_lowercase() {
+        problems.add("sides", "The two sides need different names.");
+    }
+    sides
 }
 
 fn steps(file: &Fields, problems: &mut Problems) -> Vec<Step> {

@@ -4,6 +4,7 @@ use leptos::ev::MouseEvent;
 use leptos::html::Dialog;
 use leptos::prelude::*;
 use lots_types::sessions::command::Warning;
+use lots_types::sessions::content::Side;
 use uuid::Uuid;
 
 use super::desk::Desk;
@@ -99,10 +100,19 @@ pub fn listed(names: &[String]) -> String {
 
 fn explain(desk: Desk, warning: &Warning) -> String {
     let name = |seat: &Uuid| desk.name(*seat);
+    let limits = desk.content().votes.nominations;
+    let often = |limit: Option<u32>| match limit {
+        Some(2..) => " as often as the rules allow",
+        _ => "",
+    };
     match warning {
-        Warning::HasNominated { seat } => format!("{} has already nominated today.", name(seat)),
+        Warning::HasNominated { seat } => {
+            let often = often(limits.made);
+            format!("{} has already nominated{often} today.", name(seat))
+        }
         Warning::WasNominated { seat } => {
-            format!("{} has already been nominated today.", name(seat))
+            let often = often(limits.received);
+            format!("{} has already been nominated{often} today.", name(seat))
         }
         Warning::DeadNominator { seat } => format!("{} is dead.", name(seat)),
         Warning::DuplicateCharacter { character } => {
@@ -113,8 +123,9 @@ fn explain(desk: Desk, warning: &Warning) -> String {
         }
         Warning::BluffInPlay { character } => {
             format!(
-                "{} is in play, or isn't good.",
-                desk.character_name(character)
+                "{} is in play, or isn't {}.",
+                desk.character_name(character),
+                desk.side_name(Side::Good).to_lowercase()
             )
         }
         Warning::SeatsWithoutCharacters { seats: 1 } => "One player has no character yet.".into(),

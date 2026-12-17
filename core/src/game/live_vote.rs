@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use super::{Game, Nomination, Outcome, Phase, Table, VoteKind, VoteState};
 use crate::command::Rejection;
+use crate::content::{Content, DeadVotes};
 
 const COUNTDOWN_MS: i64 = 3_000;
 /// How long the pointer can rest on each player.
@@ -179,7 +180,13 @@ impl Game {
     }
 
     /// A vote while the pointer goes around, and a request for attention otherwise.
-    pub(crate) fn raise_hand(&self, seat: Uuid, raised: bool, now: i64) -> Result<Self, Rejection> {
+    pub(crate) fn raise_hand(
+        &self,
+        content: &Content,
+        seat: Uuid,
+        raised: bool,
+        now: i64,
+    ) -> Result<Self, Rejection> {
         let mut game = self.catch_up(now).unwrap_or_else(|| self.clone());
         // From the nomination on, a hand is a vote. Before that, it asks to speak.
         let Some(vote) = game.open_vote() else {
@@ -200,9 +207,15 @@ impl Game {
             return Err(Rejection::ChoiceLocked);
         }
         let sitting = game.seat(seat).ok_or(Rejection::NoSuchSeat)?;
-        let spent = sitting.dead && sitting.final_vote_spent;
-        if raised && spent && vote.kind == VoteKind::Execution {
-            return Err(Rejection::NoVoteLeft);
+        let may_vote = vote.kind == VoteKind::Exile
+            || content
+                .votes
+                .may_vote(sitting.dead, sitting.final_vote_spent);
+        if raised && !may_vote {
+            return Err(match content.votes.dead {
+                DeadVotes::Never => Rejection::DeadDontVote,
+                DeadVotes::Once | DeadVotes::Always => Rejection::NoVoteLeft,
+            });
         }
         game.change_open_vote(|vote| {
             vote.voters.retain(|voter| *voter != seat);

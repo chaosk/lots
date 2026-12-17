@@ -38,6 +38,8 @@ pub struct Content {
     pub setup: BTreeMap<u32, BTreeMap<String, u32>>,
     pub sizes: Vec<Size>,
     pub votes: Votes,
+    #[serde(default)]
+    pub sides: Sides,
     /// The script's, then the pack's other travellers and mutators.
     pub characters: Vec<Character>,
     /// Only for characters that are both on the script.
@@ -97,6 +99,31 @@ pub enum Side {
     Evil,
 }
 
+/// What the pack calls the two sides.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Sides {
+    pub good: String,
+    pub evil: String,
+}
+
+impl Default for Sides {
+    fn default() -> Self {
+        Self {
+            good: "Good".into(),
+            evil: "Evil".into(),
+        }
+    }
+}
+
+impl Sides {
+    pub fn name(&self, side: Side) -> &str {
+        match side {
+            Side::Good => &self.good,
+            Side::Evil => &self.evil,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Size {
     pub name: String,
@@ -109,6 +136,62 @@ pub struct Size {
 pub struct Votes {
     pub execution: Requirement,
     pub exile: Requirement,
+    /// How often a dead player can vote for an execution.
+    #[serde(default)]
+    pub dead: DeadVotes,
+    #[serde(default)]
+    pub ties: Ties,
+    #[serde(default)]
+    pub nominations: Limits,
+}
+
+impl Votes {
+    /// Whether someone can vote for an execution. Everyone can for an exile.
+    pub fn may_vote(&self, dead: bool, spent: bool) -> bool {
+        !dead
+            || match self.dead {
+                DeadVotes::Once => !spent,
+                DeadVotes::Never => false,
+                DeadVotes::Always => true,
+            }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DeadVotes {
+    /// Their final vote.
+    #[default]
+    Once,
+    Never,
+    Always,
+}
+
+/// Who is to be executed when two have the most votes of the day.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Ties {
+    #[default]
+    Nobody,
+    First,
+    Last,
+}
+
+/// How many nominations a player can make and receive in a day before the
+/// storyteller is asked. Without a number there is no limit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Limits {
+    pub made: Option<u32>,
+    pub received: Option<u32>,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            made: Some(1),
+            received: Some(1),
+        }
+    }
 }
 
 impl Default for Votes {
@@ -117,6 +200,9 @@ impl Default for Votes {
         Self {
             execution: half(Counted::Living),
             exile: half(Counted::Everyone),
+            dead: DeadVotes::default(),
+            ties: Ties::default(),
+            nominations: Limits::default(),
         }
     }
 }

@@ -3,6 +3,7 @@
 mod support;
 
 use lots_core::command::{Command, Rejection, Warning};
+use lots_core::content::{DeadVotes, Limits, Ties};
 use lots_core::game::{Aim, Timer, VoteState};
 use support::Table;
 
@@ -120,6 +121,81 @@ fn later_votes_have_to_beat_the_highest() {
     table.tell(Command::Advance);
     table.nominate("P1", "P2");
     assert_eq!(needs(&table), (None, 5, Aim::Majority));
+}
+
+#[test]
+fn the_pack_says_who_a_tie_is_for() {
+    for (ties, after_one, after_two) in [
+        (Ties::Nobody, (Some(5), 6), (None, 6)),
+        (Ties::First, (None, 6), (None, 6)),
+        (Ties::Last, (None, 5), (None, 5)),
+    ] {
+        let mut table = Table::by_day(8);
+        table.content.votes.ties = ties;
+        table.vote("P1", "P2", 5);
+        let second = table.vote("P2", "P3", 5);
+        assert_eq!((second.tie, second.required), after_one, "{ties:?}");
+        assert_eq!(second.passes(), ties == Ties::Last);
+        table.nominate("P3", "P4");
+        let (tie, required, aim) = needs(&table);
+        assert_eq!(((tie, required), aim), (after_two, Aim::Highest));
+    }
+}
+
+#[test]
+fn a_vote_below_the_highest_is_no_tie_for_the_last() {
+    let mut table = Table::by_day(8);
+    table.content.votes.ties = Ties::Last;
+    table.vote("P1", "P2", 6);
+    assert!(!table.vote("P2", "P3", 5).passes());
+    assert!(table.vote("P3", "P4", 6).passes());
+    table.nominate("P4", "P5");
+    assert_eq!(needs(&table), (None, 6, Aim::Highest));
+}
+
+#[test]
+fn the_pack_says_how_often_someone_nominates() {
+    let mut table = Table::by_day(8);
+    table.content.votes.nominations = Limits {
+        made: Some(2),
+        received: None,
+    };
+    let (nominator, nominee) = (table.id("P1"), table.id("P2"));
+    let again = Command::Nominate { nominator, nominee };
+    for _ in 0..2 {
+        // Neither of them asks anything.
+        table.tell(again.clone());
+        let nomination = table.board().votes.last().unwrap().id;
+        table.tell(Command::StartPointer {
+            nomination,
+            per_seat_ms: 500,
+            countdown: false,
+        });
+        table.finish();
+        table.tell(Command::CloseVote { nomination });
+    }
+    let warnings = table.insist(again);
+    assert_eq!(warnings, [Warning::HasNominated { seat: nominator }]);
+}
+
+#[test]
+fn dead_players_have_a_final_vote_only_where_the_pack_says_so() {
+    for dead in [DeadVotes::Never, DeadVotes::Always] {
+        let mut table = Table::by_day(8);
+        table.content.votes.dead = dead;
+        table.mark("P8");
+        let nomination = table.nominate("P1", "P2");
+        table.voted(nomination, "P8");
+        table.finish();
+        table.tell(Command::CloseVote { nomination });
+        let seat = table.seat("P8");
+        assert!(!seat.final_vote_spent);
+        let spend = Command::SetFinalVote {
+            seat: seat.id,
+            spent: true,
+        };
+        assert_eq!(table.rejected(spend), Rejection::NotAllowed);
+    }
 }
 
 #[test]

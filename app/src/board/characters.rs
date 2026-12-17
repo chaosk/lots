@@ -7,7 +7,7 @@ use lots_types::sessions::content::{Character, Side, TeamKind};
 use lots_types::sessions::game::Phase;
 use uuid::Uuid;
 
-use super::desk::{Desk, find, side_name};
+use super::desk::{Desk, find};
 use super::dialogs::Ask;
 use super::faces::Printed;
 use super::motion::last;
@@ -124,6 +124,12 @@ fn Characters(seat: Uuid) -> impl IntoView {
         });
     };
 
+    let called = move || {
+        let side = side.get();
+        side.map_or_else(|| "regular".to_string(), |side| desk.side_name(side))
+    };
+    let vowel = |letter: char| "AEIOUaeiou".contains(letter);
+
     let search = RwSignal::new(String::new());
     let wanted = Memo::new(move |_| search.with(|text| text.trim().to_lowercase()));
     let listed = RwSignal::new(Listed::Available);
@@ -214,7 +220,7 @@ fn Characters(seat: Uuid) -> impl IntoView {
         <div class="chooser cast">
             <header>
                 <h2>
-                    {move || if side.get() == Some(Side::Evil) { "Select an " } else { "Select a " }}
+                    {move || if called().starts_with(vowel) { "Select an " } else { "Select a " }}
                     <button
                         type="button"
                         class="side"
@@ -223,7 +229,7 @@ fn Characters(seat: Uuid) -> impl IntoView {
                         title="Alignment. Regular is the usual one of the character."
                         on:click=turn
                     >
-                        {move || side.get().map_or("regular", side_name)}
+                        {called}
                     </button> " character for "
                     <strong>{move || if own { "yourself".into() } else { desk.name(seat) }}</strong>
                 </h2>

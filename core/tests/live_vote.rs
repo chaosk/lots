@@ -3,6 +3,7 @@
 mod support;
 
 use lots_core::command::{Command, Rejection};
+use lots_core::content::DeadVotes;
 use lots_core::game::{Run, VoteState};
 use support::{TELLER, Table};
 use uuid::Uuid;
@@ -290,6 +291,35 @@ fn final_votes_count_once_and_not_for_exiles() {
         countdown: true,
     });
     vote.raise(4, true).unwrap();
+}
+
+#[test]
+fn the_pack_says_whether_the_dead_vote() {
+    let mut vote = Vote::new(8);
+    vote.table.mark("P3");
+    vote.table.content.votes.dead = DeadVotes::Never;
+    assert_eq!(vote.raise(3, true), Err(Rejection::DeadDontVote));
+    vote.raise(4, true).unwrap();
+    vote.table.content.votes.dead = DeadVotes::Always;
+    for _ in 0..2 {
+        vote.start();
+        vote.raise(3, true).unwrap();
+        vote.wait(60_000);
+        let nomination = vote.id;
+        vote.table.tell(Command::CloseVote { nomination });
+        let votes = vote.table.board().votes;
+        assert!(votes.last().unwrap().voters.contains(&vote.table.id("P3")));
+        vote.id = vote.table.nominate("P1", "P2");
+    }
+
+    // Exiles are everyone's, whatever the pack says about executions.
+    vote.table.content.votes.dead = DeadVotes::Never;
+    let nomination = vote.id;
+    vote.table.tell(Command::CloseVote { nomination });
+    vote.table.add_traveller("Tess");
+    vote.id = vote.table.nominate("P1", "Tess");
+    vote.start();
+    vote.raise(3, true).unwrap();
 }
 
 #[test]

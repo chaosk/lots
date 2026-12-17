@@ -105,8 +105,8 @@ async fn the_result_is_listed_once_the_game_has_ended() {
     board.tell(Command::FinishReveal).await;
     let listed = sessions(&ada).await;
     assert_eq!(
-        (listed[0].phase, listed[0].winner),
-        (Phase::Ended, Some(Side::Evil))
+        (listed[0].phase, listed[0].winner.as_deref()),
+        (Phase::Ended, Some("Evil"))
     );
 }
 

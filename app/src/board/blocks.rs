@@ -7,7 +7,7 @@ use lots_types::sessions::messages::{Block, Look};
 
 use super::art::{Die, Icon, Small};
 use super::copy::Drawn;
-use super::desk::{Desk, find, side_name, side_value};
+use super::desk::{Desk, find, side_value};
 use super::faces::Picture;
 
 /// Everything in a message. What was prepared starts a line, and what follows it
@@ -69,7 +69,7 @@ fn part(desk: Desk, block: Block, take_out: Option<(usize, Callback<usize>)>) ->
                 Side::Good => Icon::ThumbUp,
                 Side::Evil => Icon::ThumbDown,
             };
-            let name = said(side_name(side).into());
+            let name = said(desk.side_name(side));
             (side_value(Some(side)), None, small(icon), name)
         }
         Block::YesNo { yes: true } => ("", None, small(Icon::Yes), said("Yes".into())),

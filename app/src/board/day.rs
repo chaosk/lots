@@ -4,12 +4,13 @@
 use leptos::html::Input;
 use leptos::prelude::*;
 use lots_types::sessions::command::Command;
+use lots_types::sessions::content::DeadVotes;
 use lots_types::sessions::game::{Aim, Nomination, VoteKind};
 use lots_types::sessions::view::Board;
 use uuid::Uuid;
 
 use super::art::{Icon, RaisedHand, Small};
-use super::desk::{Desk, find, open_vote, side_name};
+use super::desk::{Desk, find, open_vote};
 use super::seen::Kind;
 
 /// How many votes it takes, and how many to tie with an earlier vote.
@@ -262,7 +263,7 @@ fn Hand(id: Uuid) -> impl IntoView {
         let raised = vote.voters.contains(&seat);
         Some(match &vote.pointer {
             Some(pointer) if pointer.is_locked(seat) => Choice::Locked { raised },
-            _ if vote.kind == VoteKind::Execution && !raised && !may_vote(&board, seat) => {
+            _ if vote.kind == VoteKind::Execution && !raised && !may_vote(desk, &board, seat) => {
                 Choice::Spent
             }
             _ => Choice::Open { raised },
@@ -277,6 +278,9 @@ fn Hand(id: Uuid) -> impl IntoView {
         Choice::Open { .. } => None,
         Choice::Locked { raised: true } => Some("You voted"),
         Choice::Locked { raised: false } => Some("You didn't vote"),
+        Choice::Spent if desk.content().votes.dead == DeadVotes::Never => {
+            Some("The dead don't vote")
+        }
         Choice::Spent => Some("You have used your final vote"),
     };
     let open = Memo::new(move |_| match choice.get() {
@@ -371,8 +375,9 @@ pub fn AskToSpeak() -> impl IntoView {
     }
 }
 
-fn may_vote(board: &Board, seat: Uuid) -> bool {
-    find(board, seat).is_some_and(|seat| !(seat.dead && seat.final_vote_spent))
+fn may_vote(desk: Desk, board: &Board, seat: Uuid) -> bool {
+    let votes = desk.content().votes;
+    find(board, seat).is_some_and(|seat| votes.may_vote(seat.dead, seat.final_vote_spent))
 }
 
 /// Between nominations: what a newcomer can do. Afterwards, which side has won.
@@ -402,7 +407,7 @@ pub fn Winner() -> impl IntoView {
         winner.get().map(|side| {
             view! {
                 <strong class="winner" class:evil=side == lots_types::sessions::content::Side::Evil>
-                    {side_name(side)}
+                    {desk.side_name(side)}
                 </strong>
                 <span>"has won"</span>
             }

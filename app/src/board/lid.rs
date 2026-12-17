@@ -3,6 +3,7 @@
 
 use leptos::prelude::*;
 use lots_types::sessions::command::Command;
+use lots_types::sessions::content::DeadVotes;
 use lots_types::sessions::game::{Change, Phase};
 use uuid::Uuid;
 
@@ -119,11 +120,13 @@ pub fn Lid(seat: Uuid) -> impl IntoView {
     }
 }
 
-/// Whether a dead player still has a vote. Storytellers can switch it.
+/// Whether a dead player still has a vote, where they have just one. Storytellers
+/// can switch it.
 #[component]
 pub fn FinalVote(seat: Uuid) -> impl IntoView {
     let desk: Desk = expect_context();
     let life = life(desk, seat);
+    let counts = desk.content().votes.dead == DeadVotes::Once;
     let spent = move || life.get().spent;
     let fixed = move || !desk.runs() || desk.ended() || desk.arranges();
     let press = move |_| {
@@ -131,7 +134,7 @@ pub fn FinalVote(seat: Uuid) -> impl IntoView {
         desk.send(Command::SetFinalVote { seat, spent });
     };
     view! {
-        <Show when=move || life.get().dead>
+        <Show when=move || counts && life.get().dead>
             <button
                 type="button"
                 class="final"

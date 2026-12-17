@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use super::{Aim, Game, MOST_SEATS, Nomination, Outcome, Table, VoteKind, VoteState};
 use crate::command::{Rejection, Warning};
-use crate::content::Content;
+use crate::content::{Content, DeadVotes, Ties};
 
 const MOST_VOTES: usize = 300;
 
@@ -42,8 +42,9 @@ impl Game {
         rule.required(living, self.seats.len() as u32)
     }
 
-    /// The pack's share, or more than the highest vote of the day. After a tie
-    /// there is no tying with that one anymore.
+    /// The pack's share, or more than the highest vote of the day. If a tie means
+    /// that nobody is executed, there is no tying with that one anymore after one.
+    /// If the last of them is, as many votes are enough.
     fn needed(&self, content: &Content, day: u32, kind: VoteKind) -> Needed {
         let majority = self.required(content, kind);
         let today = self.nominations.iter().filter(|vote| {
@@ -52,12 +53,18 @@ impl Game {
         let totals: Vec<u32> = today.map(Nomination::total).collect();
         let highest = totals.iter().max().filter(|_| kind == VoteKind::Execution);
         match highest {
-            Some(highest) if *highest >= majority => Needed {
-                required: highest + 1,
-                tie: (totals.iter().filter(|total| *total == highest).count() == 1)
-                    .then_some(*highest),
-                aim: Aim::Highest,
-            },
+            Some(highest) if *highest >= majority => {
+                let tied = totals.iter().filter(|total| *total == highest).count() > 1;
+                let ties = content.votes.ties;
+                Needed {
+                    required: match ties {
+                        Ties::Nobody | Ties::First => highest + 1,
+                        Ties::Last => *highest,
+                    },
+                    tie: (ties == Ties::Nobody && !tied).then_some(*highest),
+                    aim: Aim::Highest,
+                }
+            }
             _ => Needed {
                 required: majority,
                 tie: None,
@@ -68,7 +75,7 @@ impl Game {
 
     /// Ends a vote where it is. Only hands that the pointer has passed count, and
     /// an execution vote spends the final votes of the dead among them.
-    pub(super) fn close(&mut self, nomination: Uuid) {
+    pub(super) fn close(&mut self, content: &Content, nomination: Uuid) {
         let mut votes = self.nominations.iter_mut();
         let Some(vote) = votes.find(|vote| vote.id == nomination) else {
             return;
@@ -77,7 +84,7 @@ impl Game {
         if let Some(pointer) = &vote.pointer {
             vote.voters.retain(|seat| pointer.is_locked(*seat));
         }
-        if vote.kind == VoteKind::Execution {
+        if vote.kind == VoteKind::Execution && content.votes.dead == DeadVotes::Once {
             for seat in &mut self.seats {
                 if seat.dead && vote.voters.contains(&seat.id) {
                     seat.final_vote_spent = true;
@@ -142,16 +149,22 @@ impl Table<'_, '_> {
             return Err(Rejection::TooManyVotes);
         }
         if kind == VoteKind::Execution {
-            let mut today = self.game.nominations.iter().filter(|vote| {
+            let today = self.game.nominations.iter().filter(|vote| {
                 vote.day == day
                     && vote.kind == VoteKind::Execution
                     && vote.state != VoteState::Cancelled
             });
-            if today.clone().any(|vote| vote.nominator == nominator) {
+            let made = today.clone().filter(|vote| vote.nominator == nominator);
+            let received = today.filter(|vote| vote.nominee == nominee);
+            let reached =
+                |limit: Option<u32>, count| limit.is_some_and(|limit| count >= limit as usize);
+            let limits = self.content.votes.nominations;
+            let (made, received) = (made.count(), received.count());
+            if reached(limits.made, made) {
                 self.warnings
                     .push(Warning::HasNominated { seat: nominator });
             }
-            if today.any(|vote| vote.nominee == nominee) {
+            if reached(limits.received, received) {
                 self.warnings.push(Warning::WasNominated { seat: nominee });
             }
         }
@@ -180,7 +193,7 @@ impl Table<'_, '_> {
         if vote.pointer.is_none() {
             vote.state = VoteState::Cancelled;
         } else {
-            self.game.close(nomination);
+            self.game.close(self.content, nomination);
         }
         Ok(())
     }
@@ -195,7 +208,7 @@ impl Table<'_, '_> {
             return Err(Rejection::NotDoneYet);
         }
         let nominee = vote.nominee;
-        self.game.close(nomination);
+        self.game.close(self.content, nomination);
         self.game.marked = Some(nominee);
         Ok(())
     }

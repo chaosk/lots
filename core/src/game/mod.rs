@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::command::{Command, Refusal, Rejection, Says, Warning};
-use crate::content::{Content, Side};
+use crate::content::{Content, DeadVotes, Side};
 use crate::session::Around;
 
 pub use live_vote::{PACE_MS, Pointer, Run};
@@ -475,6 +475,9 @@ impl Table<'_, '_> {
                 Ok(())
             }
             SetFinalVote { seat, spent } => {
+                if self.content.votes.dead != DeadVotes::Once {
+                    return Err(Rejection::NotAllowed);
+                }
                 self.seat(*seat)?.final_vote_spent = *spent;
                 Ok(())
             }

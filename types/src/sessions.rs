@@ -2,7 +2,7 @@
 //! `specs/002-storyteller-board/contracts/api.md`.
 
 use lots_core::command::{Command, Warning};
-use lots_core::content::{Content, Problem, Side};
+use lots_core::content::{Content, Problem};
 use lots_core::game::Phase;
 use lots_core::part::Part;
 use lots_core::view::View;
@@ -86,8 +86,8 @@ pub struct SessionSummary {
     pub script: Option<String>,
     pub phase: Phase,
     pub players: Vec<String>,
-    /// Once the game has ended.
-    pub winner: Option<Side>,
+    /// What the pack calls the side that won, once the game has ended.
+    pub winner: Option<String>,
     /// What this person is there.
     pub part: Part,
     /// Whether they may delete it.

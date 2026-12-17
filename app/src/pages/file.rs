@@ -6,7 +6,7 @@ use leptos_meta::Title;
 use leptos_router::hooks::use_params_map;
 use lots_types::sessions::FileDetails;
 use lots_types::sessions::content::{
-    Character, Content, Counted, NightStep, Requirement, Side, TeamKind,
+    Character, Content, Counted, DeadVotes, Limits, NightStep, Requirement, Side, TeamKind, Ties,
 };
 
 use super::library::{Kind, ProblemList};
@@ -156,13 +156,14 @@ fn Inside(kind: Kind, content: Content) -> impl IntoView {
     }
 }
 
-fn kind_and_side(kind: TeamKind, side: Option<Side>) -> &'static str {
+fn kind_and_side(content: &Content, kind: TeamKind, side: Option<Side>) -> String {
     match (kind, side) {
-        (TeamKind::Player, Some(Side::Good)) => "Players, good",
-        (TeamKind::Player, Some(Side::Evil)) => "Players, evil",
-        (TeamKind::Player, None) => "Players",
-        (TeamKind::Traveller, _) => "Travellers",
-        (TeamKind::Mutator, _) => "Mutators: they change the rules, and belong to nobody",
+        (TeamKind::Player, Some(side)) => {
+            format!("Players, {}", content.sides.name(side).to_lowercase())
+        }
+        (TeamKind::Player, None) => "Players".into(),
+        (TeamKind::Traveller, _) => "Travellers".into(),
+        (TeamKind::Mutator, _) => "Mutators: they change the rules, and belong to nobody".into(),
     }
 }
 
@@ -184,7 +185,7 @@ fn Teams<'a>(content: &'a Content) -> impl IntoView {
                 <span>
                     {team.name.clone()}
                     <span class="note">
-                        {kind_and_side(team.kind, team.side)}
+                        {kind_and_side(content, team.kind, team.side)}
                         {team.sees_bluffs.then_some(". They see bluffs")}
                     </span>
                 </span>
@@ -217,8 +218,31 @@ fn needed(requirement: Requirement) -> String {
     format!("At least {share} {players}")
 }
 
+/// Such as "Each player makes 1 and receives 1 a day".
+fn nominations(limits: Limits) -> String {
+    let number = |limit: Option<u32>| limit.map_or("any number".into(), |limit| limit.to_string());
+    match (limits.made, limits.received) {
+        (None, None) => "As many as anyone likes".into(),
+        (made, received) => format!(
+            "Each player makes {} and receives {} a day",
+            number(made),
+            number(received)
+        ),
+    }
+}
+
 #[component]
 fn Votes<'a>(content: &'a Content) -> impl IntoView {
+    let dead = match content.votes.dead {
+        DeadVotes::Once => "They have one final vote for an execution",
+        DeadVotes::Never => "They don't vote for executions",
+        DeadVotes::Always => "They vote like the living",
+    };
+    let ties = match content.votes.ties {
+        Ties::Nobody => "Nobody is executed",
+        Ties::First => "The first of them is executed",
+        Ties::Last => "The last of them is executed",
+    };
     let reminders = (!content.death_reminders.is_empty()).then(|| {
         let labels = content.death_reminders.join(", ");
         view! {
@@ -234,6 +258,12 @@ fn Votes<'a>(content: &'a Content) -> impl IntoView {
                 <dd>{needed(content.votes.execution)}</dd>
                 <dt>"Exile"</dt>
                 <dd>{needed(content.votes.exile)}</dd>
+                <dt>"Nominations"</dt>
+                <dd>{nominations(content.votes.nominations)}</dd>
+                <dt>"Two with as many votes"</dt>
+                <dd>{ties}</dd>
+                <dt>"Dead players"</dt>
+                <dd>{dead}</dd>
                 {reminders}
             </dl>
         </section>
@@ -387,10 +417,8 @@ fn CharacterItem<'a>(character: &'a Character, content: &'a Content) -> impl Int
             <p class="note">"While this is in play, the storyteller may choose who gets which character."</p>
         }
     });
-    let sides = character.lets_repeat.iter().map(|side| match side {
-        Side::Good => "good",
-        Side::Evil => "evil",
-    });
+    let sides = character.lets_repeat.iter();
+    let sides = sides.map(|side| content.sides.name(*side).to_lowercase());
     let sides = sides.collect::<Vec<_>>().join(" and ");
     let lets_repeat = (!sides.is_empty()).then(|| {
         view! {

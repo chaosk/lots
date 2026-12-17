@@ -194,6 +194,64 @@
               ]
             }
           }
+        },
+        "dead": {
+          "enum": [
+            "once",
+            "never",
+            "always"
+          ]
+        },
+        "ties": {
+          "enum": [
+            "nobody",
+            "first",
+            "last"
+          ]
+        },
+        "nominations": {
+          "type": "object",
+          "properties": {
+            "made": {
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 20
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "received": {
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 20
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "sides": {
+      "type": "object",
+      "properties": {
+        "good": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "evil": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
         }
       }
     },

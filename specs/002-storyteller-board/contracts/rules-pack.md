@@ -12,7 +12,8 @@ A JSON object describing a game. See the [schema](rules-pack.schema.json) and a 
 | `teams` | yes | See below |
 | `setup` | no | Player count to characters per team |
 | `sizes` | no | Named ranges of player counts |
-| `votes` | no | Vote requirements |
+| `votes` | no | What nominations and votes need, and what they cost |
+| `sides` | no | What the two sides are called |
 | `nightSteps` | no | Night steps that are not characters |
 | `deathReminders` | no | Reminder labels offered after marking a death, such as `["Lost"]` |
 | `footnote` | no | One line under the list of characters, up to 200 characters, that says what a mark in their text means, such as `"* Not the first night"` |
@@ -47,6 +48,29 @@ There can be several teams of each kind.
 
 If left out, execution is half of the living and exile is half of everyone. The total must be at
 least the share.
+
+The rest of `votes` is about executions only. Everyone can vote on an exile, as often as there is one.
+
+| Field | Values | If left out |
+|---|---|---|
+| `dead` | How often a dead player votes: `once`, `never` or `always` | `once`, their final vote |
+| `ties` | Who is to be executed when two have the day's most votes: `nobody`, or the `first` or `last` of them | `nobody` |
+| `nominations` | `made` and `received`: how many a player can make and receive in a day, from 1 to 20, or `null` for any number | 1 of each |
+
+- `ties` decides the number shown for a later vote: `nobody` shows how many tie and how many execute, `first` how many
+  it takes to beat the highest, and `last` how many it takes to equal it. As always, the storyteller decides what
+  follows.
+- `nominations` only decides when the storyteller is asked first. They can always go on.
+
+```json
+"votes": { "dead": "never", "ties": "first", "nominations": { "made": 2, "received": null } }
+```
+
+## Sides
+
+`sides` has a name of up to 30 characters for `good`, `evil` or both, such as `{ "good": "Crew", "evil": "Wreckers" }`.
+They are shown wherever LOTS names a side. Everything else in the file keeps calling them `good` and `evil`, and so do
+scripts. If left out, they are Good and Evil. They can't both have the same name.
 
 ## Night steps
 

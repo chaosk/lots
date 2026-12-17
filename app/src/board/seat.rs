@@ -11,7 +11,7 @@ use wasm_bindgen::closure::Closure;
 
 use super::art::{Icon, Small};
 use super::chat::WriteTo;
-use super::desk::{Desk, find, side_name};
+use super::desk::{Desk, find};
 use super::fields::{Choose, options};
 use super::motion::linger;
 use super::night::Wake;
@@ -152,7 +152,7 @@ fn Known(id: Uuid) -> impl IntoView {
         if seat.traveller {
             words.push("Traveller".to_string());
         }
-        words.extend(seat.alignment.map(|side| side_name(side).to_string()));
+        words.extend(seat.alignment.map(|side| desk.side_name(side)));
         if let Some(dealt) = seat
             .dealt
             .filter(|dealt| seat.character.as_ref() != Some(dealt))
@@ -212,7 +212,7 @@ fn Changes(id: Uuid) -> impl IntoView {
                 aria-pressed=move || (side() == Some(which)).to_string()
                 on:click=move |_| press(which)
             >
-                {side_name(which)}
+                {desk.side_name(which)}
             </button>
         }
     };

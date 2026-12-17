@@ -279,9 +279,9 @@ pub enum Says {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Warning {
-    /// They have nominated today.
+    /// They have nominated today, as often as the pack allows.
     HasNominated { seat: Uuid },
-    /// They have been nominated today.
+    /// They have been nominated today, as often as the pack allows.
     WasNominated { seat: Uuid },
     /// No longer given: the dead nominate without a question. Kept so that
     /// what was saved before still reads.
@@ -355,6 +355,7 @@ pub enum Rejection {
     BadNumber,
     ChoiceLocked,
     NoVoteLeft,
+    DeadDontVote,
     SeatTaken,
     HasSeenTheBoard,
     NotHere,
@@ -460,6 +461,7 @@ impl fmt::Display for Rejection {
             BadNumber => "Choose between 1 and 20 votes.",
             ChoiceLocked => "Too late: the pointer has passed you.",
             NoVoteLeft => "You have used your final vote.",
+            DeadDontVote => "The dead don't vote in this game.",
             SeatTaken => "Someone else sits there.",
             HasSeenTheBoard => "You have seen the board, so you can't play until the next game.",
             NotHere => "That person isn't in this session.",

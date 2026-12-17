@@ -358,6 +358,11 @@ impl Desk {
             .map_or_else(|| character.to_string(), |character| character.name.clone())
     }
 
+    /// What the pack calls a side.
+    pub fn side_name(self, side: Side) -> String {
+        self.content().sides.name(side).to_string()
+    }
+
     /// Characters of a kind, a team at a time.
     pub fn teams(self, kind: TeamKind) -> Vec<(String, Vec<Character>)> {
         let content = self.content();
@@ -435,13 +440,6 @@ pub fn phase_name(board: &Board) -> String {
 pub fn time(at: i64) -> String {
     let date = js_sys::Date::new(&(at as f64).into());
     format!("{:02}:{:02}", date.get_hours(), date.get_minutes())
-}
-
-pub fn side_name(side: Side) -> &'static str {
-    match side {
-        Side::Good => "Good",
-        Side::Evil => "Evil",
-    }
 }
 
 pub fn side_value(side: Option<Side>) -> &'static str {

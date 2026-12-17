@@ -1,7 +1,7 @@
 //! Reading rules packs and scripts. See `contracts/rules-pack.md` and
 //! `contracts/script.md` in `specs/002-storyteller-board`.
 
-use lots_core::content::{Content, Pack, Problem, Side, TeamKind};
+use lots_core::content::{Content, DeadVotes, Limits, Pack, Problem, Side, TeamKind, Ties, Votes};
 use serde_json::{Value, json};
 
 const PACK: &str = include_str!("../../content/example/lighthouse.pack.json");
@@ -354,6 +354,78 @@ fn votes_have_usual_shares_when_left_out() {
         )),
         ["votes.exile.share", "votes.exile.of"]
     );
+}
+
+#[test]
+fn a_pack_can_change_what_votes_cost_and_decide() {
+    let rules = |votes: Value| {
+        let mut own = pack();
+        own["votes"] = votes;
+        read(&own, &json!(["beekeeper"])).unwrap().votes
+    };
+    let usual = Votes::default();
+    assert_eq!((usual.dead, usual.ties), (DeadVotes::Once, Ties::Nobody));
+    assert_eq!(
+        (usual.nominations.made, usual.nominations.received),
+        (Some(1), Some(1))
+    );
+    assert_eq!(rules(json!({})), usual);
+    let spelt = json!({ "dead": "once", "ties": "nobody", "nominations": { "made": 1 } });
+    assert_eq!(rules(spelt), usual);
+    let own = json!({
+        "dead": "never", "ties": "first", "nominations": { "made": 2, "received": null }
+    });
+    let limits = Limits {
+        made: Some(2),
+        received: None,
+    };
+    let changed = Votes {
+        dead: DeadVotes::Never,
+        ties: Ties::First,
+        nominations: limits,
+        ..usual
+    };
+    assert_eq!(rules(own), changed);
+    let others = rules(json!({ "dead": "always", "ties": "last" }));
+    assert_eq!((others.dead, others.ties), (DeadVotes::Always, Ties::Last));
+
+    let wrong = json!({
+        "dead": true, "ties": "both", "nominations": { "made": 0, "received": "many" }
+    });
+    assert_eq!(
+        paths(&pack_problems(|pack| pack["votes"] = wrong)),
+        [
+            "votes.dead",
+            "votes.ties",
+            "votes.nominations.made",
+            "votes.nominations.received"
+        ]
+    );
+}
+
+#[test]
+fn a_pack_can_name_the_sides() {
+    let names = |sides: Option<Value>| {
+        let mut own = pack();
+        if let Some(sides) = sides {
+            own["sides"] = sides;
+        }
+        let sides = read(&own, &json!(["beekeeper"])).unwrap().sides;
+        [Side::Good, Side::Evil].map(|side| sides.name(side).to_string())
+    };
+    assert_eq!(names(None), ["Good", "Evil"]);
+    assert_eq!(names(Some(json!({ "evil": "Crows" }))), ["Good", "Crows"]);
+    let both = json!({ "good": "Pickers", "evil": "Crows" });
+    assert_eq!(names(Some(both)), ["Pickers", "Crows"]);
+    for (sides, path) in [
+        (json!("Crows"), "sides"),
+        (json!({ "good": "" }), "sides.good"),
+        (json!({ "evil": "x".repeat(31) }), "sides.evil"),
+        (json!({ "good": "evil" }), "sides"),
+    ] {
+        let problems = pack_problems(|pack| pack["sides"] = sides);
+        assert_eq!(paths(&problems), [path]);
+    }
 }
 
 #[test]

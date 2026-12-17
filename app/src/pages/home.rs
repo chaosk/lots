@@ -3,7 +3,6 @@ use leptos::prelude::*;
 use leptos_meta::Title;
 use leptos_router::hooks::use_navigate;
 use lots_types::ErrorCode;
-use lots_types::sessions::content::Side;
 use lots_types::sessions::game::Phase;
 use lots_types::sessions::part::Part;
 use lots_types::sessions::{SessionSummary, clean_session_code};
@@ -175,8 +174,7 @@ fn SessionRow(session: SessionSummary, refresh: RwSignal<u32>) -> impl IntoView 
         (Phase::Setup, _) => "Being set up".into(),
         (Phase::Night { number }, _) => format!("Night {number}"),
         (Phase::Day { number }, _) => format!("Day {number}"),
-        (Phase::Ended, Some(Side::Good)) => "Ended, good won".into(),
-        (Phase::Ended, Some(Side::Evil)) => "Ended, evil won".into(),
+        (Phase::Ended, Some(side)) => format!("Ended, {side} won"),
         (Phase::Ended, None) => "Ended".into(),
     };
     let players = match session.players.len() {

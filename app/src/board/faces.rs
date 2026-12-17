@@ -14,7 +14,7 @@ use super::chat::TalkTo;
 use super::circle::Circle;
 use super::compose::NameSomeone;
 use super::day::{Idle, OpenVote};
-use super::desk::{Desk, open_vote, phase_name, revealing, side_name, time, voting};
+use super::desk::{Desk, open_vote, phase_name, revealing, time, voting};
 use super::geometry::Landing;
 use super::lid::{FinalVote, Lid, Shroud};
 use super::motion::last;
@@ -287,11 +287,12 @@ fn describe(desk: Desk, id: Uuid) -> String {
         None => {}
     }
     said.extend(presence(desk, id).map(|presence| presence.to_lowercase()));
-    said.extend(unusual_side(desk, seat).map(|side| side_name(side).to_lowercase()));
+    said.extend(unusual_side(desk, seat).map(|side| desk.side_name(side).to_lowercase()));
     said.extend(reveal::played_as(desk, id).map(|played| format!("played as {played}")));
     if seat.dead {
-        let spent = seat.final_vote_spent;
-        said.push(if spent { "dead, no vote" } else { "dead" }.into());
+        let votes = desk.content().votes;
+        let may_vote = votes.may_vote(true, seat.final_vote_spent);
+        said.push(if may_vote { "dead" } else { "dead, no vote" }.into());
     }
     said.extend(seat.unannounced.map(|change| unannounced(change).into()));
     if let Some(vote) = open_vote(&board) {
@@ -590,7 +591,7 @@ enum Reverse {
     Empty,
     Vote {
         dead: bool,
-        spent: bool,
+        may_vote: bool,
         choice: Choice,
     },
 }
@@ -614,11 +615,12 @@ fn Back(id: Uuid) -> impl IntoView {
             return Some(Reverse::Empty);
         }
         let vote = open_vote(&board)?;
+        let votes = desk.content().votes;
         let seat = board.seats.iter().find(|seat| seat.id == id)?;
         let passed = vote.pointer.as_ref().filter(|one| one.is_locked(id));
         Some(Reverse::Vote {
             dead: seat.dead,
-            spent: seat.final_vote_spent,
+            may_vote: votes.may_vote(seat.dead, seat.final_vote_spent),
             choice: match passed {
                 Some(pointer) => Choice::Passed(pointer.count_at(id, &vote.voters)),
                 None if vote.voters.contains(&id) => Choice::Raised,
@@ -634,7 +636,7 @@ fn Back(id: Uuid) -> impl IntoView {
         >
             {move || match says.get()? {
                 Reverse::Empty => None,
-                Reverse::Vote { dead, spent, choice } => {
+                Reverse::Vote { dead, may_vote, choice } => {
                     let choice = match choice {
                         Choice::Waits => ().into_any(),
                         Choice::Raised => view! { <span class="raised"><RaisedHand/></span> }.into_any(),
@@ -646,7 +648,7 @@ fn Back(id: Uuid) -> impl IntoView {
                     Some(
                         view! {
                             {dead.then(|| view! { <span class="shroud on"><Cloth/></span> })}
-                            {(dead && !spent)
+                            {(dead && may_vote)
                                 .then(|| {
                                     view! { <span class="final"><RaisedHand/></span> }
                                 })}

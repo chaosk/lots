@@ -184,7 +184,7 @@ impl Session {
                 }
             }
             (Part::Player { seat }, Command::RaiseHand { raised }) => {
-                session.game = self.game.raise_hand(seat, *raised, given.now)?;
+                session.game = self.game.raise_hand(content, seat, *raised, given.now)?;
             }
             (Part::Player { .. }, Command::OpenMessage { .. } | Command::ReplyToMessage { .. }) => {
                 session.answer_message(content, who, command, given.now)?

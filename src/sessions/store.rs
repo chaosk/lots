@@ -6,7 +6,7 @@ use std::sync::Arc;
 use chrono::{DateTime, Utc};
 use diesel::prelude::*;
 use diesel_async::{AsyncConnection, RunQueryDsl};
-use lots_core::content::{Content, Pack, Problem};
+use lots_core::content::{Content, Pack, Problem, Sides};
 use lots_core::part::Part;
 use lots_core::session::Session;
 use lots_types::sessions::Files;
@@ -79,6 +79,15 @@ pub async fn resolve(
 ) -> Result<std::result::Result<Content, Vec<Problem>>> {
     let (pack, script) = (text(conn, pack).await?, text(conn, script).await?);
     Ok(Pack::read(&pack).and_then(|pack| Content::read(&pack, &script)))
+}
+
+/// What a pack calls the two sides.
+pub async fn sides(conn: &mut Connection, pack: Option<&[u8]>) -> Result<Sides> {
+    let Some(pack) = pack else {
+        return Ok(Sides::default());
+    };
+    let pack = Pack::read(&text(conn, pack).await?);
+    Ok(pack.map(|pack| pack.sides().clone()).unwrap_or_default())
 }
 
 /// A session as the server that runs it keeps it.
