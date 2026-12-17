@@ -5,21 +5,19 @@ mod support;
 
 use lots_core::command::{Command, Rejection, Warning};
 use lots_core::content::Side;
+use lots_core::game::Before;
 use support::{TELLER, Table, custom, label};
 use uuid::Uuid;
 
 #[test]
-fn characters_reach_seated_players_once_they_are_sent() {
+fn assigning_sends_every_seated_player_their_own_character() {
     let mut table = Table::seated(8);
     let (ada, bo) = (table.join_at(1, "P1"), table.join_at(2, "P2"));
     let wren = table.join(3, "Wren");
     assert_eq!(table.rejected(Command::SendCharacters), Rejection::NotDealt);
-    let before = [ada, bo, wren].map(|who| table.see(who));
+    let mut before = table.public(wren);
     table.choose(6, 2);
     table.tell(Command::Deal);
-    assert_eq!([ada, bo, wren].map(|who| table.see(who)), before);
-
-    table.tell(Command::SendCharacters);
     for (person, name) in [(ada, "P1"), (bo, "P2")] {
         let (own, seat) = (table.player(person).own, table.seat(name));
         assert!(own.character.is_some());
@@ -28,14 +26,21 @@ fn characters_reach_seated_players_once_they_are_sent() {
             (seat.character, seat.alignment)
         );
     }
-    assert_eq!(table.see(wren), before[2]);
-    assert!(table.board().sent);
+    // Everyone else only hears that the game can begin.
+    before.before = Before::Prepared;
+    assert_eq!(table.public(wren), before);
+    assert!(table.board().unsent.is_empty());
     assert_eq!(
         table.rejected(Command::SendCharacters),
         Rejection::CharactersSent
     );
 
+    // Others would only replace them if the storyteller is sure.
+    assert_eq!(table.insist(Command::Deal), [Warning::CharactersSeen]);
+    assert_eq!(table.player(ada).own.character, table.seat("P1").character);
+
     // Nobody hears of later changes.
+    table.tell(Command::Advance);
     let sent = table.see(ada);
     table.set_character("P1", "picker-j");
     let seat = table.id("P1");
@@ -44,17 +49,40 @@ fn characters_reach_seated_players_once_they_are_sent() {
         alignment: Some(Side::Evil),
     });
     assert_eq!(table.see(ada), sent);
+}
 
-    // Whoever sits down later isn't sent anything.
-    let seat = table.id("P5");
-    table.tell_as(wren, Command::Sit { seat });
-    assert_eq!(table.player(wren).own.character, None);
-
+#[test]
+fn whoever_sits_down_later_is_sent_what_the_seat_was_assigned() {
+    let mut table = Table::seated(8);
+    let ada = table.join_at(1, "P1");
+    let (wren, finch) = (table.join(2, "Wren"), table.join(3, "Finch"));
+    table.choose(6, 2);
     table.tell(Command::Deal);
+    let (one, five) = (table.id("P1"), table.id("P5"));
+    table.tell_as(wren, Command::Sit { seat: five });
+    assert_eq!(table.player(wren).own.character, None);
+    assert_eq!(table.board().unsent, [five]);
+
+    // What they really are by now is the storytellers' business.
+    table.tell(Command::Advance);
+    table.set_character("Wren", "picker-j");
+    let first = table.seat("Wren").dealt;
+    let others = table.see(ada);
     table.tell(Command::SendCharacters);
+    let own = table.player(wren).own;
+    assert_eq!(own.character, first);
+    assert!(own.character.is_some() && own.alignment.is_some());
+    assert_eq!(table.see(ada), others);
+    assert!(table.board().unsent.is_empty());
+
+    // Taking over a seat whose player has seen theirs gives nothing.
+    table.tell_as(ada, Command::LeaveSeat);
+    table.tell_as(finch, Command::Sit { seat: one });
+    assert!(table.board().unsent.is_empty());
+    assert_eq!(table.player(finch).own.character, None);
     assert_eq!(
-        table.player(wren).own.character,
-        table.seat("Wren").character
+        table.rejected(Command::SendCharacters),
+        Rejection::CharactersSent
     );
 }
 
@@ -64,6 +92,7 @@ fn a_travellers_character_is_public_and_their_side_is_not() {
     let ada = table.join_at(1, "P1");
     let wren = table.join(2, "Wren");
     table.tell(Command::SendCharacters);
+    assert!(table.player(ada).own.character.is_some());
     table.set_character("P1", "pedlar");
     let seat = table.id("P1");
     table.tell(Command::SetAlignment {
@@ -279,4 +308,24 @@ fn another_game_starts_with_blank_screens_and_the_same_people() {
             says: custom("x"),
         },
     );
+}
+
+#[test]
+fn only_those_who_see_the_board_have_earlier_votes() {
+    let mut table = Table::by_day(5);
+    let (ada, wren) = (table.join_at(1, "P1"), table.join(2, "Wren"));
+    let first = table.vote("P1", "P2", 3);
+    for who in [ada, wren] {
+        assert_eq!(table.public(who).votes, std::slice::from_ref(&first));
+    }
+    let second = table.vote("P2", "P3", 1);
+    assert_eq!(table.board().votes.len(), 2);
+    for who in [ada, wren] {
+        assert_eq!(table.public(who).votes, std::slice::from_ref(&second));
+    }
+    table.tell(Command::Advance);
+    table.tell(Command::Advance);
+    for who in [ada, wren] {
+        assert!(table.public(who).votes.is_empty());
+    }
 }

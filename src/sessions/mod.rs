@@ -81,6 +81,7 @@ pub fn routes() -> Router<Web> {
             "/api/sessions/{session}/content",
             get(content).put(choose_files),
         )
+        .route("/api/sessions/{session}/messages", get(earlier_messages))
         .route("/api/sessions/{session}/live", get(socket::open))
 }
 
@@ -298,6 +299,24 @@ async fn content(
         .ok_or(ErrorCode::NotFound)?;
     let private = [(header::CACHE_CONTROL, HeaderValue::from_static("no-store"))];
     Ok((private, Json(&*saved.content)).into_response())
+}
+
+/// Night messages from before the newest night with any. Views leave them out, so
+/// that they stay small.
+async fn earlier_messages(
+    State(web): State<Web>,
+    person: SignedIn,
+    Path(session): Path<String>,
+) -> Result<Response> {
+    let mut conn = web.db.get().await?;
+    let (id, _) = find(&mut conn, &person, &session).await?;
+    let saved = store::load(&mut conn, id)
+        .await?
+        .ok_or(ErrorCode::NotFound)?;
+    let messages = saved.session.earlier_messages(person.account.id);
+    let messages = messages.ok_or(ErrorCode::NotFound)?;
+    let private = [(header::CACHE_CONTROL, HeaderValue::from_static("no-store"))];
+    Ok((private, Json(messages)).into_response())
 }
 
 /// Chooses a session's files. Its address and its people stay, and the rest of

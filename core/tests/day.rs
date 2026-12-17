@@ -3,7 +3,7 @@
 mod support;
 
 use lots_core::command::{Command, Rejection, Warning};
-use lots_core::game::{Timer, VoteState};
+use lots_core::game::{Aim, Timer, VoteState};
 use support::Table;
 
 #[test]
@@ -19,13 +19,15 @@ fn votes_are_counted_and_change_nothing() {
 #[test]
 fn earlier_days_stay_in_the_history() {
     let mut table = Table::by_day(8);
+    let began = table.now;
     let first = table.vote("P1", "P2", 7);
-    assert_eq!((first.day, first.at), (1, table.now));
+    assert_eq!((first.day, first.at), (1, began));
     table.now += 60_000;
     table.tell(Command::Advance);
     table.tell(Command::Advance);
+    let began = table.now;
     let second = table.vote("P1", "P2", 4);
-    assert_eq!((second.day, second.at), (2, table.now));
+    assert_eq!((second.day, second.at), (2, began));
     assert_eq!(table.board().votes, [first, second]);
 }
 
@@ -39,65 +41,151 @@ fn odd_numbers_round_up_and_the_dead_do_not_count() {
 }
 
 #[test]
-fn a_vote_can_be_taken_back_while_it_is_open() {
-    let mut table = Table::by_day(5);
-    let vote = table.nominate("P1", "P2");
-    table.voted(vote, "P1");
-    table.voted(vote, "P3");
-    assert_eq!(table.board().votes[0].total(), 2);
-    let seat = table.id("P3");
-    table.tell(Command::SetVoter {
-        nomination: vote,
-        seat,
-        voted: false,
-    });
-    assert_eq!(table.board().votes[0].total(), 1);
-}
-
-#[test]
 fn final_votes_are_spent_when_a_vote_closes() {
     let mut table = Table::by_day(8);
     table.mark("P8");
     let first = table.nominate("P1", "P2");
     table.voted(first, "P8");
     table.voted(first, "P1");
+    table.finish();
     assert!(!table.seat("P8").final_vote_spent);
     table.tell(Command::CloseVote { nomination: first });
     assert!(table.seat("P8").final_vote_spent);
     assert!(!table.seat("P1").final_vote_spent, "the living keep voting");
-
-    let second = table.nominate("P2", "P3");
     let seat = table.id("P8");
-    let again = Command::SetVoter {
-        nomination: second,
-        seat,
-        voted: true,
-    };
-    assert_eq!(table.insist(again), [Warning::FinalVoteSpent { seat }]);
-    table.tell(Command::CancelVote { nomination: second });
     table.tell(Command::SetFinalVote { seat, spent: false });
-    let third = table.nominate("P2", "P3");
-    table.voted(third, "P8");
+    assert!(!table.seat("P8").final_vote_spent);
 }
 
 #[test]
-fn a_cancelled_vote_never_happened() {
+fn closing_a_vote_that_has_not_started_takes_it_back() {
     let mut table = Table::by_day(8);
-    table.mark("P8");
     let vote = table.nominate("P1", "P2");
-    for name in ["P1", "P2", "P3", "P4", "P8"] {
-        table.voted(vote, name);
-    }
-    table.tell(Command::CancelVote { nomination: vote });
-    assert!(!table.seat("P8").final_vote_spent);
+    table.tell(Command::CloseVote { nomination: vote });
     assert_eq!(table.board().votes[0].state, VoteState::Cancelled);
     // It doesn't use up anyone's nomination.
     let (nominator, nominee) = (table.id("P1"), table.id("P2"));
     table.tell(Command::Nominate { nominator, nominee });
     assert_eq!(
-        table.rejected(Command::CancelVote { nomination: vote }),
+        table.rejected(Command::CloseVote { nomination: vote }),
         Rejection::VoteClosed
     );
+}
+
+#[test]
+fn closing_early_counts_those_who_were_asked() {
+    let mut table = Table::by_day(8);
+    table.mark("P5");
+    let vote = table.nominate("P1", "P2");
+    table.voted(vote, "P3");
+    table.voted(vote, "P5");
+    table.now += 600;
+    table.tell(Command::CloseVote { nomination: vote });
+    let closed = &table.board().votes[0];
+    assert_eq!((closed.total(), closed.state), (1, VoteState::Closed));
+    assert!(!table.seat("P5").final_vote_spent);
+}
+
+/// What the open vote needs: to tie, and to execute.
+fn needs(table: &Table) -> (Option<u32>, u32, Aim) {
+    let votes = table.board().votes;
+    let vote = votes.last().unwrap();
+    (vote.tie, vote.required, vote.aim)
+}
+
+#[test]
+fn later_votes_have_to_beat_the_highest() {
+    let mut table = Table::by_day(8);
+    table.vote("P1", "P2", 3);
+    table.nominate("P2", "P3");
+    assert_eq!(needs(&table), (None, 4, Aim::Majority), "three was too few");
+    let vote = table.board().votes[1].id;
+    table.tell(Command::CloseVote { nomination: vote });
+    table.vote("P2", "P3", 5);
+    let vote = table.vote("P3", "P4", 5);
+    assert_eq!((vote.tie, vote.required), (Some(5), 6));
+    assert!(!vote.passes());
+    // Tying again isn't possible after a tie.
+    table.nominate("P4", "P5");
+    assert_eq!(needs(&table), (None, 6, Aim::Highest));
+    let vote = table.board().votes[4].id;
+    table.tell(Command::CloseVote { nomination: vote });
+    table.add_traveller("Guest");
+    table.nominate("P4", "Guest");
+    assert_eq!(needs(&table), (None, 5, Aim::Majority), "exiles are apart");
+    let vote = table.board().votes[5].id;
+    table.tell(Command::CloseVote { nomination: vote });
+    // The next day begins again.
+    table.tell(Command::Advance);
+    table.tell(Command::Advance);
+    table.nominate("P1", "P2");
+    assert_eq!(needs(&table), (None, 5, Aim::Majority));
+}
+
+#[test]
+fn the_storyteller_can_choose_how_many_it_takes() {
+    let mut table = Table::by_day(8);
+    table.vote("P1", "P2", 4);
+    let nomination = table.nominate("P2", "P3");
+    let set = |votes| Command::SetNeeded { nomination, votes };
+    table.tell(set(Some(2)));
+    table.mark("P8");
+    assert_eq!(needs(&table), (None, 2, Aim::Chosen));
+    for votes in [0, 21] {
+        assert_eq!(table.rejected(set(Some(votes))), Rejection::BadNumber);
+    }
+    table.tell(set(None));
+    assert_eq!(needs(&table), (Some(4), 5, Aim::Highest));
+}
+
+#[test]
+fn marking_waits_for_everyone_and_kills_nobody() {
+    let mut table = Table::by_day(5);
+    let first = table.nominate("P1", "P2");
+    let mark = |nomination| Command::Mark { nomination };
+    assert_eq!(table.rejected(mark(first)), Rejection::NotDoneYet);
+    table.voted(first, "P1");
+    assert_eq!(table.rejected(mark(first)), Rejection::NotDoneYet);
+    table.finish();
+    // One vote is too few, but the storyteller decides.
+    table.tell(mark(first));
+    let board = table.board();
+    assert_eq!(board.marked, Some(table.id("P2")));
+    assert_eq!(board.votes[0].state, VoteState::Closed);
+    assert!(board.seats.iter().all(|seat| !seat.dead));
+    let wren = table.join(1, "Wren");
+    assert_eq!(table.public(wren).marked, board.marked);
+
+    let second = table.nominate("P2", "P3");
+    table.voted(second, "P1");
+    table.finish();
+    table.tell(mark(second));
+    assert_eq!(table.board().marked, Some(table.id("P3")));
+    table.tell(Command::RemoveMark);
+    assert_eq!(table.board().marked, None);
+    assert_eq!(table.rejected(Command::RemoveMark), Rejection::NobodyMarked);
+    table.add_traveller("Guest");
+    let exile = table.nominate("P1", "Guest");
+    assert_eq!(table.rejected(mark(exile)), Rejection::OnlyExecutions);
+}
+
+#[test]
+fn a_mark_goes_with_the_day_and_the_seat() {
+    let mut table = Table::by_day(5);
+    let mark = |table: &mut Table, who, whom| {
+        let nomination = table.nominate(who, whom);
+        table.voted(nomination, who);
+        table.finish();
+        table.tell(Command::Mark { nomination });
+    };
+    mark(&mut table, "P1", "P2");
+    table.tell(Command::Advance);
+    assert_eq!(table.board().marked, None);
+    table.tell(Command::GoBack);
+    let seat = table.id("P2");
+    assert_eq!(table.board().marked, Some(seat));
+    table.tell(Command::RemoveSeat { seat });
+    assert_eq!(table.board().marked, None);
 }
 
 #[test]
@@ -111,7 +199,7 @@ fn nominating_twice_warns() {
     });
     assert_eq!(again, [Warning::HasNominated { seat: one }]);
     let vote = table.board().votes[1].id;
-    table.tell(Command::CancelVote { nomination: vote });
+    table.tell(Command::CloseVote { nomination: vote });
     let again = table.insist(Command::Nominate {
         nominator: three,
         nominee: two,
@@ -120,15 +208,15 @@ fn nominating_twice_warns() {
 }
 
 #[test]
-fn a_dead_nominator_warns() {
+fn a_dead_nominator_is_not_questioned() {
     let mut table = Table::by_day(8);
     table.mark("P1");
     let (one, two) = (table.id("P1"), table.id("P2"));
-    let warned = table.insist(Command::Nominate {
+    // Without anything to acknowledge.
+    table.tell(Command::Nominate {
         nominator: one,
         nominee: two,
     });
-    assert_eq!(warned, [Warning::DeadNominator { seat: one }]);
 }
 
 #[test]

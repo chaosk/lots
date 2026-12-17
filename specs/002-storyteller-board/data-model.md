@@ -76,9 +76,9 @@ it needs confirmation.
 | life | living or dead | What everyone sees |
 | unannounced change | none, death or return to life | Set at night, seen only by storytellers |
 | final vote | available or spent | Matters only when dead |
-| markers | list of Marker | |
+| reminder tokens | list of Reminder token | |
 
-### Marker
+### Reminder token
 
 `id`, and either a character ID with one of that character's labels, or custom text of 1-100 characters.
 
@@ -105,8 +105,8 @@ Setup -> Night 1 -> Day 1 -> Night 2 -> Day 2 -> ...
 
 - Characters are assigned only in Setup. Assigning again replaces the earlier characters. The code calls this `Deal`.
 - Leaving Setup needs a character on every ordinary seat, unless the storyteller overrides it.
-- Within 30 seconds of a phase change, the storyteller can go back. The ticked night steps
-  and nominations return as they were. Changes made to seats since then are kept.
+- Within 30 seconds of a phase change, the storyteller can go back. The nominations
+  return as they were. Changes made to seats since then are kept.
 - A phase cannot change while a vote is open.
 
 ## Deaths

@@ -43,7 +43,7 @@ const lots = (address: string, database: string, settings: Record<string, string
   },
 });
 
-const remote = /(sessions|joining|playing|voting|coming-back|notes|storytellers|reveal|spectators|text|pictures)\.spec\.ts$/;
+const remote = /(sessions|joining|playing|voting|coming-back|notes|storytellers|reveal|spectators|text|messages|pictures)\.spec\.ts$/;
 
 export default defineConfig({
   testDir: "tests",

@@ -2,7 +2,8 @@ use leptos::html::Input;
 use leptos::prelude::*;
 use leptos_meta::Title;
 use lots_types::{
-    DISPLAY_NAME_MAX, Device, ErrorCode, MethodKind, SignInMethod, clean_display_name,
+    DISPLAY_NAME_MAX, Device, ErrorCode, MethodKind, PRONOUNS_MAX, SignInMethod,
+    clean_display_name, clean_pronouns,
 };
 
 use super::{ForMembers, ReturnTrouble, Task, Trouble, typed};
@@ -17,7 +18,7 @@ pub fn AccountPage() -> impl IntoView {
             <div class="stack">
                 <h1>"Your account"</h1>
                 <ReturnTrouble/>
-                <Name/>
+                <Profile/>
                 <Methods/>
                 <Devices/>
                 <Delete/>
@@ -26,32 +27,41 @@ pub fn AccountPage() -> impl IntoView {
     }
 }
 
+/// What other players see.
 #[component]
-fn Name() -> impl IntoView {
+fn Profile() -> impl IntoView {
     let Person(person) = expect_context();
     let task = Task::new();
     let saved = RwSignal::new(false);
-    let field = NodeRef::<Input>::new();
-    let current = person
-        .with_untracked(|me| me.as_ref().and_then(|me| me.display_name.clone()))
+    let (name, pronouns) = (NodeRef::<Input>::new(), NodeRef::<Input>::new());
+    let current = person.get_untracked();
+    let (current_name, current_pronouns) = current
+        .map(|me| (me.display_name, me.pronouns))
         .unwrap_or_default();
     let save = move |event: leptos::ev::SubmitEvent| {
         event.prevent_default();
         saved.set(false);
-        match clean_display_name(&typed(field)) {
-            Ok(name) => task.run(api::set_name(name), move |me| {
-                if let (Some(field), Some(name)) = (field.get_untracked(), &me.display_name) {
-                    field.set_value(name);
-                }
-                person.set(Some(me));
-                saved.set(true);
-            }),
+        let typed_name = clean_display_name(&typed(name));
+        let typed_pronouns = clean_pronouns(&typed(pronouns));
+        match typed_name.and_then(|name| Ok((name, typed_pronouns?))) {
+            Ok((new_name, new_pronouns)) => {
+                let new_pronouns = Some(new_pronouns.unwrap_or_default());
+                task.run(api::set_profile(new_name, new_pronouns), move |me| {
+                    for (field, value) in [(name, &me.display_name), (pronouns, &me.pronouns)] {
+                        if let Some(field) = field.get_untracked() {
+                            field.set_value(value.as_deref().unwrap_or_default());
+                        }
+                    }
+                    person.set(Some(me));
+                    saved.set(true);
+                });
+            }
             Err(problem) => task.refuse(problem),
         }
     };
     view! {
-        <section class="card" aria-labelledby="name-title">
-            <h2 id="name-title">"Display name"</h2>
+        <section class="card" aria-labelledby="profile-title">
+            <h2 id="profile-title">"Profile"</h2>
             <form on:submit=save novalidate>
                 <label for="name">"The name other players see"</label>
                 <input
@@ -60,11 +70,20 @@ fn Name() -> impl IntoView {
                     autocomplete="nickname"
                     required
                     maxlength=DISPLAY_NAME_MAX.to_string()
-                    value=current
-                    node_ref=field
+                    value=current_name
+                    node_ref=name
+                />
+                <label for="pronouns">"Pronouns, if you want them below your name"</label>
+                <input
+                    id="pronouns"
+                    name="pronouns"
+                    autocomplete="off"
+                    maxlength=PRONOUNS_MAX.to_string()
+                    value=current_pronouns
+                    node_ref=pronouns
                 />
                 <button type="submit" disabled=move || task.waits()>
-                    "Save name"
+                    "Save"
                 </button>
                 <p role="status">{move || saved.get().then_some("Saved.")}</p>
                 <Trouble task/>

@@ -50,11 +50,14 @@ test("the storyteller is told about a pair that is chosen, and in play", async (
   await expect(other).not.toContainText("In play");
 
   const holder = (character: string) => page.locator(`[data-seat][aria-label$=", ${character}"]`);
+  const nameOf = async (token: Locator) => (await token.getAttribute("aria-label"))!.split(", ")[0];
+  // A seat's popover says it too.
+  const about = page.locator(".popover");
   await holder("Mapmaker").click();
-  await expect(side.getByText(RULE)).toBeVisible();
+  await expect(about.getByText(RULE)).toBeVisible();
   await holder("Cook").click();
-  await expect(side.getByText("cannot die tonight")).toBeVisible();
-  await expect(side.getByText(RULE)).toHaveCount(0);
+  await expect(page.getByRole("region", { name: await nameOf(holder("Cook")), exact: true })).toBeVisible();
+  await expect(about.getByText(RULE)).toHaveCount(0);
 });
 
 test("the library shows all the pair rules a pack has", async ({ page, address }) => {

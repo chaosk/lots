@@ -3,7 +3,7 @@
 
 use leptos::ev::KeyboardEvent;
 use leptos::prelude::*;
-use leptos::web_sys::{Element, Storage};
+use leptos::web_sys::{Element, EventTarget, Storage};
 use lots_types::sessions::command::Command;
 use lots_types::sessions::game::Phase;
 use lots_types::sessions::view::Board;
@@ -19,7 +19,7 @@ const STORED: &str = "lots-shortcuts";
 /// A key, what it does, and who has it.
 type Key = (&'static str, &'static str, fn(Desk) -> bool);
 
-const KEYS: [Key; 11] = [
+const KEYS: [Key; 14] = [
     (
         "1",
         "Arrange the circle. Again to hide the controls",
@@ -46,11 +46,24 @@ const KEYS: [Key; 11] = [
         "The order of tonight or the next night. Again for its text, and again to hide it",
         Desk::sees_all,
     ),
-    ("V", "Raise or lower your hand in a vote", Desk::plays),
+    (
+        "Space",
+        "Raise or lower your hand, in a vote or at any other time",
+        Desk::plays,
+    ),
+    (
+        "Enter",
+        "Choose someone for a private chat. Again, or Escape, to stop",
+        |desk| desk.plays() || desk.runs(),
+    ),
     ("T", "Text messages. Again to hide them", |_| true),
+    ("N", "Go to night, or to day", Desk::runs),
+    ("M", "Night messages. Again to hide them", |desk| {
+        desk.sees_all() || desk.plays()
+    }),
     ("G", "End the game, once it is under way", Desk::runs),
     ("L", "The session: its code, and leaving it", |_| true),
-    ("?", "This list", |_| true),
+    ("/", "This list", |_| true),
 ];
 
 fn storage() -> Option<Storage> {
@@ -65,16 +78,33 @@ pub fn wanted() -> bool {
 
 /// Follows the keyboard for as long as the board is there.
 pub fn follow(desk: Desk) {
+    // The button that was clicked last, until the keyboard moves on from it.
+    let clicked = StoredValue::new_local(None::<Element>);
+    let pointing = window_event_listener(leptos::ev::pointerdown, move |event| {
+        clicked.set_value(event.target().and_then(button_at));
+    });
     let listening = window_event_listener(leptos::ev::keydown, move |event| {
-        if desk.shortcuts.get_untracked() && !meant_for_something_else(&event) {
+        if event.key() == "Tab" {
+            clicked.set_value(None);
+        }
+        let clicked = clicked.get_value();
+        if desk.shortcuts.get_untracked() && !meant_for_something_else(&event, clicked) {
             press(desk, &event);
         }
     });
-    on_cleanup(move || listening.remove());
+    on_cleanup(move || {
+        pointing.remove();
+        listening.remove();
+    });
+}
+
+fn button_at(target: EventTarget) -> Option<Element> {
+    let target = target.dyn_into::<Element>().ok()?;
+    target.closest("button, a, summary, input").ok().flatten()
 }
 
 /// Typing, the browser's own shortcuts, and open questions come first.
-fn meant_for_something_else(event: &KeyboardEvent) -> bool {
+fn meant_for_something_else(event: &KeyboardEvent, clicked: Option<Element>) -> bool {
     if event.default_prevented()
         || event.repeat()
         || event.is_composing()
@@ -85,11 +115,18 @@ fn meant_for_something_else(event: &KeyboardEvent) -> bool {
         return true;
     }
     let found = |element: Option<Element>| element.is_some();
-    let fields = "input:not([type=checkbox]), textarea, select, [contenteditable]";
-    let target = event
+    let on_it = event
         .target()
         .and_then(|target| target.dyn_into::<Element>().ok());
-    target.is_some_and(|target| found(target.closest(fields).ok().flatten()))
+    // Someone who goes from button to button with the keyboard presses them with
+    // it. After a click, a button only still has the focus. `:focus-visible` can't
+    // tell, because any key makes it match.
+    let button = event.target().and_then(button_at);
+    if matches!(event.key().as_str(), " " | "Enter") && button.is_some() && button != clicked {
+        return true;
+    }
+    let fields = "input:not([type=checkbox]), textarea, select, [contenteditable]";
+    on_it.is_some_and(|target| found(target.closest(fields).ok().flatten()))
         || found(document().query_selector("dialog[open]").ok().flatten())
 }
 
@@ -104,12 +141,20 @@ fn press(desk: Desk, event: &KeyboardEvent) {
     let board = untrack(|| desk.board());
     let (runs, files) = (desk.runs(), !desk.content().is_none());
     match key.as_str() {
-        "?" => desk.help.set(true),
+        // With Shift it is a question mark, which other places use for this.
+        "/" | "?" => desk.help.set(true),
         "l" => desk.about.set(true),
         "t" if untrack(|| super::chat::is_there(desk)) => desk.sheets.toggle(desk.texts.open),
         // The rest isn't on the screen during the final reveal.
         _ if revealing(&board) => return,
-        "v" if desk.plays() => raise(desk, &board),
+        " " if desk.plays() => raise(desk, &board),
+        "enter" if desk.plays() || runs => desk.talking.update(|talking| *talking = !*talking),
+        "n" if runs && files && board.phase != Phase::Ended && !voting(&board) => {
+            if untrack(|| desk.live()) {
+                untrack(|| super::turn(desk));
+            }
+        }
+        "m" if untrack(|| super::night::is_there(desk)) => super::night::toggle(desk),
         "g" if runs && !matches!(board.phase, Phase::Setup | Phase::Ended) && !voting(&board) => {
             desk.ending.set(true);
         }
@@ -141,9 +186,14 @@ fn press(desk: Desk, event: &KeyboardEvent) {
 /// counts.
 fn raise(desk: Desk, board: &Board) {
     let own = untrack(|| desk.you().own.as_ref().map(|own| own.seat));
-    let vote = open_vote(board).filter(|vote| vote.pointer.is_some());
-    if let (Some(seat), Some(vote)) = (own, vote) {
-        let raised = !vote.voters.contains(&seat);
+    let Some(seat) = own else {
+        return;
+    };
+    // Outside a vote, it asks for attention.
+    let vote = open_vote(board);
+    let up = vote.map_or(&board.hands, |vote| &vote.voters);
+    let raised = !up.contains(&seat);
+    if untrack(|| desk.live()) && !untrack(|| desk.ended()) {
         desk.send(Command::RaiseHand { raised });
     }
 }

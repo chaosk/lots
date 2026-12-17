@@ -79,14 +79,14 @@ Messages from a browser are limited to 16 KB each and 10 per second, with short 
 | Who | Commands |
 |---|---|
 | Storyteller | All from feature 002, with live votes: start, pause, resume, restart, cancel, set anyone's vote |
-| | Send out characters; free a seat; remove a person, let them back in |
+| | Send characters to those who sat down after they were assigned; free a seat; remove a person, let them back in |
 | | Agree to, decline or withdraw board access for a spectator |
 | | Invite a storyteller, withdraw an invitation; step down; start another game |
 | Player | Raise or lower own hand; set own character or alignment; note on a seat; leave the seat |
 | Spectator | Sit in a seat; ask to see the board, or withdraw the request |
 | Spectator, storyteller | Write to spectators |
 | Player, storyteller | Write to everyone |
-| Player | Write to a player right beside them, or to storytellers |
+| Player | Write to any other player, or to storytellers |
 | Storyteller | Write to any player |
 | Anyone in the session | Accept or decline an invitation to them |
 | Owner | Delete the session, over HTTP as in feature 002 |
@@ -96,4 +96,5 @@ A command outside the sender's part is rejected with `not_allowed`, whatever the
 There is no command for leaving the session: closing the connection does it. While no storyteller is
 connected, every view says when the session will be deleted.
 
-Sending out characters twice is rejected. Assigning characters again allows it again.
+Assigning characters sends them too. Sending is only for players who sat down afterwards, and is rejected
+when there are none.

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::content::{Content, Side};
-use crate::game::{Nomination, Phase, Timer};
+use crate::game::{Before, Nomination, Phase, Timer, VoteState};
 use crate::part::Part;
 use crate::session::{Around, Session};
 
@@ -17,10 +17,12 @@ pub struct Public {
     /// Which game of this session it is, from 1.
     pub number: u32,
     pub phase: Phase,
+    /// Where it is while the phase is setting up.
+    pub before: Before,
     /// When this night or day began.
     pub since: Option<i64>,
     pub seats: Vec<PublicSeat>,
-    /// Names of seats that have left, for the history.
+    /// Names of seats that have left, because the newest vote can be about one.
     pub gone: BTreeMap<Uuid, String>,
     pub mutators: Vec<String>,
     /// Everyone but travellers.
@@ -28,7 +30,14 @@ pub struct Public {
     pub size: Option<String>,
     pub usual: Option<BTreeMap<String, u32>>,
     pub bluffs_wanted: u32,
+    /// Only today's newest. The history is for those who see the board.
     pub votes: Vec<Nomination>,
+    /// Who is marked for execution.
+    pub marked: Option<Uuid>,
+    /// Seats whose players have a hand up. At night, a player only sees their own.
+    pub hands: Vec<Uuid>,
+    /// Those who run the game, in order of their names.
+    pub storytellers: Vec<Teller>,
     pub timer: Timer,
     /// Once the final reveal has begun.
     pub reveal: Option<PublicReveal>,
@@ -42,14 +51,28 @@ pub struct Public {
 pub struct PublicSeat {
     pub id: Uuid,
     pub name: String,
+    /// Of the person in it, if they gave any.
+    pub pronouns: Option<String>,
     pub traveller: bool,
     /// Only a traveller's, or one shown in the final reveal.
     pub character: Option<String>,
     /// Only one shown in the final reveal.
     pub alignment: Option<Side>,
+    /// Once the final reveal has shown that they really were another character:
+    /// the one they played as.
+    pub played_as: Option<String>,
     pub dead: bool,
     pub final_vote_spent: bool,
     pub sitter: Sitter,
+}
+
+/// Someone who runs the game.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Teller {
+    pub name: String,
+    /// Whether they aren't connected.
+    pub away: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -79,12 +102,19 @@ impl Session {
         let seats = game.seats.iter().map(|seat| {
             let shown = shown(&seat.id);
             let open = seat.traveller || shown;
+            let (seat, played_as) = if shown {
+                seat.truth(content)
+            } else {
+                (seat.clone(), None)
+            };
             PublicSeat {
                 id: seat.id,
                 name: seat.name.clone(),
+                pronouns: self.pronouns_in(seat.id, around),
                 traveller: seat.traveller,
                 character: seat.character.clone().filter(|_| open),
                 alignment: seat.alignment.filter(|_| shown),
+                played_as,
                 dead: seat.dead,
                 final_vote_spent: seat.final_vote_spent,
                 sitter: self.sitter_of(seat.id, around),
@@ -93,6 +123,7 @@ impl Session {
         Public {
             number: self.number,
             phase: game.phase,
+            before: game.before,
             since: game.since,
             seats: seats.collect(),
             gone: game.gone.clone(),
@@ -101,7 +132,14 @@ impl Session {
             size: size.map(|size| size.name.clone()),
             usual: content.setup.get(&players).cloned(),
             bluffs_wanted: size.map_or(0, |size| size.bluffs),
-            votes: game.nominations.clone(),
+            votes: self.newest_vote().into_iter().collect(),
+            marked: game.marked,
+            hands: if game.is_night() {
+                Vec::new()
+            } else {
+                game.hands.clone()
+            },
+            storytellers: self.storytellers(around),
             timer: game.timer,
             reveal: game.reveal.as_ref().map(|reveal| PublicReveal {
                 winner: reveal.winner_shown.then_some(reveal.winner),
@@ -112,6 +150,39 @@ impl Session {
         }
     }
 
+    /// With this player's own hand, which nobody else sees at night.
+    pub(super) fn public_for(&self, seat: Uuid, content: &Content, around: &Around) -> Public {
+        let mut public = self.public(content, around);
+        if self.game.hands.contains(&seat) && !public.hands.contains(&seat) {
+            public.hands.push(seat);
+        }
+        public
+    }
+
+    fn newest_vote(&self) -> Option<Nomination> {
+        let Phase::Day { number } = self.game.phase else {
+            return None;
+        };
+        let mut votes = self.game.nominations.iter().rev();
+        let newest = votes.find(|vote| vote.state != VoteState::Cancelled)?;
+        (newest.day == number).then(|| newest.clone())
+    }
+
+    pub(super) fn storytellers(&self, around: &Around) -> Vec<Teller> {
+        let people = self.people.iter();
+        let tellers = people.filter(|(_, person)| person.part == Part::Storyteller);
+        let mut tellers: Vec<_> = tellers
+            .filter_map(|(id, _)| {
+                Some(Teller {
+                    name: around.names.get(id)?.clone(),
+                    away: around.away.contains_key(id),
+                })
+            })
+            .collect();
+        tellers.sort_by_key(|teller| teller.name.to_lowercase());
+        tellers
+    }
+
     pub(super) fn sitter_of(&self, seat: Uuid, around: &Around) -> Sitter {
         match self.sitter(seat) {
             None => Sitter::Nobody,
@@ -120,6 +191,10 @@ impl Session {
                 Some(since) => Sitter::Away { since: *since },
             },
         }
+    }
+
+    pub(super) fn pronouns_in(&self, seat: Uuid, around: &Around) -> Option<String> {
+        around.pronouns.get(&self.sitter(seat)?).cloned()
     }
 
     /// How many are watching now.

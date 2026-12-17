@@ -25,14 +25,14 @@ Use a new account and the files in `content/example/`.
    stay, and the rest are random.
 6. **Read the pair rules.** The characters sheet (C) lists three. Choose the Mapmaker and the Gull Feeder: their
    rule shows under the button that assigns characters, and later in either player's details.
-7. **Run the first night.** The order matches the files. Add a character marker and a custom one.
+7. **Run the first night.** The order matches the files. Add a character reminder token and a custom one.
 8. **Run a day** with votes of 4, 4 and 5 among eight living players. Nothing is
    suggested. The vote history at the top lists all three, each with enough votes.
 9. **Add a seat and choose a traveller character in it**, then nominate them. The vote history calls it an
    exile and no final vote is spent.
 10. **Mark two deaths at night** and remove one. Start the day: nothing is announced until you
    select the other. Mark a death by day: it shows at once.
-11. **Go to day and straight back to night.** It is the same night, with its ticks. Wait 30 seconds by day
+11. **Go to day and straight back to night.** It is the same night. Wait 30 seconds by day
    before going to night, and it is the next one. The colours follow each time.
 12. **Stop the server during an open vote**, restart it and reload. Nothing confirmed is lost.
 13. **End the game** (G) and say who won. The reveal starts. Cancel it, start again and finish. The circle is back, with every character and the winning side.

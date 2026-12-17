@@ -106,6 +106,7 @@
   "deathReminders": [
     "Lost"
   ],
+  "footnote": "* Not the first night",
   "nightSteps": [
     {
       "id": "lampsout",
@@ -128,6 +129,79 @@
       "otherNight": 90
     }
   ],
+  "messages": [
+    {
+      "id": "you-are",
+      "name": "You are",
+      "blocks": [
+        {
+          "text": "You are"
+        },
+        {
+          "characters": "recipient"
+        }
+      ]
+    },
+    {
+      "id": "from-now-on",
+      "name": "From now on",
+      "blocks": [
+        {
+          "text": "From now on you are"
+        },
+        {
+          "characters": null
+        },
+        {
+          "side": null
+        }
+      ]
+    },
+    {
+      "id": "spare-jobs",
+      "name": "Spare jobs",
+      "blocks": [
+        {
+          "text": "Nobody aboard has these jobs"
+        },
+        {
+          "characters": "bluffs"
+        }
+      ]
+    },
+    {
+      "id": "other-wreckers",
+      "name": "The other Wreckers",
+      "blocks": [
+        {
+          "text": "These are Wreckers too"
+        },
+        {
+          "players": {
+            "team": "wrecker"
+          }
+        }
+      ]
+    },
+    {
+      "id": "pick-one",
+      "name": "Pick a player",
+      "blocks": [
+        {
+          "text": "Pick a player"
+        }
+      ]
+    },
+    {
+      "id": "use-it",
+      "name": "Use it tonight?",
+      "blocks": [
+        {
+          "text": "Do you want to use your ability tonight?"
+        }
+      ]
+    }
+  ],
   "characters": [
     {
       "id": "lampkeeper",
@@ -140,6 +214,20 @@
       "otherNightReminder": "The Lampkeeper picks a player. Show yes or no.",
       "reminders": [
         "Watched"
+      ],
+      "messages": [
+        {
+          "id": "went-out",
+          "name": "Did they go out?",
+          "blocks": [
+            {
+              "text": "Did they leave their cabin?"
+            },
+            {
+              "yesNo": null
+            }
+          ]
+        }
       ]
     },
     {
@@ -162,7 +250,21 @@
       "team": "crew",
       "ability": "On the first night, learn how many seats apart two Wreckers are.",
       "firstNight": 30,
-      "firstNightReminder": "Hold up fingers for the number of seats."
+      "firstNightReminder": "Hold up fingers for the number of seats.",
+      "messages": [
+        {
+          "id": "apart",
+          "name": "Seats apart",
+          "blocks": [
+            {
+              "text": "Two Wreckers are this many seats apart"
+            },
+            {
+              "number": null
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "bellringer",
@@ -184,6 +286,29 @@
       "otherNightReminder": "The Ferrier picks two players. Nod or shake your head.",
       "reminders": [
         "In the boat"
+      ],
+      "messages": [
+        {
+          "id": "pick-two",
+          "name": "Pick two",
+          "blocks": [
+            {
+              "text": "Who shares the boat? Pick two players"
+            }
+          ]
+        },
+        {
+          "id": "same-side",
+          "name": "Same side?",
+          "blocks": [
+            {
+              "text": "Are they on the same side?"
+            },
+            {
+              "yesNo": null
+            }
+          ]
+        }
       ]
     },
     {
@@ -195,6 +320,20 @@
       "otherNightReminder": "If the Netmender was lost tonight, show them a character.",
       "reminders": [
         "Told"
+      ],
+      "messages": [
+        {
+          "id": "washed-up",
+          "name": "Washed up",
+          "blocks": [
+            {
+              "players": null
+            },
+            {
+              "characters": null
+            }
+          ]
+        }
       ]
     },
     {
@@ -229,7 +368,21 @@
       "team": "crew",
       "ability": "Each dawn, learn how many players were chosen during the night.",
       "otherNight": 80,
-      "otherNightReminder": "Show the number of players who were chosen tonight."
+      "otherNightReminder": "Show the number of players who were chosen tonight.",
+      "messages": [
+        {
+          "id": "chosen",
+          "name": "Chosen tonight",
+          "blocks": [
+            {
+              "text": "This many players were chosen tonight"
+            },
+            {
+              "number": null
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "bosun",
@@ -264,13 +417,17 @@
       "name": "Understudy",
       "team": "crew",
       "ability": "You think you have another Crew character, but its ability does nothing.",
-      "reminders": [
-        "Understudy"
+      "remindersGlobal": [
+        "Is the Understudy"
       ],
       "special": [
         {
           "type": "selection",
           "name": "bag-disabled"
+        },
+        {
+          "type": "reveal",
+          "name": "replace-character"
         }
       ]
     },
@@ -278,7 +435,7 @@
       "id": "saboteur",
       "name": "Saboteur",
       "team": "wrecker",
-      "ability": "Each night except the first, choose a player. They are lost at sea.",
+      "ability": "Each night*, choose a player. They are lost at sea.",
       "otherNight": 30,
       "otherNightReminder": "The Saboteur picks a player.",
       "reminders": [
@@ -341,11 +498,11 @@
       "id": "drifter",
       "name": "Drifter",
       "team": "castaway",
-      "ability": "Each night, move one player's marker to another player.",
+      "ability": "Each night, move one player's reminder token to another player.",
       "firstNight": 50,
-      "firstNightReminder": "The Drifter points at a marker, then at a player.",
+      "firstNightReminder": "The Drifter points at a reminder token, then at a player.",
       "otherNight": 50,
-      "otherNightReminder": "The Drifter points at a marker, then at a player.",
+      "otherNightReminder": "The Drifter points at a reminder token, then at a player.",
       "reminders": [
         "Drifted"
       ]

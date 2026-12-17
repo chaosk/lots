@@ -126,8 +126,9 @@ fn Shown(rules: Memo<Vec<PairRule>>) -> impl IntoView {
     };
     view! {
         <Show when=move || rules.with(|rules| !rules.is_empty())>
-            <section class="pair-notes">
-                <h3>"Pair rules"</h3>
+            // The keyboard can scroll it too.
+            <section class="pair-notes" tabindex="0" aria-label="Pair rules">
+                <h2>"Pair rules"</h2>
                 <ul class="pair-rules">{items}</ul>
             </section>
         </Show>

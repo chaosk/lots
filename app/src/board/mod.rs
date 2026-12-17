@@ -2,9 +2,13 @@
 //! the browser, from what the server sends. See `seen` for what that is.
 
 mod about;
+mod art;
+mod blocks;
+mod characters;
 mod chat;
 mod circle;
 mod clock;
+mod copy;
 mod day;
 mod desk;
 mod dialogs;
@@ -14,15 +18,18 @@ mod files;
 mod geometry;
 mod history;
 mod keys;
+mod lid;
 mod link;
-mod markers;
+mod motion;
 mod mutators;
+mod night;
 mod notices;
 mod out;
-mod own;
 mod pairs;
 mod people;
 mod pointer;
+mod received;
+mod reminders;
 mod reveal;
 mod rules;
 mod seat;
@@ -35,7 +42,7 @@ mod timer;
 mod trays;
 
 use desk::{Desk, Picking, Tab, phase_name};
-use leptos::html::Aside;
+use leptos::html::{Aside, Section};
 use leptos::prelude::*;
 use leptos::web_sys::HtmlElement;
 use leptos_meta::Title;
@@ -43,6 +50,7 @@ use link::{Link, State};
 use lots_types::sessions::command::Command;
 use lots_types::sessions::game::Phase;
 use seen::Kind;
+use slide::{Panel, Slides};
 use wasm_bindgen::JsCast;
 
 /// A session, from connecting to it until it is gone.
@@ -76,8 +84,15 @@ fn Pictures(link: Link) -> impl IntoView {
     let content = link.content.get_untracked();
     let characters = content.iter().flat_map(|content| &content.characters);
     let on_script = characters.filter(|character| character.on_script);
+    // Every side's picture, so that asking for one later says nothing.
     let pictures = on_script
-        .filter_map(|character| character.image.clone())
+        .flat_map(|character| {
+            let mut links = character.images.clone();
+            if links.is_empty() {
+                links.extend(character.image.clone());
+            }
+            links
+        })
         .map(|image| view! { <img referrerpolicy="no-referrer" src=image alt=""/> })
         .collect_view();
     view! { <div hidden>{pictures}</div> }
@@ -87,6 +102,8 @@ fn Pictures(link: Link) -> impl IntoView {
 fn Board(link: Link, kind: Kind) -> impl IntoView {
     let desk = Desk::new(link, kind);
     provide_context(desk);
+    provide_context(Slides::new());
+    provide_context(seat::Phone::watch());
     keys::follow(desk);
     // The controls are for setting up. Once the game starts, they make way.
     let phase = desk.phase();
@@ -115,18 +132,19 @@ fn Board(link: Link, kind: Kind) -> impl IntoView {
         <Title text=move || format!("{} · LOTS", title())/>
         <div
             class="board"
-            class:night=move || matches!(phase.get(), Phase::Night { .. })
+            style:--seat=move || format!("{:.1}px", desk.token.get())
+            class:night=desk.night()
             class:day=move || matches!(phase.get(), Phase::Day { .. })
+            class:revealing=revealing
         >
-            {move || {
-                if revealing.get() {
-                    view! { <reveal::RevealScreen/> }.into_any()
-                } else {
-                    view! { <Table/> }.into_any()
-                }
-            }}
+            <Table/>
+            <seat::Sheet/>
             <chat::Passed/>
             <dialogs::Doubt/>
+            <reminders::Choosing/>
+            <characters::ChangeCharacter/>
+            {desk.runs().then(|| view! { <night::Sure/> })}
+            {desk.plays().then(|| view! { <received::Reading/> })}
             <keys::Help/>
             <about::About/>
             <reveal::Ending/>
@@ -141,8 +159,13 @@ fn Table() -> impl IntoView {
     let locked = move || !desk.live();
     let ended = Memo::new(move |_| desk.ended());
     let picking = Memo::new(move |_| desk.picks());
-    let side = NodeRef::<Aside>::new();
-    let shown = Memo::new(move |_| desk.tab.get().is_some() || desk.chosen.get().is_some());
+    let pickable = motion::linger(Signal::derive(move || picking.get().is_some()));
+    let picked = motion::last(move || picking.get());
+    let (side, stage) = (NodeRef::<Aside>::new(), NodeRef::<Section>::new());
+    let slides: Slides = expect_context();
+    slides.watch(stage);
+    let shown = Memo::new(move |_| desk.tab.get().is_some());
+    let arranged = Memo::new(move |_| desk.arranges() && desk.chosen.get().is_some());
     desk.sheets.make_space(shown, move || desk.hide());
     // On a phone they open below the circle.
     Effect::new(move |before: Option<bool>| {
@@ -165,18 +188,30 @@ fn Table() -> impl IntoView {
             side.set_scroll_top(0);
         }
     });
+    // In the final reveal everything stays where it is, so that the circle does too,
+    // and the styles hide what would give something away.
+    let revealing = desk.part(desk::revealing);
+    Effect::new(move |_| {
+        if revealing.get() {
+            desk.chosen.set(None);
+            desk.talking.set(false);
+            desk.opened.close();
+        }
+    });
     view! {
         <Bar>
-            <PhaseBar/>
-            <Show when=move || !ended.get()>
-                <timer::Timer/>
+            <Show when=move || !revealing.get() fallback=|| view! { <reveal::Steps/> }>
+                <PhaseBar/>
+                <Show when=move || !ended.get()>
+                    <timer::Timer/>
+                </Show>
             </Show>
         </Bar>
         <Show when=move || shown.get()>
             <aside class="side" node_ref=side aria-label="Controls">
-                {slide::away(side, move || !shown.get_untracked())}
+                {slides.away(Panel::Side, side)}
                 <Show
-                    when=move || desk.chosen.get().is_some()
+                    when=move || arranged.get()
                     fallback=move || view! { <Tabs/> }
                 >
                     <fieldset disabled=locked>
@@ -185,23 +220,37 @@ fn Table() -> impl IntoView {
                 </Show>
             </aside>
         </Show>
+        <faces::Tellers/>
         <trays::Trays/>
-        <section class="stage" aria-label="The circle">
-            <div class="notices">
-                <Refused/>
-                <notices::Notices/>
+        <div class="notices">
+            <Refused/>
+            <notices::Notices/>
+        </div>
+        <section
+            class="stage"
+            node_ref=stage
+            aria-label=move || if revealing.get() { "The final reveal" } else { "The circle" }
+        >
+            // What is chosen from lies over it, and then nothing under that can be pressed.
+            <div class="ring-under" inert=move || picking.get().is_some()>
+                <faces::Seats/>
             </div>
-            {move || {
-                match picking.get() {
-                    Some(picking) => view! { <setup::Picker picking/> }.into_any(),
-                    None => view! { <faces::Seats/> }.into_any(),
-                }
-            }}
+            <Show when=move || pickable.get()>
+                <div class="choosing-over" class:going=move || picking.get().is_none()>
+                    {move || picked.get().map(|picking| view! { <setup::Picker picking/> })}
+                </div>
+            </Show>
             <faces::Standing/>
         </section>
         <sheets::RightSheets/>
-        <history::History/>
+        {desk.sees_all().then(|| view! { <history::History/> })}
     }
+}
+
+/// Whether there is a keyboard, as opposed to one that covers half the screen.
+fn has_keyboard() -> bool {
+    let fine = window().match_media("(hover: hover) and (pointer: fine)");
+    fine.ok().flatten().is_some_and(|query| query.matches())
 }
 
 /// The button that opens the controls.
@@ -212,11 +261,12 @@ const CONTROLS: &str = "controls";
 #[component]
 fn Bar(children: Children) -> impl IntoView {
     let desk: Desk = expect_context();
-    let open = move || desk.tab.get().is_some() && desk.chosen.get().is_none();
+    let open = move || desk.tab.get().is_some();
+    let sets_up = desk.part(move |board| desk.runs() && !desk::revealing(board));
     view! {
         <div class="bar">
-            {desk
-                .runs()
+            {move || sets_up
+                .get()
                 .then(|| {
                     view! {
                         <button
@@ -234,6 +284,7 @@ fn Bar(children: Children) -> impl IntoView {
                 })}
             <fieldset disabled=move || !desk.live()>{children()}</fieldset>
             <div class="session">
+                {desk.plays().then(|| view! { <day::AskToSpeak/> <received::Again/> })}
                 <button type="button" class="quiet" on:click=move |_| desk.about.set(true)>
                     "Session"
                     <Show when=move || desk.shortcuts.get()>
@@ -248,6 +299,9 @@ fn Bar(children: Children) -> impl IntoView {
                     on:click=move |_| desk.help.set(true)
                 >
                     "?"
+                    <Show when=move || desk.shortcuts.get()>
+                        <kbd aria-hidden="true">"/"</kbd>
+                    </Show>
                 </button>
             </div>
         </div>
@@ -261,30 +315,34 @@ fn Refused() -> impl IntoView {
     view! { <p class="notice trouble" role="alert">{move || desk.link.refused.get()}</p> }
 }
 
+/// Whether the last change of phase can still be taken back. Pressed by mistake,
+/// the button goes the other way again for a while. Once there is something to
+/// lose in this phase, it was meant.
+fn mistaken(desk: Desk) -> bool {
+    let board = desk.board();
+    let voted = matches!(board.phase, Phase::Day { number }
+        if board.votes.iter().any(|vote| vote.day == number));
+    let used = voted || night::wrote_tonight(&board);
+    !used && desk.way_back().is_some_and(|phase| phase != Phase::Setup)
+}
+
+/// Goes to the night, or to the day.
+fn turn(desk: Desk) {
+    desk.send(if untrack(|| mistaken(desk)) {
+        Command::GoBack
+    } else {
+        Command::Advance
+    });
+}
+
 #[component]
 fn PhaseBar() -> impl IntoView {
     let desk: Desk = expect_context();
     let phase = desk.phase();
     let voting = desk.part(desk::voting);
     let no_files = desk.content().is_none();
-    let night = Memo::new(move |_| matches!(phase.get(), Phase::Night { .. }));
-    // Pressed by mistake, it goes the other way again for a while. Once there is
-    // something to lose in this phase, it was meant.
-    let used = desk.part(|board| {
-        let voted = matches!(board.phase, Phase::Day { number }
-            if board.votes.iter().any(|vote| vote.day == number));
-        voted || board.night.iter().any(|line| line.done)
-    });
-    let mistaken = Memo::new(move |_| {
-        !used.get() && desk.way_back().is_some_and(|phase| phase != Phase::Setup)
-    });
-    let turn = move |_| {
-        desk.send(if mistaken.get_untracked() {
-            Command::GoBack
-        } else {
-            Command::Advance
-        });
-    };
+    let night = desk.night();
+    let name = desk.part(phase_name);
     let votes = move || {
         view! {
             <button type="button" class="quiet" on:click=move |_| desk.history.set(true)>
@@ -294,8 +352,9 @@ fn PhaseBar() -> impl IntoView {
     };
     if !desk.runs() {
         return view! {
-            <h1 class="unseen">{move || phase_name(phase.get())}</h1>
-            <Show when=move || phase.get() != Phase::Setup>{votes()}</Show>
+            <h1 class="unseen">{move || name.get()}</h1>
+            // Players and others keep track themselves.
+            <Show when=move || desk.sees_all() && phase.get() != Phase::Setup>{votes()}</Show>
             <Show when=move || phase.get() != Phase::Ended>
                 <notices::BoardRequest/>
             </Show>
@@ -303,7 +362,7 @@ fn PhaseBar() -> impl IntoView {
         .into_any();
     }
     view! {
-        <h1 class="unseen">{move || phase_name(phase.get())}</h1>
+        <h1 class="unseen">{move || name.get()}</h1>
         <Show
             when=move || phase.get() != Phase::Ended
             fallback=move || {
@@ -320,9 +379,13 @@ fn PhaseBar() -> impl IntoView {
             <button
                 type="button"
                 disabled=move || no_files || voting.get()
-                on:click=turn
+                aria-keyshortcuts=move || desk.shortcuts.get().then_some("N")
+                on:click=move |_| turn(desk)
             >
                 {move || if night.get() { "Go to day" } else { "Go to night" }}
+                <Show when=move || desk.shortcuts.get()>
+                    <kbd aria-hidden="true">"N"</kbd>
+                </Show>
             </button>
         </Show>
         <Show when=move || !matches!(phase.get(), Phase::Setup | Phase::Ended)>

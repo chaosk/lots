@@ -126,17 +126,13 @@ test("files are imported and changed inside the session", async ({ page, address
   await page.getByRole("button", { name: "Choose characters" }).click();
   await expect(page.getByRole("heading", { name: /^Wreckers/ })).toBeVisible();
 
-  // During a game it asks first, and keeps only the people.
+  // During a game it goes back to setting up, and keeps only the people.
   await startNight(page);
   await showTab(page, "Game");
-  await page.getByText("Change the files").click();
-  await page.getByRole("button", { name: "Start a new game with these" }).click();
-  await expect(page.getByText("Everyone keeps their seat and name")).toBeVisible();
-  await page.getByRole("button", { name: "Keep it" }).click();
+  await expect(page.getByText("They keep their seats and names")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Night 1" })).toBeVisible();
-  await page.getByRole("button", { name: "Start a new game with these" }).click();
-  await page.getByRole("button", { name: "Clear the game" }).click();
-  await expect(page.getByRole("heading", { name: "Setting up" })).toBeVisible();
+  await page.getByRole("button", { name: "End this game and use these" }).click();
+  await expect(page.getByRole("heading", { name: "Between games" })).toBeVisible();
   await expect(seat(page, "Cy")).toHaveAttribute("aria-label", "Cy, no character");
   expect(page.url()).toContain(`/sessions/${code}`);
 });

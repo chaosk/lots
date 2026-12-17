@@ -1,6 +1,6 @@
 // What spectators have: the board, if a storyteller agrees. FR-043 to FR-046 of
 // specs/003-remote-sessions. Their chat is in text.spec.ts.
-import { sessionFor, seat, sitDown, startNight } from "./board";
+import { markDead, popover, seat, sessionFor, sitDown, startNight } from "./board";
 import { expect, test } from "./support";
 
 const SEATS = ["Seat 1", "Seat 2", "Cy", "Dee", "Eli", "Fen", "Gus", "Hal"];
@@ -19,14 +19,12 @@ test("a spectator sees the board once a storyteller agrees, and can't change it"
 
   const board = await seat(page, "Hal").getAttribute("aria-label");
   await expect(seat(wes, "Hal")).toHaveAttribute("aria-label", board!);
-  await seat(page, "Hal").click();
-  await page.getByRole("button", { name: "Mark dead" }).click();
+  await markDead(page, "Hal");
   await expect(seat(wes, "Hal")).toHaveAttribute("aria-label", /death not announced/);
   await seat(wes, "Hal").click();
-  for (const name of ["Setup", "Mark dead", "Bring back to life", "Take the death back", "Go to day", "Remove"]) {
-    await expect(wes.getByRole("button", { name, exact: true })).toHaveCount(0);
-  }
-  await wes.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(popover(wes, "Hal")).toBeVisible();
+  await expect(wes.getByRole("button", { name: /^(Setup|Mark dead|Bring back to life|Take the death back|Go to day|Remove|Change character|Add a reminder token)/ })).toHaveCount(0);
+  await wes.keyboard.press("Escape");
   await wes.keyboard.press("t");
   await expect(wes.getByText("Others here can't see the board")).toBeVisible();
 

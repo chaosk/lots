@@ -14,6 +14,7 @@ pub struct Me {
     pub id: Uuid,
     /// `None` until they choose one.
     pub display_name: Option<String>,
+    pub pronouns: Option<String>,
     pub admin: bool,
     pub methods: Vec<SignInMethod>,
 }
@@ -61,6 +62,9 @@ pub struct LinkUsed {
 #[serde(rename_all = "camelCase")]
 pub struct UpdateMe {
     pub display_name: String,
+    /// Left as they are without this, and removed when it is blank.
+    #[serde(default)]
+    pub pronouns: Option<String>,
 }
 
 /// A device someone is signed in on, shown only to them.
@@ -227,6 +231,7 @@ pub struct ErrorBody {
 }
 
 pub const DISPLAY_NAME_MAX: usize = 40;
+pub const PRONOUNS_MAX: usize = 30;
 
 /// The name as it will be stored, or why it can't be used.
 pub fn clean_display_name(raw: &str) -> Result<String, &'static str> {
@@ -243,6 +248,18 @@ pub fn clean_display_name(raw: &str) -> Result<String, &'static str> {
     Ok(name.to_string())
 }
 
+/// Pronouns as they are kept, or what is wrong with them. Nobody has to give any.
+pub fn clean_pronouns(raw: &str) -> Result<Option<String>, &'static str> {
+    let pronouns = raw.trim();
+    if pronouns.chars().count() > PRONOUNS_MAX {
+        return Err("Use 30 characters or fewer for pronouns.");
+    }
+    if pronouns.chars().any(char::is_control) {
+        return Err("Those pronouns have characters that can't be shown.");
+    }
+    Ok((!pronouns.is_empty()).then(|| pronouns.to_string()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -254,6 +271,14 @@ mod tests {
         assert!(clean_display_name(&"ż".repeat(41)).is_err());
         assert!(clean_display_name("   ").is_err());
         assert!(clean_display_name("a\u{7}b").is_err());
+    }
+
+    #[test]
+    fn pronouns_are_optional() {
+        assert_eq!(clean_pronouns(" they/them "), Ok(Some("they/them".into())));
+        assert_eq!(clean_pronouns("  "), Ok(None));
+        assert!(clean_pronouns(&"x".repeat(31)).is_err());
+        assert!(clean_pronouns("a\u{7}b").is_err());
     }
 
     #[test]

@@ -147,6 +147,7 @@ fn Inside(kind: Kind, content: Content) -> impl IntoView {
             {rules}
             <Characters kind content=&content/>
             <Pairs content=&content/>
+            <Messages content=&content/>
             <div class="halves">
                 <Night title="First night" steps=&content.first_night/>
                 <Night title="Other nights" steps=&content.other_night/>
@@ -221,7 +222,7 @@ fn Votes<'a>(content: &'a Content) -> impl IntoView {
     let reminders = (!content.death_reminders.is_empty()).then(|| {
         let labels = content.death_reminders.join(", ");
         view! {
-            <dt>"Death markers"</dt>
+            <dt>"Death reminder tokens"</dt>
             <dd>{labels}</dd>
         }
     });
@@ -379,7 +380,7 @@ fn CharacterItem<'a>(character: &'a Character, content: &'a Content) -> impl Int
     });
     let markers = (!character.labels.is_empty()).then(|| {
         let labels = character.labels.join(", ");
-        view! { <p class="note"><strong>"Markers:"</strong> " " {labels}</p> }
+        view! { <p class="note"><strong>"Reminder tokens:"</strong> " " {labels}</p> }
     });
     let chooses = character.chooses_assignments.then(|| {
         view! {
@@ -402,10 +403,19 @@ fn CharacterItem<'a>(character: &'a Character, content: &'a Content) -> impl Int
         (character.changes_setup, "It changes the setup."),
         (
             character.never_dealt,
-            "It is never assigned. The storyteller gives it to a player.",
+            "It is never assigned. The storyteller gives it to a player once the game has started.",
         ),
         (character.repeats, "Several players can have it."),
     ];
+    let replaces = character.replaces_with.as_ref().map(|label| {
+        view! {
+            <p class="note">
+                {format!(
+                    "Whoever has its reminder token “{label}” is shown as this character in the final reveal.",
+                )}
+            </p>
+        }
+    });
     let dealing = dealing
         .into_iter()
         .filter(|(is, _)| *is)
@@ -422,6 +432,7 @@ fn CharacterItem<'a>(character: &'a Character, content: &'a Content) -> impl Int
                 {markers}
                 {chooses}
                 {lets_repeat}
+                {replaces}
                 {dealing}
             </div>
         </li>
@@ -451,6 +462,27 @@ fn Pairs<'a>(content: &'a Content) -> impl IntoView {
                 <h2>{format!("Pair rules ({})", content.pair_rules.len())}</h2>
                 <p>"These count when both characters are on the script."</p>
                 <ul class="pair-rules">{rules}</ul>
+            </section>
+        }
+    })
+}
+
+/// The messages that storytellers can start from at night.
+#[component]
+fn Messages<'a>(content: &'a Content) -> impl IntoView {
+    let general = content.messages.iter().map(|preset| preset.name.clone());
+    let own = content.characters.iter().flat_map(|character| {
+        let presets = character.messages.iter();
+        presets.map(|preset| format!("{}: {}", character.name, preset.name))
+    });
+    let all: Vec<String> = general.chain(own).collect();
+    (!all.is_empty()).then(|| {
+        let names = all.iter().map(|name| view! { <li>{name.clone()}</li> });
+        view! {
+            <section class="card">
+                <h2>{format!("Night messages ({})", all.len())}</h2>
+                <p>"Storytellers can start a message to a player from these."</p>
+                <ul>{names.collect_view()}</ul>
             </section>
         }
     })

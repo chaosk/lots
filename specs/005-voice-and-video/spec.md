@@ -184,6 +184,11 @@ Spectators and storytellers follow a player from conversation to conversation.
 
 - **FR-024**: The server MUST decide who may enter each conversation and what they may send. Being removed, blocked or signed out MUST end a person's voice and video within five seconds.
 
+**Layout**
+
+- **FR-025**: With cameras, each seat of the circle MUST be a square picture, with its name plate on the outer edge ("Seat N" and "Click to claim" while empty). The seat's round character token sits beside it, towards the middle of the circle, so that tokens stay separate from pictures. The storyteller's picture is in the top left corner, with their name below it. The trays stay on the left edge, the character list and the night orders on the right, and how the game stands in the bottom right corner.
+- **FR-026**: Without cameras, the board stays as it is in 002 and 003. Using it for a game played in person is out of scope.
+
 ### Who can do what
 
 | Action | Storyteller | Player | Spectator |

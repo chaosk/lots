@@ -72,7 +72,7 @@ test("a blocked member with a page open loses it, until restored", async ({ page
   await page.getByRole("button", { name: "Block" }).click();
   await expect(page.getByText(`${name} is blocked and signed out everywhere.`)).toBeVisible();
   // Their page was left alone; the next thing they do ends it.
-  await member.getByRole("button", { name: "Save name" }).click();
+  await member.getByRole("button", { name: "Save", exact: true }).click();
   await expect(member.getByRole("heading", { name: "Sign in or sign up" })).toBeVisible();
   await askForLink(member, address);
   await member.goto(await linkSentTo(address, 2));

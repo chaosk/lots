@@ -16,7 +16,7 @@ Messages travel inside the views from feature 003, so they follow the same rules
 
 **Primary Dependencies**: As in features 001 to 003. Nothing new is planned
 
-**Storage**: PostgreSQL: the session's state, plus one history table
+**Storage**: PostgreSQL: the session's state. No new table
 
 **Testing**: `cargo test` with proptest for the core; server tests that record real connections;
 Playwright with several browsers at once
@@ -34,7 +34,7 @@ message. Available only at night
 
 ## Constitution Check
 
-Checked against constitution 1.0.0.
+Checked against constitution 1.0.2.
 
 | Principle | Before research | After design |
 |---|---|---|
@@ -42,9 +42,9 @@ Checked against constitution 1.0.0.
 | II. Hidden information | Pass | Pass. Messages exist only in the views allowed to show them. Recipients have separate IDs. Notifications are silent and stay on the page |
 | III. The storyteller decides | Pass | Pass. Presets are starting points, replies are never interpreted, and warnings can be overridden |
 | IV. Games are data | Pass | Pass. Presets come from the pack or character |
-| V. Sessions are independent | Pass | Pass. The session's task handles its messages. History rows belong to one session |
+| V. Sessions are independent | Pass | Pass. The session's task handles its messages, which are saved with it |
 | VI. Core rules tested first | Pass | Pass. Sending, replying, expiry, presets and copies are in `lots-core` |
-| VII. Start simple | Pass | Pass. One table and one request are new. No new service or dependency |
+| VII. Start simple | Pass | Pass. One request is new. No new table, service or dependency |
 
 ## Project Structure
 
@@ -64,18 +64,22 @@ specs/004-night-communication/
 
 ```text
 core/src/
-├── messages/             # Blocks, deliveries, replies, board copies, filling in presets
-├── content/              # Presets in packs and characters
+├── messages.rs           # Blocks, board copies and their limits
+├── content/presets.rs    # Presets in packs and characters, and filling them in
+├── session/letters.rs    # Sending, opening, replying, and who sees what
 └── view/                 # Messages in the player and board views
-src/sessions/                # History table and request
-app/src/session/messages/    # Writing, reading, replying, history, board copy editor
+src/sessions/mod.rs       # The request for earlier nights
+app/src/board/
+├── blocks.rs             # What a message looks like, for the preview and the player
+├── night.rs              # The storyteller's tray: writing and looking back
+├── received.rs           # A player's messages and replies
+└── copy.rs               # A copy of the board: what it looks like, and changing it
 content/example/          # Original example presets
-migrations/
-tests/
-e2e/tests/
+tests/night.rs
+e2e/tests/messages.spec.ts
 ```
 
-**Structure Decision**: The layout from feature 003. The board copy reuses the circle component.
+**Structure Decision**: The layout from feature 003. The board copy has a small circle of its own, because the live one follows the game.
 
 ## How It Works
 
@@ -86,15 +90,15 @@ e2e/tests/
 3. Recipients' views now contain the delivery, so their browsers show a notification. Other views are
    the same as before, so nothing is sent.
 4. Opening and replying are commands too. They change only that person's view and the board.
-5. When the night ends, player views no longer include its messages. When the next one begins, they move
-   to the history.
+5. When the night ends, player views no longer include its messages. The board shows those of the newest
+   night that has any, and earlier ones are requested.
 
 ## Changes to Earlier Features
 
 | Feature | Change |
 |---|---|
-| 002 | Rules packs and characters accept `messages`. Until this feature is built, packs that have it import with a note that it is unsupported |
-| 003 | Player and board views gain messages. Storytellers may send larger commands |
+| 002 | Rules packs and characters accept `messages`. Feature 002 describes the field in its [contract](../002-storyteller-board/contracts/rules-pack.md#night-messages) |
+| 003 | Player and board views gain messages. Commands can be up to 64 KB |
 
 ## Build Order
 

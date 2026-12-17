@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 
 use lots_core::command::{Command, Refusal, Rejection, Warning};
 use lots_core::content::Side;
+use lots_core::game::{Before, Phase};
 use support::{TELLER, Table, custom};
 use uuid::Uuid;
 
@@ -46,8 +47,28 @@ fn empty_seats_get_the_first_free_number() {
     assert_eq!(table.names(), ["P1", "Seat 1", "Seat 2", "Seat 3"]);
     let seat = table.id("Seat 2");
     table.tell(Command::RemoveSeat { seat });
+    // The others close the gap.
+    assert_eq!(table.names(), ["P1", "Seat 1", "Seat 2"]);
     table.tell(Command::AddEmptySeat);
-    assert_eq!(table.names(), ["P1", "Seat 1", "Seat 3", "Seat 2"]);
+    assert_eq!(table.names(), ["P1", "Seat 1", "Seat 2", "Seat 3"]);
+    // Someone took the second seat, and then it goes.
+    let mut table = Table::seated(0);
+    for _ in 0..4 {
+        table.tell(Command::AddEmptySeat);
+    }
+    let seat = table.id("Seat 2");
+    table.tell(Command::RenameSeat {
+        seat,
+        name: "Ada".into(),
+    });
+    table.tell(Command::RemoveSeat { seat });
+    assert_eq!(table.names(), ["Seat 1", "Seat 2", "Seat 3"]);
+    // Without a gap, nothing changes.
+    let mut table = Table::seated(3);
+    table.tell(Command::AddEmptySeat);
+    let seat = table.id("P1");
+    table.tell(Command::RemoveSeat { seat });
+    assert_eq!(table.names(), ["P2", "P3", "Seat 1"]);
     let mut full = Table::seated(20);
     assert_eq!(full.rejected(Command::AddEmptySeat), Rejection::CircleFull);
 }
@@ -78,6 +99,7 @@ fn everything_attached_moves_with_a_seat() {
     table.tell(Command::AddMarker {
         seat,
         says: custom("Suspicious"),
+        cause: false,
     });
     table.tell(Command::MarkDeath { seat });
     table.tell(Command::SetFinalVote { seat, spent: true });
@@ -432,8 +454,9 @@ fn some_characters_are_never_dealt_and_some_fit_several_players() {
     // Without a word about repeating it.
     table.tell(characters(&["bee", "bee", "bee", "picker-a", "crow-a"]));
     table.tell(Command::Deal);
-    // The storyteller gives it to someone by hand.
+    // The storyteller gives it to someone by hand, once the game has started.
     let seat = table.id("P2");
+    table.tell(Command::Advance);
     table.tell(Command::SetCharacter {
         seat,
         character: Some("scarecrow".into()),
@@ -478,19 +501,63 @@ fn bluffs_follow_the_games_size() {
 }
 
 #[test]
-fn leaving_setup_without_characters_warns() {
+fn characters_change_after_assigning_and_players_keep_what_they_were_shown() {
+    let mut table = Table::dealt(5);
+    let before = table.seat("P1");
+    let give = |character: Option<&str>| Command::SetCharacter {
+        seat: before.id,
+        character: character.map(str::to_string),
+    };
+    // Before the first night too.
+    table.tell(give(Some("picker-j")));
+    let after = table.seat("P1");
+    assert_eq!(after.character.as_deref(), Some("picker-j"));
+    assert_eq!(after.dealt, before.dealt);
+    table.tell(Command::Advance);
+    table.tell(give(Some("picker-a")));
+    assert_eq!(table.seat("P1").dealt, before.dealt);
+}
+
+#[test]
+fn a_game_starts_only_once_everyone_has_a_character() {
     let mut table = Table::seated(5);
+    assert_eq!(table.board().before, Before::Day);
+    // Between games it can be night and day again, which starts nothing.
+    for before in [Before::Night, Before::Day, Before::Night] {
+        table.tell(Command::Advance);
+        let board = table.board();
+        assert_eq!((board.phase, board.before), (Phase::Setup, before));
+    }
+    assert!(!table.session.game.has_begun());
+    table.choose(4, 1);
+    assert_eq!(table.board().before, Before::Night);
+    table.tell(Command::Deal);
+    assert_eq!(table.board().before, Before::Prepared);
+    // Someone who comes now has none yet.
+    table.tell(Command::AddEmptySeat);
     assert_eq!(
-        table.insist(Command::Advance),
-        [Warning::SeatsWithoutCharacters { seats: 5 }]
+        table.rejected(Command::Advance),
+        Rejection::SeatsWithoutCharacters { seats: 1 }
     );
-    // Now each seat's first character counts as the one it was dealt.
-    table.set_character("P1", "picker-a");
-    table.set_character("P1", "crow-a");
-    let seat = table.seat("P1");
+    let late = table.board().seats[5].id;
+    table.tell(Command::RemoveSeat { seat: late });
+    table.tell(Command::Advance);
+    assert_eq!(table.board().phase, Phase::Night { number: 1 });
+}
+
+#[test]
+fn the_first_character_of_someone_who_joins_late_counts_as_dealt() {
+    let mut table = Table::by_day(5);
+    table.tell(Command::AddSeat {
+        name: "P6".into(),
+        to: None,
+    });
+    table.set_character("P6", "picker-j");
+    table.set_character("P6", "crow-b");
+    let seat = table.seat("P6");
     assert_eq!(
         (seat.dealt.as_deref(), seat.character.as_deref()),
-        (Some("picker-a"), Some("crow-a"))
+        (Some("picker-j"), Some("crow-b"))
     );
 }
 

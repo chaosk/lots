@@ -1,7 +1,7 @@
 //! A table to play at, with an invented game.
 #![allow(dead_code, reason = "each test file uses a part of this")]
 
-use lots_core::command::{Command, Refusal, Rejection, Says, StepKey, Warning};
+use lots_core::command::{Command, Refusal, Rejection, Says, Warning};
 use lots_core::content::{Content, Pack, Side};
 use lots_core::game::{Given, Nomination, Seat};
 use lots_core::session::{Around, Session};
@@ -31,7 +31,8 @@ pub fn content() -> Content {
     characters[2]["setup"] = json!(true);
     characters.push(
         json!({ "id": "scarecrow", "name": "Scarecrow", "team": "picker", "ability": "",
-        "special": [{ "type": "selection", "name": "bag-disabled" }] }),
+        "reminders": ["Straw"], "remindersGlobal": ["Is the Scarecrow"],
+        "special": [{ "type": "selection", "name": "bag-disabled" }, { "type": "reveal", "name": "replace-character" }] }),
     );
     characters.push(
         json!({ "id": "bee", "name": "Bee", "team": "picker", "ability": "",
@@ -296,13 +297,28 @@ impl Table {
         self.board().votes.last().unwrap().id
     }
 
+    /// Sends the pointer around, if it doesn't go yet, and has the player in this
+    /// seat raise a hand, whether someone sits there or not.
     pub fn voted(&mut self, nomination: Uuid, name: &str) {
         let seat = self.id(name);
-        self.tell(Command::SetVoter {
-            nomination,
-            seat,
-            voted: true,
-        });
+        let last = |table: &Self| table.session.game.nominations.last().unwrap().clone();
+        if last(self).pointer.is_none() {
+            self.tell(Command::StartPointer {
+                nomination,
+                per_seat_ms: 500,
+                countdown: false,
+            });
+        }
+        let votes = &mut self.session.game.nominations;
+        votes.last_mut().unwrap().voters.push(seat);
+    }
+
+    /// Lets the pointer go all the way around.
+    pub fn finish(&mut self) {
+        while let Some(due) = self.session.due() {
+            self.now = due;
+            self.session = self.session.catch_up(due).unwrap();
+        }
     }
 
     /// A whole vote, with these many votes from P1 on. Gives how it ended.
@@ -311,6 +327,7 @@ impl Table {
         for number in 1..=votes {
             self.voted(nomination, &format!("P{number}"));
         }
+        self.finish();
         self.tell(Command::CloseVote { nomination });
         self.board().votes.last().unwrap().clone()
     }
@@ -334,26 +351,13 @@ impl Table {
         seat
     }
 
-    /// Tonight's order as "step" or "step/player".
-    pub fn night(&self) -> Vec<String> {
-        let board = self.board();
-        let name = |id: Uuid| {
-            board
-                .seats
-                .iter()
-                .find(|seat| seat.id == id)
-                .unwrap()
-                .name
-                .clone()
-        };
-        board
-            .night
-            .iter()
-            .map(|line| match line.step.seat {
-                Some(seat) => format!("{}/{}", line.step.id, name(seat)),
-                None => line.step.id.clone(),
-            })
-            .collect()
+    /// As if that had been the character they were assigned.
+    pub fn deal_to(&mut self, name: &str, character: &str) {
+        let id = self.id(name);
+        let mut seats = self.session.game.seats.iter_mut();
+        let seat = seats.find(|seat| seat.id == id).unwrap();
+        seat.character = Some(character.into());
+        seat.dealt = seat.character.clone();
     }
 
     pub fn set_character(&mut self, name: &str, character: &str) {
@@ -373,12 +377,5 @@ pub fn label(character: &str, label: &str) -> Says {
     Says::Character {
         character: character.into(),
         label: label.into(),
-    }
-}
-
-pub fn step(id: &str, seat: Option<Uuid>) -> StepKey {
-    StepKey {
-        id: id.into(),
-        seat,
     }
 }

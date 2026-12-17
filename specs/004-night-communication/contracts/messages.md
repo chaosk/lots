@@ -7,21 +7,23 @@ Extends [sessions](../../003-remote-sessions/contracts/sessions.md). Views gain 
 
 | Who | Command | Contents |
 |---|---|---|
-| Storyteller | `sendMessage` | Seats and blocks |
-| Player | `openMessage` | Delivery ID |
-| Player | `replyToMessage` | Delivery ID and blocks |
+| Storyteller | `sendMessage` | `seats` and `blocks` |
+| Player | `openMessage` | `message`, a delivery ID |
+| Player | `replyToMessage` | `message`, a delivery ID, and `blocks` |
 
-| Refusal | When |
+Refusals are `rejected` with a reason to read, as in feature 002.
+
+| Refused | When |
 |---|---|
-| `not_night` | Sending, opening or replying outside the night |
-| `no_such_message` | An unknown delivery, or one that is not the sender's |
-| `nobody_there` | A chosen seat is empty. Nothing is sent to anyone |
-| `invalid_message` | Blocks that break the limits, or name unknown characters or seats |
+| Not at night | Sending, opening or replying outside the night |
+| No such message | An unknown delivery, or one that is not the sender's |
+| Nobody there | A chosen seat is empty. Nothing is sent to anyone |
+| Not a message | Blocks that break the limits, or name unknown characters or seats |
 
-A storyteller's messages may be up to 64 KB, to fit a board copy. Others stay at 16 KB.
+Messages from a browser may now be up to 64 KB, to fit a board copy.
 
-Ending the night with unopened or unanswered messages returns a warning to the storyteller, who can
-acknowledge it as in feature 002.
+Ending the night while someone hasn't opened a message returns a warning to the storyteller with their
+seats, which can be acknowledged as in feature 002.
 
 ## HTTP
 
@@ -37,24 +39,25 @@ acknowledge it as in feature 002.
 {
   "messages": [
     { "id": "spare-jobs", "name": "Spare jobs",
-      "blocks": [{ "phrase": "Nobody aboard has these jobs" }, { "characters": "bluffs" }] },
-    { "id": "pick-two", "name": "Pick two", "blocks": [{ "phrase": "Point out two people" }] }
+      "blocks": [{ "text": "Nobody aboard has these jobs" }, { "characters": "bluffs" }] },
+    { "id": "pick-two", "name": "Pick two", "blocks": [{ "text": "Point out two people" }] }
   ]
 }
 ```
 
 | Block | Fixed value | Filled in from the board |
 |---|---|---|
-| `phrase`, `text` | Text | - |
+| `text` | Text | - |
 | `side` | `good`, `evil` | `recipient` |
 | `yesNo` | `yes`, `no` | - |
 | `acknowledgement` | `true` | - |
 | `number` | A number | - |
 | `characters` | List of character IDs | `bluffs`, `recipient` |
-| `players` | - | `good`, `evil` |
+| `players` | - | `good`, `evil`, or `{ "team": "…" }` with a team's ID |
 
 - `null` gives an empty block for the storyteller to fill in.
 - `recipient` stays empty when several players are chosen.
+- `players` leaves out the recipient, if there is only one.
 - Empty blocks must be filled in or removed before sending.
 - IDs must be unique within the pack or character, and characters must exist. Mistakes refuse the file, as in
   feature 002. At most 50 presets per pack and 10 per character.

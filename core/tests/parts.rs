@@ -4,10 +4,11 @@ mod support;
 
 use lots_core::command::{Command, Refusal, Rejection, Says, Warning};
 use lots_core::content::Side;
+use lots_core::messages::Block;
 use lots_core::part::Part;
 use lots_core::session::Access;
 use lots_core::view::View;
-use support::{TELLER, Table, step};
+use support::{TELLER, Table};
 use uuid::Uuid;
 
 const NOBODY: Uuid = Uuid::from_u128(999);
@@ -44,15 +45,16 @@ fn allowed(command: &Command) -> (bool, bool, bool) {
         | Unmark { .. }
         | Announce { .. }
         | AddMarker { .. }
-        | MoveMarker { .. }
+        | TurnMarker { .. }
+        | RewriteMarker { .. }
         | RemoveMarker { .. }
         | Advance
         | GoBack
-        | TickStep { .. }
         | Nominate { .. }
-        | SetVoter { .. }
+        | SetNeeded { .. }
         | CloseVote { .. }
-        | CancelVote { .. }
+        | Mark { .. }
+        | RemoveMark
         | StartPointer { .. }
         | PausePointer { .. }
         | ResumePointer { .. }
@@ -75,7 +77,8 @@ fn allowed(command: &Command) -> (bool, bool, bool) {
         | StepDown
         | AnswerBoardRequest { .. }
         | WithdrawBoard { .. }
-        | StartAnotherGame => storyteller,
+        | StartAnotherGame
+        | SendMessage { .. } => storyteller,
         LeaveSeat
         | RaiseHand { .. }
         | SetOwnCharacter { .. }
@@ -83,7 +86,11 @@ fn allowed(command: &Command) -> (bool, bool, bool) {
         | SetOwnBluffs { .. }
         | Suspect { .. }
         | AddNote { .. }
-        | RemoveNote { .. } => player,
+        | TurnNote { .. }
+        | RewriteNote { .. }
+        | RemoveNote { .. }
+        | OpenMessage { .. }
+        | ReplyToMessage { .. } => player,
         Sit { .. } | AskForBoard | StopAskingForBoard => spectator,
         AnswerInvitation { .. } => (false, true, true),
     }
@@ -144,29 +151,30 @@ fn every_command(id: Uuid) -> Vec<Command> {
         AddMarker {
             seat: id,
             says: says(),
+            cause: false,
         },
-        MoveMarker {
+        TurnMarker {
             marker: id,
-            seat: id,
+            turned: true,
+        },
+        RewriteMarker {
+            marker: id,
+            text: "Hm".into(),
         },
         RemoveMarker { marker: id },
         Advance,
         GoBack,
-        TickStep {
-            step: step("dusk", None),
-            done: true,
-        },
         Nominate {
             nominator: id,
             nominee: id,
         },
-        SetVoter {
+        SetNeeded {
             nomination: id,
-            seat: id,
-            voted: true,
+            votes: Some(3),
         },
         CloseVote { nomination: id },
-        CancelVote { nomination: id },
+        Mark { nomination: id },
+        RemoveMark,
         StartPointer {
             nomination: id,
             per_seat_ms: 700,
@@ -219,7 +227,24 @@ fn every_command(id: Uuid) -> Vec<Command> {
             seat: id,
             says: says(),
         },
+        TurnNote {
+            note: id,
+            turned: true,
+        },
+        RewriteNote {
+            note: id,
+            text: "Hm".into(),
+        },
         RemoveNote { note: id },
+        SendMessage {
+            seats: vec![id],
+            blocks: vec![Block::Understood],
+        },
+        OpenMessage { message: id },
+        ReplyToMessage {
+            message: id,
+            blocks: vec![Block::Understood],
+        },
     ]
 }
 
@@ -422,29 +447,23 @@ fn a_spectator_sees_the_board_only_when_let_in() {
 }
 
 #[test]
-fn players_are_beside_those_in_the_next_seats() {
+fn players_have_everyone_else_who_plays_as_fellows() {
     let mut table = Table::seated(5);
     let (one, two) = (table.join_at(1, "P1"), table.join_at(2, "P2"));
-    let (three, five) = (table.join_at(3, "P3"), table.join_at(5, "P5"));
-    let beside = |table: &Table, who| -> Vec<Uuid> {
-        let beside = table.session.beside(who).into_iter();
-        beside.map(|one| one.person).collect()
+    let five = table.join_at(5, "P5");
+    let fellows = |table: &Table, who| -> Vec<Uuid> {
+        let fellows = table.session.fellows(who).into_iter();
+        fellows.map(|one| one.person).collect()
     };
-    assert_eq!(beside(&table, one), [five, two]);
-    // An empty seat isn't passed over.
-    assert_eq!(beside(&table, three), [two]);
-    assert_eq!(beside(&table, five), [one]);
-    assert!(beside(&table, TELLER).is_empty());
+    // Empty seats have nobody to write to.
+    assert_eq!(fellows(&table, one), [two, five]);
+    assert_eq!(fellows(&table, two), [one, five]);
+    assert!(fellows(&table, TELLER).is_empty());
     table.tell(Command::SwapSeats {
-        seats: [table.id("P2"), table.id("P4")],
+        seats: [table.id("P2"), table.id("P5")],
     });
-    assert_eq!(beside(&table, one), [five]);
-}
-
-#[test]
-fn two_players_are_beside_each_other_once() {
-    let mut table = Table::seated(2);
-    let (one, two) = (table.join_at(1, "P1"), table.join_at(2, "P2"));
-    assert_eq!(table.session.beside(one).len(), 1);
-    assert_eq!(table.session.beside(two)[0].person, one);
+    assert_eq!(fellows(&table, one), [five, two]);
+    table.tell_as(two, Command::LeaveSeat);
+    assert_eq!(fellows(&table, one), [five]);
+    assert!(fellows(&table, two).is_empty());
 }

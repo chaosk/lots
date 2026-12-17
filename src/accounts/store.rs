@@ -16,6 +16,7 @@ use crate::store::Connection;
 pub struct Account {
     pub id: Uuid,
     pub display_name: Option<String>,
+    pub pronouns: Option<String>,
     pub admin: bool,
 }
 
@@ -64,6 +65,7 @@ pub async fn me(conn: &mut Connection, account: Account) -> Result<Me> {
     Ok(Me {
         id: account.id,
         display_name: account.display_name,
+        pronouns: account.pronouns,
         admin: account.admin,
         methods,
     })

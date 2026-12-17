@@ -19,6 +19,7 @@ async fn a_new_person_chooses_a_name_and_keeps_it() {
     assert_eq!(named.status(), 200);
     let named: Me = named.json().await.unwrap();
     assert_eq!(named.display_name.as_deref(), Some("Ada"));
+    assert_eq!(named.pronouns, None);
 
     let later = app.email_sign_in(&app.browser(), "ada@example.com").await;
     assert_eq!(later, named);

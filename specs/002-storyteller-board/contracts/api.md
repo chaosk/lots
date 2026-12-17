@@ -96,9 +96,8 @@ When the server closes the connection, the code says what to do:
 - **Circle**: add, add an empty seat, remove, rename, move, swap, shuffle, clear
 - **Setup**: choose characters, add or remove mutators, choose who gets a character, assign the rest at random, set bluffs
 - **Seats**: set character (a traveller's character makes it a traveller's seat), alignment or final vote; mark, unmark or announce a death or return to life
-- **Markers**: add, move, remove
+- **Reminder tokens**: add, move, remove
 - **Phase**: advance, go back
-- **Night**: tick or untick a step
 - **Votes**: nominate, set voter, close, cancel
 - **Timer**: start, pause, extend, stop
 - **Reveal**: start with a winner, reveal a seat, reveal the winner, cancel, finish

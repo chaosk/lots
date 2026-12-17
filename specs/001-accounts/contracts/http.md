@@ -19,8 +19,8 @@ Bodies are JSON. Requests that change something must come from the LOTS address.
 
 | Request | Purpose |
 |---|---|
-| `GET /api/me` | ID, display name, admin or not, sign-in methods |
-| `PATCH /api/me` | Change the display name |
+| `GET /api/me` | ID, display name, pronouns, admin or not, sign-in methods |
+| `PATCH /api/me` | Change the display name, and the pronouns if they are sent. Blank ones are removed |
 | `POST /api/me/methods/email` | Send a link to add an address |
 | `GET /auth/discord/link` | Add Discord |
 | `DELETE /api/me/methods/{id}` | Remove a method |

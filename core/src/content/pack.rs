@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 
 use super::character::{self, Entry};
 use super::fields::{self, Fields, Problems, check_whole};
+use super::presets::{self, Preset};
 use super::{About, Counted, PACK_BYTES, Problem, Side, Size, Team, TeamKind, Votes};
 
 /// A rules pack that passed every check.
@@ -18,7 +19,9 @@ pub struct Pack {
     pub(super) votes: Votes,
     pub(super) steps: Vec<Step>,
     pub(super) death_reminders: Vec<String>,
+    pub(super) footnote: Option<String>,
     pub(super) characters: Vec<Entry>,
+    pub(super) messages: Vec<Preset>,
     /// Fields of the pack itself that LOTS doesn't know.
     pub(super) unsupported: Vec<String>,
 }
@@ -33,7 +36,7 @@ pub(super) struct Step {
     pub other: Option<f64>,
 }
 
-const KNOWN: [&str; 11] = [
+const KNOWN: [&str; 13] = [
     "format",
     "formatVersion",
     "name",
@@ -45,6 +48,8 @@ const KNOWN: [&str; 11] = [
     "votes",
     "nightSteps",
     "deathReminders",
+    "footnote",
+    "messages",
 ];
 
 impl Pack {
@@ -79,7 +84,13 @@ impl Pack {
         let votes = votes(&file, &mut problems);
         let steps = steps(&file, &mut problems);
         let death_reminders = file.texts("deathReminders", 20, 60, &mut problems);
+        let footnote = file.text("footnote", 200, &mut problems);
         let characters = characters(&file, &teams, &steps, &mut problems);
+        let mut mentions = Vec::new();
+        let messages = presets::read(&file, 50, &teams, &mut mentions, &mut problems);
+        mentions.extend(characters.iter().flat_map(|one| one.mentions.clone()));
+        let exists = |id: &str| characters.iter().any(|one| one.character.id == id);
+        presets::check_mentions(&mentions, exists, &mut problems);
         let known: Vec<&str> = KNOWN.into_iter().chain(["characters"]).collect();
         let unsupported = file
             .unknown(&known)
@@ -99,7 +110,9 @@ impl Pack {
                 votes,
                 steps,
                 death_reminders,
+                footnote: footnote.filter(|text| !text.is_empty()),
                 characters,
+                messages,
                 unsupported,
             }),
             _ => Err(problems.0),

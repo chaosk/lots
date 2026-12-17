@@ -1,6 +1,6 @@
 //! What people in a session write to each other, and who receives it. Nobody is
 //! told that there is something they may not read, except that everyone sees
-//! when players beside each other pass a message.
+//! when one player passes another a message.
 
 use std::collections::BTreeMap;
 
@@ -77,11 +77,11 @@ impl Channel {
                 _ => Err("They aren't playing now."),
             },
             (Talk::Player { person }, Reader::Player) => {
-                let mut beside = session.beside(from).into_iter();
-                if beside.any(|one| one.person == person) {
+                let mut fellows = session.fellows(from).into_iter();
+                if fellows.any(|one| one.person == person) {
                     channel(DIRECT, Some(person))
                 } else {
-                    Err("You can only write to the players beside you.")
+                    Err("They aren't playing now.")
                 }
             }
             (Talk::Between { .. }, _) => Err("Only the two players can write there."),

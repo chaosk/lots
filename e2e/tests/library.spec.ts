@@ -73,6 +73,7 @@ test("what is in a file can be looked at, and the file downloaded", async ({ pag
   await expect(seven.getByRole("cell")).toHaveText(["5", "2"]);
   await expect(card("Game sizes")).toContainText("5 to 6 players");
   await expect(card("First night").getByRole("listitem").first()).toContainText("Lamps out");
+  await expect(card(/^Night messages \(/).getByRole("listitem").filter({ hasText: "Ferrier: Same side?" })).toBeVisible();
   // Not on the script, so only the pack's page has it.
   await expect(card(/^Characters \(/).getByRole("heading", { name: "Bosun" })).toBeVisible();
 

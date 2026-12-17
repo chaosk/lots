@@ -61,3 +61,66 @@ fn everyone_sees_each_step_and_nothing_early() {
             .all(|seat| seat.character.is_none() && !seat.dead)
     );
 }
+
+#[test]
+fn someone_who_played_as_another_character_is_shown_as_what_they_are() {
+    let mut table = Table::by_day(8);
+    let ada = table.join_at(1, "P1");
+    let wren = table.join(2, "Wren");
+    let (seat, other) = (table.id("P4"), table.id("P5"));
+    let played = table.seat("P4").character.unwrap();
+    let put = |table: &mut Table, seat, label: &str| {
+        table.tell(Command::AddMarker {
+            seat,
+            says: support::label("scarecrow", label),
+            cause: false,
+        });
+    };
+    put(&mut table, seat, "Is the Scarecrow");
+    put(&mut table, seat, "Straw");
+    // Only the one marker says so, and not while it is upside down.
+    put(&mut table, other, "Straw");
+    let last = table.id("P6");
+    put(&mut table, last, "Is the Scarecrow");
+    let marker = table.seat("P6").markers[0].id;
+    table.tell(Command::TurnMarker {
+        marker,
+        turned: true,
+    });
+    let quiet = table.see(wren);
+    let board = table.board();
+    assert_eq!(board.seats, table.session.game.seats);
+    assert!(board.played_as.is_empty());
+
+    table.tell(Command::StartReveal { winner: Side::Good });
+    // A storyteller can see it coming, and nobody else.
+    let board = table.board();
+    let real = |id| {
+        let seat = board.seats.iter().find(|one| one.id == id).unwrap();
+        seat.character.clone().unwrap()
+    };
+    assert_eq!(real(seat), "scarecrow");
+    assert_eq!(real(other), table.seat("P5").character.unwrap());
+    assert_eq!(real(last), table.seat("P6").character.unwrap());
+    assert_eq!(board.played_as, [(seat, played.clone())].into());
+    for who in [ada, wren] {
+        for one in table.public(who).seats {
+            assert_eq!((one.character, one.played_as), (None, None));
+        }
+    }
+    table.tell(Command::RevealSeat { seat });
+    for who in [ada, wren] {
+        let seats = table.public(who).seats;
+        let shown = seats.iter().find(|one| one.id == seat).unwrap();
+        assert_eq!(shown.character.as_deref(), Some("scarecrow"));
+        assert_eq!(shown.played_as.as_ref(), Some(&played));
+        assert_eq!(shown.alignment, Some(Side::Good));
+        assert_eq!(
+            seats.iter().filter(|one| one.played_as.is_some()).count(),
+            1
+        );
+    }
+    table.tell(Command::CancelReveal);
+    assert_eq!(table.see(wren), quiet);
+    assert_eq!(table.seat("P4").character, Some(played));
+}

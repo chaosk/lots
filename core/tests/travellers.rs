@@ -2,7 +2,7 @@
 
 mod support;
 
-use lots_core::command::{Command, Rejection, Warning};
+use lots_core::command::{Command, Rejection};
 use lots_core::content::Side;
 use lots_core::game::{VoteKind, VoteState};
 use support::Table;
@@ -171,6 +171,7 @@ fn nominating_a_traveller_is_an_exile_vote() {
     }
     assert!(!table.board().votes[1].passes());
     table.voted(vote.id, "Guest");
+    table.finish();
     table.tell(Command::CloseVote {
         nomination: vote.id,
     });
@@ -194,6 +195,7 @@ fn an_exile_vote_spends_no_final_votes() {
     table.mark("P8");
     let vote = table.nominate("P8", "Guest");
     table.voted(vote, "P8");
+    table.finish();
     table.tell(Command::CloseVote { nomination: vote });
     assert!(!table.seat("P8").final_vote_spent);
 }
@@ -204,7 +206,7 @@ fn a_traveller_who_leaves_stays_in_the_history() {
     table.add_traveller("Guest");
     let guest = table.id("Guest");
     table.vote("P1", "Guest", 3);
-    table.vote("Guest", "P2", 5);
+    table.vote("Guest", "P2", 3);
     table.tell(Command::RemoveSeat { seat: guest });
     let board = table.board();
     assert_eq!(board.seats.len(), 8);
@@ -270,19 +272,4 @@ fn character_alignment_and_life_change_separately() {
         (Some(new), Some(Side::Evil), true)
     );
     assert_eq!(seat.dealt, before.dealt);
-}
-
-#[test]
-fn a_spent_vote_warning_names_the_player() {
-    let mut table = Table::by_day(8);
-    table.mark("P8");
-    let seat = table.id("P8");
-    table.tell(Command::SetFinalVote { seat, spent: true });
-    let nomination = table.nominate("P1", "P2");
-    let warned = table.insist(Command::SetVoter {
-        nomination,
-        seat,
-        voted: true,
-    });
-    assert_eq!(warned, [Warning::FinalVoteSpent { seat }]);
 }

@@ -1,5 +1,5 @@
 // What people write to each other: everyone, spectators, storytellers, and
-// players beside each other. FR-036, FR-037 and FR-052 to FR-057 of
+// players. FR-036, FR-037 and FR-052 to FR-057 of
 // specs/003-remote-sessions.
 import type { Page } from "@playwright/test";
 import { sessionFor, seat, showTab, sitDown } from "./board";
@@ -22,6 +22,7 @@ test("spectators and storytellers write to each other, and players know nothing 
   address,
   guest,
 }) => {
+  test.slow();
   const code = await sessionFor(page, address, SEATS);
   // At a table there is nobody to write to.
   await expect(tray(page)).toHaveCount(0);
@@ -59,7 +60,8 @@ test("spectators and storytellers write to each other, and players know nothing 
   await expect(log(wes)).toContainText("Not me");
 });
 
-test("players write to everyone, to whoever is beside them, and to the storyteller", async ({ page, address, guest }) => {
+test("players write to everyone, to each other, and to the storyteller", async ({ page, address, guest }) => {
+  test.slow();
   const code = await sessionFor(page, address, SEATS);
   const [ada, bo, cy] = await sitDown(page, code, guest, ["Ada", "Bo", "Cy"], SEATS);
   const wes = await guest("Wes");
@@ -74,13 +76,15 @@ test("players write to everyone, to whoever is beside them, and to the storytell
   await expect(log(wes)).toContainText("Good evening");
   await expect(wes.getByRole("textbox", { name: "Message" })).toHaveCount(0);
 
-  // Only Bo is beside Ada. A tab for him comes with the first message.
+  // Enter offers a chat with everyone who plays, and with the storyteller. A tab
+  // for Bo comes with the first message.
   await expect(tab(ada, "Bo")).toHaveCount(0);
-  await seat(ada, "Cy").click();
-  await expect(ada.getByRole("heading", { name: "Cy" })).toBeVisible();
-  await expect(ada.getByRole("button", { name: /^Write to [A-Z]/ })).toHaveCount(0);
-  await seat(ada, "Bo").click();
-  await ada.getByRole("button", { name: "Write to Bo" }).click();
+  await ada.getByRole("textbox", { name: "Message" }).blur();
+  await ada.keyboard.press("Enter");
+  await expect(ada.getByRole("button", { name: /^Text chat with / })).toHaveCount(3);
+  await expect(ada.getByRole("list", { name: "Storytellers" }).getByRole("button", { name: /^Text chat with / })).toBeVisible();
+  await ada.getByRole("button", { name: "Text chat with Bo" }).click();
+  await expect(ada.getByRole("button", { name: /^Text chat with / })).toHaveCount(0);
   await expect(ada.getByRole("textbox", { name: "Message" })).toBeFocused();
   await write(ada, "I know who it is");
   // Others see that it happened, and nothing else.
@@ -97,7 +101,8 @@ test("players write to everyone, to whoever is beside them, and to the storytell
   // The storyteller has one tab with each player, and one to read for two players.
   await tab(ada, "Write to someone").click();
   await expectAccessible(ada);
-  await ada.getByRole("button", { name: "Storyteller", exact: true }).click();
+  await ada.getByRole("button", { name: /^Storyteller \S/ }).click();
+  await expect(tab(ada, /^Storyteller \S/)).toHaveAttribute("aria-pressed", "true");
   await write(ada, "May I ask something?");
   await page.keyboard.press("t");
   await tab(page, /^Ada 1 new/).click();
@@ -109,17 +114,16 @@ test("players write to everyone, to whoever is beside them, and to the storytell
   await expect(log(page)).toContainText("I know who it is");
   await expect(log(page)).toContainText("Tell me");
   await expect(page.getByRole("textbox", { name: "Message" })).toHaveCount(0);
-  await seat(page, "Cy").click();
-  await page.getByRole("button", { name: "Write to Cy" }).click();
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Text chat with Cy" }).click();
   await write(page, "Are you still there?");
   await expect(cy.getByRole("button", { name: "Text 2 new" })).toBeVisible();
   await expectAccessible(page);
 
-  // Once they sit apart, they can still read it, but not write.
+  // Once Bo doesn't play any more, Ada can still read it, but not write.
   await tab(ada, /^Bo/).click();
-  await showTab(page, "Circle");
-  await seat(page, "Bo").click();
-  await page.getByRole("combobox", { name: "Swap with" }).selectOption({ label: "Eli" });
-  await expect(ada.getByText("You can only write to the players beside you.")).toBeVisible();
+  await seat(bo, "Bo").click();
+  await bo.getByRole("button", { name: "Leave your seat" }).click();
+  await expect(ada.getByText("They aren't playing now.")).toBeVisible();
   await expect(log(ada)).toContainText("Tell me");
 });

@@ -1,4 +1,4 @@
-import { circle, EIGHT, openVote, sessionFor, seat, showTab, startDay, startNight } from "./board";
+import { addReminder, circle, EIGHT, openVote, popover, runVote, sessionFor, seat, showTab, startDay, startNight } from "./board";
 import { test as crashing } from "./server";
 import { expect, test } from "./support";
 
@@ -6,28 +6,30 @@ crashing("nothing is lost when the server stops during a vote", async ({ page, a
   await sessionFor(page, address);
   await startDay(page);
   await openVote(page, "Ada", "Bo");
-  for (const name of ["Ada", "Cy", "Dee"]) {
-    await seat(page, name).click();
-    await expect(seat(page, name)).toHaveAttribute("aria-label", /, voting/);
-  }
+  // The storyteller decides how many it takes this time.
+  await page.getByRole("button", { name: "Change how many votes it takes" }).click();
+  await page.getByLabel("Votes it takes").fill("3");
+  await page.getByLabel("Votes it takes").press("Enter");
+  await expect(page.getByText("3 to execute")).toBeVisible();
   const before = await page.locator("[data-seat]").evaluateAll((all) => all.map((one) => one.ariaLabel));
 
   await server.kill();
   await expect(page.locator(".standing").getByRole("status")).toHaveText(/^Connection lost\./);
   // The game can still be read, but not changed.
   await expect(page.getByRole("heading", { name: "Ada nominated Bo" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Close the vote" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Close", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Start", exact: true })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Go to night" })).toBeDisabled();
 
   await server.start();
   await expect(page.getByText("Connection lost.")).toHaveCount(0, { timeout: 10_000 });
   const after = await page.locator("[data-seat]").evaluateAll((all) => all.map((one) => one.ariaLabel));
   expect(after).toEqual(before);
-  await seat(page, "Eli").click();
-  await expect(page.getByText("4 of 4 votes needed")).toBeVisible();
-  await page.getByRole("button", { name: "Close the vote" }).click();
+  await expect(page.getByText("3 to execute")).toBeVisible();
+  await runVote(page);
+  await page.getByRole("button", { name: "Close", exact: true }).click();
   await page.getByRole("button", { name: "Votes", exact: true }).click();
-  await expect(page.getByRole("row", { name: "Ada Bo Execution 4" })).toBeVisible();
+  await expect(page.getByRole("row", { name: "Ada Bo Execution 0 3" })).toBeVisible();
 });
 
 test("a second window follows the first", async ({ page, address, context }) => {
@@ -51,9 +53,20 @@ test("signing out elsewhere closes the board", async ({ page, address, context }
 });
 
 test("the end is revealed one by one, and can be called off", async ({ page, address }) => {
+  test.slow();
   await sessionFor(page, address);
   await startNight(page);
   const character = (await seat(page, "Bo").getAttribute("aria-label"))!.split(", ")[1];
+  // Where the circle is and how large. Nothing about the reveal moves it.
+  const places = () =>
+    page.locator(".seat").evaluateAll((seats) =>
+      seats.map((seat) => {
+        const { x, y, width } = seat.getBoundingClientRect();
+        return [x + scrollX, y + scrollY, width].map(Math.round);
+      }),
+    );
+  await page.waitForTimeout(400);
+  const before = await places();
   const reveal = async () => {
     await page.getByRole("button", { name: "End game" }).click();
     await page.getByRole("button", { name: "Good won" }).click();
@@ -63,19 +76,41 @@ test("the end is revealed one by one, and can be called off", async ({ page, add
   // Others may be looking, so nothing is given away before its turn.
   await expect(page.getByRole("button", { name: /^Reveal (Ada|Bo|Cy|Dee|Eli|Fen|Gus|Hal)$/ })).toHaveCount(8);
   const stage = page.getByRole("region", { name: "The final reveal" });
-  await expect(stage).not.toContainText(character);
-  await expect(stage).not.toContainText("Good");
+  await expect(stage).not.toContainText(character, { useInnerText: true });
+  await expect(stage).not.toContainText("Good", { useInnerText: true });
+  await expect(page.getByRole("button", { name: /^(Setup|Bluffs|Characters|First night)/ })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Storytellers" })).toBeVisible();
+  expect(await places()).toEqual(before);
   await page.getByRole("button", { name: "Reveal Bo" }).click();
   await expect(seat(page, "Bo")).toHaveAttribute("aria-label", `Bo, ${character}`);
 
   await page.getByRole("button", { name: "Cancel the reveal" }).click();
   await expect(page.getByRole("heading", { name: "Night 1", exact: true })).toBeVisible();
+  expect(await places()).toEqual(before);
 
   await reveal();
   await expect(page.getByRole("button", { name: "Reveal Bo" })).toBeVisible();
+  // A storyteller can look at what is next, which reveals nothing.
+  const front = (name: string) => page.locator(".seat").filter({ has: page.getByRole("button", { name: `Reveal ${name}` }) }).locator(".front");
+  await expect(front("Bo")).toBeHidden();
+  if (await page.evaluate(() => matchMedia("(hover: hover)").matches)) {
+    await page.mouse.move(5, 5);
+    await page.mouse.move(40, 60);
+    await page.getByRole("button", { name: "Reveal Bo" }).hover();
+    await expect(front("Bo")).toBeVisible();
+    await expect(front("Cy")).toBeHidden();
+    await page.mouse.move(5, 5);
+    await expect(front("Bo")).toBeHidden();
+  }
+  // Everyone who is left, one after the other.
+  await page.getByRole("button", { name: "Reveal everyone" }).click();
+  await expect(page.getByRole("button", { name: /^Reveal (Ada|Bo|Cy|Dee|Eli|Fen|Gus|Hal)$/ })).toHaveCount(6);
+  await page.getByRole("button", { name: "Pause" }).click();
+  await page.waitForTimeout(1500);
+  await expect(page.getByRole("button", { name: /^Reveal (Cy|Dee|Eli|Fen|Gus|Hal)$/ })).not.toHaveCount(0);
   await page.getByRole("button", { name: "Reveal the winner" }).click();
   await expect(page.getByText("has won")).toBeVisible();
-  await page.getByRole("button", { name: "Show everything and end the game" }).click();
+  await page.getByRole("button", { name: "End game" }).click();
   await expect(page.getByRole("heading", { name: "The game has ended" })).toBeVisible();
   await expect(seat(page, "Bo")).toHaveAttribute("aria-label", `Bo, ${character}`);
 
@@ -86,12 +121,13 @@ test("the end is revealed one by one, and can be called off", async ({ page, add
   await expect(page.getByRole("button", { name: /^(End game|Votes|Go to day)$/ })).toHaveText(["Votes"]);
   await expect(page.getByLabel("Start a timer")).toHaveCount(0);
   await seat(page, "Bo").click();
-  await expect(page.getByRole("heading", { name: "Bo", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Mark dead" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(popover(page, "Bo")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Mark dead/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Change character" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Setup", exact: true }).click();
   await expect(page.getByRole("group", { name: "Show" }).getByRole("button")).toHaveText([/Game/]);
-  await expect(page.getByText("Change the files")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Rules pack and script" })).toBeVisible();
 
   await page.goto("/");
   await expect(page.getByText("Good won")).toBeVisible();
@@ -100,9 +136,9 @@ test("the end is revealed one by one, and can be called off", async ({ page, add
 test("clearing the board goes back to before the game, with everyone in their seats", async ({ page, address }) => {
   await sessionFor(page, address);
   await startNight(page);
-  await seat(page, "Cy").click();
-  await page.getByRole("button", { name: "Watched Lampkeeper" }).click();
-  await expect(seat(page, "Cy")).toHaveAttribute("aria-label", /markers: Watched$/);
+  await addReminder(page, "Cy", /Watched Lampkeeper$/);
+  await expect(seat(page, "Cy")).toHaveAttribute("aria-label", /reminder tokens: Watched$/);
+  await page.keyboard.press("Escape");
   await showTab(page, "Circle");
   await page.getByRole("button", { name: "Clear the board" }).click();
   await expect(page.getByText("Everyone keeps their seat and name")).toBeVisible();
@@ -111,7 +147,7 @@ test("clearing the board goes back to before the game, with everyone in their se
 
   await page.getByRole("button", { name: "Clear the board" }).click();
   await page.getByRole("button", { name: "Do it anyway" }).click();
-  await expect(page.getByRole("heading", { name: "Setting up" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Between games" })).toBeVisible();
   expect(await circle(page)).toEqual(EIGHT);
   await expect(seat(page, "Cy")).toHaveAttribute("aria-label", "Cy, no character");
 });

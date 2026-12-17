@@ -1,6 +1,6 @@
 // Several storytellers. FR-031 to FR-033 of specs/003-remote-sessions.
 import type { Page } from "@playwright/test";
-import { sessionFor, seat, sitDown, startNight } from "./board";
+import { markDead, seat, sessionFor, sitDown, startNight } from "./board";
 import { expect, test } from "./support";
 
 const SEATS = ["Seat 1", "Seat 2", "Cy", "Dee", "Eli", "Fen", "Gus", "Hal"];
@@ -28,8 +28,7 @@ test("a storyteller invites another, and steps down", async ({ page, address, gu
   await expect(seat(ada, "Ada")).toHaveAttribute("aria-label", /^Ada, (?!your seat)/);
   const hal = await seat(page, "Hal").getAttribute("aria-label");
   await expect(seat(ada, "Hal")).toHaveAttribute("aria-label", hal!);
-  await seat(ada, "Cy").click();
-  await ada.getByRole("button", { name: "Mark dead" }).click();
+  await markDead(ada, "Cy");
   await expect(seat(page, "Cy")).toHaveAttribute("aria-label", /death not announced/);
 
   people = await session(page);

@@ -5,7 +5,7 @@ use axum::extract::State;
 use axum::extract::rejection::JsonRejection;
 use diesel::prelude::*;
 use diesel_async::RunQueryDsl;
-use lots_types::{ErrorCode, Me, UpdateMe, clean_display_name};
+use lots_types::{ErrorCode, Me, UpdateMe, clean_display_name, clean_pronouns};
 
 use super::devices::SignedIn;
 use super::store::{self, Account};
@@ -25,9 +25,14 @@ pub async fn update(
 ) -> Result<Json<Me>> {
     let Json(asked) = body.map_err(|_| ErrorCode::InvalidRequest)?;
     let name = clean_display_name(&asked.display_name).map_err(Error::Invalid)?;
+    let pronouns = asked.pronouns.as_deref().map(clean_pronouns);
+    let pronouns = pronouns.transpose().map_err(Error::Invalid)?;
     let mut conn = web.db.get().await?;
     let account = diesel::update(accounts::table.find(person.account.id))
-        .set(accounts::display_name.eq(name))
+        .set((
+            accounts::display_name.eq(name),
+            pronouns.map(|pronouns| accounts::pronouns.eq(pronouns)),
+        ))
         .returning(Account::as_returning())
         .get_result(&mut conn)
         .await?;

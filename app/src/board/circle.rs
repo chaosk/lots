@@ -39,13 +39,22 @@ pub fn Circle(
     #[prop(into)] name: Callback<Uuid, String>,
     #[prop(into)] class: Callback<Uuid, String>,
     #[prop(into)] chosen: Signal<Option<Uuid>>,
-    /// The place of the seat that a hand points at. It may be more than there
-    /// are, after going around.
+    /// What else belongs to a seat and can be pressed on its own.
     #[prop(optional, into)]
-    hand: Signal<Option<usize>>,
+    extras: Option<Callback<Uuid, AnyView>>,
+    /// How many places from the top the hand of a vote has gone, on its way between
+    /// seats too. It may be more than there are, after going around.
+    #[prop(optional, into)]
+    hand: Signal<Option<f64>>,
+    /// The places that the two smaller hands stay at: who nominated, and whom.
+    #[prop(optional, into)]
+    parties: Signal<Option<(usize, usize)>>,
     /// Messages on their way from seat to seat.
     #[prop(into)]
     passing: Signal<Vec<Passing>>,
+    /// Told how wide the tokens are.
+    #[prop(optional)]
+    measured: Option<RwSignal<f64>>,
     children: Children,
 ) -> impl IntoView {
     let ring = NodeRef::<Div>::new();
@@ -54,6 +63,17 @@ pub fn Circle(
         let (width, height) = size.get();
         geometry::lay_out(seats.with(Vec::len), width, height)
     });
+    if let Some(measured) = measured {
+        let token = Memo::new(move |_| layout.with(|layout| layout.token));
+        // What follows it changes the page outside the circle, which has to wait
+        // until the browser is done measuring.
+        Effect::new(move |_| {
+            let token = token.get();
+            request_animation_frame(move || {
+                let _ = measured.try_set(token);
+            });
+        });
+    }
     let drag = RwSignal::new(None::<Drag>);
     // A drag ends with a click on the seat, which must not also pick it.
     let just_dragged = StoredValue::new(false);
@@ -174,7 +194,7 @@ pub fn Circle(
                 .and_then(|place| layout.with(|layout| layout.places.get(place).copied()))
                 .unwrap_or_default()
         });
-        // Towards the middle, where a seat's markers have session.
+        // Towards the middle, where a seat's markers have space.
         let inward = move |part: fn(Point) -> f64| {
             move || {
                 let (at, centre) = (spot.get(), layout.with(|layout| layout.centre));
@@ -186,6 +206,37 @@ pub fn Circle(
                 format!("{:.3}", part(towards))
             }
         };
+        // The same, as an angle from pointing right, since CSS atan2() got some
+        // corners of the circle the wrong way round.
+        let angle = move || {
+            let (at, centre) = (spot.get(), layout.with(|layout| layout.centre));
+            format!(
+                "{:.1}deg",
+                (centre.y - at.y).atan2(centre.x - at.x).to_degrees()
+            )
+        };
+        // A popover goes beside the token, on the side away from the middle,
+        // so that it doesn't cover the seat's reminder tokens. It hangs down
+        // from seats at the top and stands up from those at the bottom.
+        let outside = move || {
+            let (at, centre) = (spot.get(), layout.with(|layout| layout.centre));
+            if at.x <= centre.x + 1.0 { "-1" } else { "1" }
+        };
+        let align = move || {
+            let (at, centre) = (spot.get(), layout.with(|layout| layout.centre));
+            let height = (centre.y - at.y) / at.distance(centre).max(1.0);
+            if height > 0.35 {
+                "0"
+            } else if height < -0.35 {
+                "1"
+            } else {
+                "0.5"
+            }
+        };
+        let room = move || {
+            let centre = layout.with(|layout| layout.centre);
+            format!("{:.0}px", spot.get().distance(centre))
+        };
         // Where seats are tight, the upper one's name goes over the lower seat.
         // Going up the left side, later seats are on top anyway.
         let layer = move || {
@@ -196,35 +247,54 @@ pub fn Circle(
                 .to_string()
         };
         let target = move || matches!(landing.get(), Some(Landing::Swap(place)) if place_of(id) == Some(place));
+        // All in one, because setting `class` drops what `class:` has added.
+        let classes = move || {
+            let own = [
+                ("dragged", dragged()),
+                ("target", target()),
+                ("chosen", chosen.get() == Some(id)),
+            ];
+            let own = own.into_iter().filter(|(_, on)| *on).map(|(name, _)| name);
+            let all = ["seat".to_string(), class.run(id)].into_iter();
+            all.chain(own.map(String::from))
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
         view! {
-            <button
-                type="button"
-                class=move || format!("seat {}", class.run(id))
-                class:dragged=dragged
-                class:target=target
-                class:chosen=move || chosen.get() == Some(id)
-                aria-label=move || label.run(id)
-                aria-pressed=move || (chosen.get() == Some(id)).to_string()
-                data-seat=id.to_string()
+            <div
+                class=classes
                 style:left=move || from_middle(spot.get().x, size.get().0)
                 style:top=move || from_middle(spot.get().y, size.get().1)
                 style:--layer=layer
                 style:--inward-x=inward(|point| point.x)
                 style:--inward-y=inward(|point| point.y)
-                on:pointerdown=down
-                on:pointermove=moved
-                on:pointerup=up
-                on:pointercancel=cancelled
-                on:click=click
+                style:--inward=angle
+                style:--outside=outside
+                style:--align=align
+                style:--room=room
             >
-                {face.run(id)}
-                {move || {
-                    dragged()
-                        .then(outcome)
-                        .flatten()
-                        .map(|outcome| view! { <span class="outcome">{outcome}</span> })
-                }}
-            </button>
+                <button
+                    type="button"
+                    class="token"
+                    aria-label=move || label.run(id)
+                    aria-pressed=move || (chosen.get() == Some(id)).to_string()
+                    data-seat=id.to_string()
+                    on:pointerdown=down
+                    on:pointermove=moved
+                    on:pointerup=up
+                    on:pointercancel=cancelled
+                    on:click=click
+                >
+                    {face.run(id)}
+                    {move || {
+                        dragged()
+                            .then(outcome)
+                            .flatten()
+                            .map(|outcome| view! { <span class="outcome">{outcome}</span> })
+                    }}
+                </button>
+                {extras.map(|extras| extras.run(id))}
+            </div>
         }
     };
     // Where the dragged seat would be put, when that is between two others.
@@ -272,10 +342,12 @@ pub fn Circle(
         }
     };
     let pointing = Memo::new(move |_| hand.get().is_some());
-    let turned = move || {
-        let count = seats.with(Vec::len).max(1);
-        let turn = hand.get().unwrap_or_default() as f64 / count as f64;
+    let turned = move |places: f64| {
+        let turn = places / seats.with(Vec::len).max(1) as f64;
         format!("rotate({:.2}deg)", turn * 360.0)
+    };
+    let party = move |which: fn((usize, usize)) -> usize| {
+        move || turned(parties.get().map(which).unwrap_or_default() as f64)
     };
     // From the middle to where the seats begin.
     let reach = move || {
@@ -294,8 +366,24 @@ pub fn Circle(
             node_ref=ring
             style:--token=move || format!("{:.1}px", layout.with(|layout| layout.token))
         >
+            <Show when=move || parties.with(Option::is_some)>
+                <span
+                    class="hand nominator"
+                    style:height=reach
+                    style:transform=party(|(who, _)| who)
+                ></span>
+                <span
+                    class="hand nominee"
+                    style:height=reach
+                    style:transform=party(|(_, whom)| whom)
+                ></span>
+            </Show>
             <Show when=move || pointing.get()>
-                <span class="hand" style:height=reach style:transform=turned></span>
+                <span
+                    class="hand main"
+                    style:height=reach
+                    style:transform=move || turned(hand.get().unwrap_or_default())
+                ></span>
             </Show>
             <div class="middle">{children()}</div>
             <Show when=move || size.get().0 != 0.0>

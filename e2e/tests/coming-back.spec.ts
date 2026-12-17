@@ -10,20 +10,19 @@ test("a player who reloads is back in their seat with their character", async ({
   const code = await sessionFor(page, address, SEATS);
   const [ada, bo] = await sitDown(page, code, guest, ["Ada", "Bo"], SEATS);
   await deal(page);
-  await page.getByRole("button", { name: "Send characters to players" }).click();
   await expect(seat(ada, "Ada")).toHaveAttribute("aria-label", /^Ada, your seat, \w/);
   const before = await seat(ada, "Ada").getAttribute("aria-label");
   await ada.reload();
   await expect(seat(ada, "Ada")).toHaveAttribute("aria-label", before!, { timeout: 3000 });
 
-  // Away, the others see that.
+  // The others see that she is disconnected.
   await ada.goto("/");
-  await expect(seat(bo, "Ada")).toHaveAttribute("aria-label", /away/);
-  await expect(seat(page, "Ada")).toHaveAttribute("aria-label", /away/);
+  await expect(seat(bo, "Ada")).toHaveAttribute("aria-label", /disconnected/);
+  await expect(seat(page, "Ada")).toHaveAttribute("aria-label", /disconnected/);
   await expect(ada.getByText("You have a seat")).toBeVisible();
   await ada.getByRole("link", { name: `Reopen ${code}` }).click();
   await expect(seat(ada, "Ada")).toHaveAttribute("aria-label", before!);
-  await expect(seat(bo, "Ada")).not.toHaveAttribute("aria-label", /away/);
+  await expect(seat(bo, "Ada")).not.toHaveAttribute("aria-label", /disconnected/);
 });
 
 test("leaving the session gives the seat up", async ({ page, address, guest }) => {

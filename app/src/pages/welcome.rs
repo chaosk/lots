@@ -14,7 +14,7 @@ pub fn Welcome() -> impl IntoView {
         event.prevent_default();
         match clean_display_name(&typed(field)) {
             // Then on to the page they came for.
-            Ok(name) => task.run(api::set_name(name), |_| api::reload()),
+            Ok(name) => task.run(api::set_profile(name, None), |_| api::reload()),
             Err(problem) => task.refuse(problem),
         }
     };

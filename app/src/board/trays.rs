@@ -2,21 +2,24 @@
 //! people write. Each has a tray with its name on the edge, and they open and close
 //! on their own.
 
-use leptos::html::Section;
+use leptos::html::{Div, Section};
 use leptos::prelude::*;
 use lots_types::sessions::content::TeamKind;
 
 use super::chat;
 use super::desk::{Desk, Picking, Tab};
-use super::faces::{Picture, longest};
+use super::faces::Printed;
+use super::night;
 use super::seen::Kind;
-use super::slide;
+use super::slide::{Panel, Slides};
 
 /// Only there while this game has something for them.
 #[component]
 pub fn Trays() -> impl IntoView {
     let desk: Desk = expect_context();
     let sheets = desk.sheets;
+    let all = NodeRef::<Div>::new();
+    expect_context::<Slides>().watch(all);
     let bluffs = Memo::new(move |_| desk.has_bluffs());
     let mutators = desk.part(|board| !board.mutators.is_empty());
     Effect::new(move |before: Option<bool>| {
@@ -37,9 +40,17 @@ pub fn Trays() -> impl IntoView {
         }
     });
     let texts = Memo::new(move |_| chat::is_there(desk));
+    let letters = Memo::new(move |_| desk.sees_all() && night::is_there(desk));
+    Effect::new(move |_| {
+        if !letters.get() {
+            desk.letters.open.set(false);
+        }
+    });
     view! {
-        <Show when=move || bluffs.get() || mutators.get() || texts.get()>
-            <div class="trays" role="group" aria-label="This game">
+        <Show when=move || {
+            bluffs.get() || mutators.get() || texts.get() || letters.get()
+        }>
+            <div class="trays" node_ref=all role="group" aria-label="This game">
                 <Show when=move || bluffs.get()>
                     <Tray name="Bluffs" open=sheets.bluffs>
                         <Bluffs/>
@@ -53,20 +64,9 @@ pub fn Trays() -> impl IntoView {
                 <Show when=move || texts.get()>
                     <Texts/>
                 </Show>
-            </div>
-        </Show>
-    }
-}
-
-/// Only what people write, for when the rest would give something away.
-#[component]
-pub fn TextTray() -> impl IntoView {
-    let desk: Desk = expect_context();
-    let texts = Memo::new(move |_| chat::is_there(desk));
-    view! {
-        <Show when=move || texts.get()>
-            <div class="trays" role="group" aria-label="This game">
-                <Texts/>
+                <Show when=move || letters.get()>
+                    <Letters/>
+                </Show>
             </div>
         </Show>
     }
@@ -79,6 +79,17 @@ fn Texts() -> impl IntoView {
     view! {
         <Tray name="Text" open=desk.texts.open class="text" waiting key="T">
             <chat::TextPane/>
+        </Tray>
+    }
+}
+
+#[component]
+fn Letters() -> impl IntoView {
+    let desk: Desk = expect_context();
+    let waiting = night::waiting(desk);
+    view! {
+        <Tray name="Night messages" open=desk.letters.open class="text letters" waiting key="M">
+            <night::NightPane/>
         </Tray>
     }
 }
@@ -97,9 +108,12 @@ fn Tray(
     let desk: Desk = expect_context();
     let hint = move || (!key.is_empty() && desk.shortcuts.get()).then_some(key);
     let children = StoredValue::new(children);
-    let tokens = NodeRef::<Section>::new();
+    let (whole, inside) = (NodeRef::<Div>::new(), NodeRef::<Section>::new());
+    let slides: Slides = expect_context();
+    slides.watch(whole);
     view! {
-        <div class=format!("tray {class}") class:open=open>
+        <div class=format!("tray {class}") class:open=open data-tray=name node_ref=whole>
+            <span class="shape"></span>
             <button
                 type="button"
                 aria-expanded=move || open.get().to_string()
@@ -111,8 +125,8 @@ fn Tray(
                 {move || hint().map(|key| view! { <kbd aria-hidden="true">{key}</kbd> })}
             </button>
             <Show when=move || open.get()>
-                {slide::away(tokens, move || !open.get_untracked())}
-                <section aria-label=name node_ref=tokens>{children.with_value(|children| children())}</section>
+                {slides.away(Panel::Tray(name.into()), inside)}
+                <section aria-label=name node_ref=inside>{children.with_value(|children| children())}</section>
             </Show>
         </div>
     }
@@ -126,22 +140,29 @@ fn Bluffs() -> impl IntoView {
     let bluffs = desk.part(|board| board.bluffs.clone());
     let wanted = desk.part(|board| board.bluffs_wanted as usize);
     let fixed = Signal::derive(move || desk.kind == Kind::Watcher || desk.runs() && desk.ended());
-    let select = move || {
+    // Each token is one bluff, and choosing it changes only that one.
+    let select = move |place: usize| {
         desk.chosen.set(None);
-        desk.picking.set(Some(Picking::Bluffs));
+        desk.picking.set(Some(Picking::Bluff(place)));
     };
-    let token = move |id| view! { <Token id does="change bluffs" fixed press=select/> };
-    let tokens = move || bluffs.get().into_iter().map(token).collect_view();
+    let token = move |(place, id)| {
+        view! { <Token id does="change this bluff" fixed press=move || select(place)/> }
+    };
+    let tokens = move || {
+        let bluffs = bluffs.get().into_iter().enumerate();
+        bluffs.map(token).collect_view()
+    };
     let missing = move || {
         let missing = wanted.get().saturating_sub(bluffs.with(Vec::len));
-        let empty = move |_| {
+        let first = bluffs.with(Vec::len);
+        let empty = move |place: usize| {
             view! {
                 <button
                     type="button"
                     class="disc empty"
                     disabled=fixed
                     aria-label="Choose a bluff"
-                    on:click=move |_| select()
+                    on:click=move |_| select(first + place)
                 >
                     <span aria-hidden="true">{move || (!fixed.get()).then_some("+")}</span>
                 </button>
@@ -231,7 +252,6 @@ fn Token(
         _ => character.ability.clone(),
     };
     let name = character.name.clone();
-    let picture = Signal::stored(Some((character, String::new())));
     Some(view! {
         <li>
             <button
@@ -243,10 +263,7 @@ fn Token(
                 style:--team=color
                 on:click=move |_| press()
             >
-                <Picture character=picture/>
-                <span class="character" style:--longest=longest(&name)>
-                    {name.clone()}
-                </span>
+                <Printed character/>
             </button>
         </li>
     })

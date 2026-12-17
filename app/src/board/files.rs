@@ -105,9 +105,11 @@ pub fn FilesPanel() -> impl IntoView {
         let (pack, script) = (pack.get()?, script.get()?.id);
         Some(Files { pack, script })
     };
+    let begun = desk.part(|board| !matches!(board.phase, Phase::Setup | Phase::Ended));
     let use_these = move |_| {
         if let Some(files) = untrack(files) {
-            choose(files, false);
+            // The button already says that this ends the game.
+            choose(files, begun.get_untracked());
         }
     };
     // A copied file can also be pasted anywhere on the board.
@@ -182,7 +184,7 @@ pub fn FilesPanel() -> impl IntoView {
     };
     let loaded = move || packs.with(Option::is_some);
     let empty = content.with_value(|content| content.is_none());
-    let begun = desk.part(|board| board.phase != Phase::Setup);
+    let over = desk.part(|board| board.phase == Phase::Ended);
     view! {
         <section class="files" node_ref=section>
             <h2>{if empty { "Choose what to play" } else { "Rules pack and script" }}</h2>
@@ -213,10 +215,24 @@ pub fn FilesPanel() -> impl IntoView {
                     </label>
                 </Show>
             </div>
+            <Show when=move || begun.get()>
+                <p class="note">
+                    "Other files take everyone back to setting up. They keep their seats and names, \
+                     and everything else of this game goes."
+                </p>
+            </Show>
             <Show when=move || files().is_some() && asking.get().is_none()>
                 <div class="actions">
                     <button type="button" disabled=move || choosing.waits() on:click=use_these>
-                        {move || if begun.get() { "Start a new game with these" } else { "Use these files" }}
+                        {move || {
+                            if begun.get() {
+                                "End this game and use these"
+                            } else if over.get() {
+                                "Start a new game with these"
+                            } else {
+                                "Use these files"
+                            }
+                        }}
                     </button>
                 </div>
             </Show>

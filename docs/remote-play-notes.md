@@ -33,8 +33,10 @@ Items marked *(assumed)* were not stated and need confirming.
 
 ## Setup and phases (003 and 004)
 
-- Players see no character until a storyteller sends all the characters out.
-- That is the only time the app shows a player their character by itself. Someone made into a
+- Players see no character until a storyteller assigns them. That sends everyone theirs at once.
+- Nobody's character can be changed by hand until the first night. Travellers are chosen by hand at any time.
+- Someone who sits down later gets their character when a storyteller sends it.
+- Those are the only times the app shows a player their character by itself. Someone made into a
   traveller sees a neutral traveller token, with no alignment.
 - Mutators in play are visible to everyone.
 - The rules pack decides, by game size, how many bluffs are given out. Storytellers send
@@ -158,6 +160,7 @@ Items marked *(assumed)* were not stated and need confirming.
 - Players can reopen the night's messages from a button until the night ends. Storytellers
   can look back at all messages and replies from the whole game.
 - Other players see no sign that someone was sent a message or replied.
+- Storytellers write in a tray beside the circle, and players read and reply in a dialog.
 - Messages can only be sent at night. Players cannot start one, only ask for a chat.
 - The night order is a guide for the storyteller. It does not open or fill in messages.
 - To show a player the board, the storyteller edits a copy first and then sends it. The

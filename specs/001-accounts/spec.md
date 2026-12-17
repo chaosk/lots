@@ -130,19 +130,19 @@ A member permanently deletes their account.
 - **FR-005**: Sign-in pages MUST NOT reveal whether an address or Discord account is registered, except to someone who has proved it is theirs.
 - **FR-006**: The system MUST limit repeated sign-in requests by address and by origin.
 - **FR-007**: Members MUST stay signed in for 30 days from their last visit, and be able to sign out of one or all devices.
-- **FR-008**: Members MUST be able to change their display name, which is 1 to 40 characters.
+- **FR-008**: Members MUST be able to change their display name, which is 1 to 40 characters. They MAY add pronouns of up to 30 characters, and remove them again.
 - **FR-009**: Members MUST be able to link and remove sign-in methods, and MUST always keep at least one.
 - **FR-010**: Admins MUST be able to find, block and restore members, pause and resume sign-ups, and make or remove other admins. There MUST always be at least one admin.
 - **FR-011**: Blocking a member MUST take effect immediately on every device.
 - **FR-012**: Members MUST be able to delete their account and its content.
 - **FR-013**: Every account MUST have a permanent ID that never changes or gets reused.
 - **FR-014**: The system MUST ask Discord only for the person's identity, and MUST NOT ask for access to their servers or messages.
-- **FR-015**: Other members MUST see only a display name, never an email address or Discord name.
+- **FR-015**: Other members MUST see only a display name and any pronouns, never an email address or Discord name.
 - **FR-016**: Pausing sign-ups MUST NOT affect existing members.
 
 ### Key Entities
 
-- **Account**: A permanent ID, display name, status (active or blocked) and whether it is an admin.
+- **Account**: A permanent ID, display name, optional pronouns, status (active or blocked) and whether it is an admin.
 - **Sign-in method**: A Discord identity or confirmed email address, belonging to one account.
 - **Device**: A browser that someone is signed in with, and when it was last used.
 - **Sign-in link**: A single-use email link with an expiry.

@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::command::{Command, Refusal, Rejection, Says, StepKey, Warning};
+use crate::command::{Command, Refusal, Rejection, Says, Warning};
 use crate::content::{Content, Side};
 use crate::session::Around;
 
@@ -58,12 +58,20 @@ pub struct Game {
     pub assigned: BTreeMap<Uuid, String>,
     pub bluffs: Vec<String>,
     pub phase: Phase,
+    /// Where it is while the phase is setting up. Everyone may know this, so it
+    /// doesn't follow from who has a character.
+    #[serde(default)]
+    pub before: Before,
     /// When this night or day began. Games saved before this was kept don't know.
     #[serde(default)]
     pub since: Option<i64>,
-    /// Finished steps of this night.
-    pub ticks: Vec<StepKey>,
     pub nominations: Vec<Nomination>,
+    /// Who is marked for execution today. The storyteller still decides.
+    #[serde(default)]
+    pub marked: Option<Uuid>,
+    /// Seats whose players have a hand up, apart from any vote.
+    #[serde(default)]
+    pub hands: Vec<Uuid>,
     pub timer: Timer,
     pub reveal: Option<Reveal>,
     pub way_back: Option<WayBack>,
@@ -76,6 +84,19 @@ pub enum Phase {
     Night { number: u32 },
     Day { number: u32 },
     Ended,
+}
+
+/// How far a game is that hasn't started.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Before {
+    /// Between two games, by day.
+    #[default]
+    Day,
+    /// Between two games, at night.
+    Night,
+    /// Characters are assigned, and the next night is the first.
+    Prepared,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -127,6 +148,12 @@ pub enum Change {
 pub struct Marker {
     pub id: Uuid,
     pub says: Says,
+    /// Upside down, because it doesn't count for now.
+    #[serde(default)]
+    pub turned: bool,
+    /// It says why they died, and goes once that is announced.
+    #[serde(default)]
+    pub cause: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -142,10 +169,28 @@ pub struct Nomination {
     pub voters: Vec<Uuid>,
     /// Fixed when the vote closes, so later deaths don't rewrite history.
     pub required: u32,
+    /// How many are as many as today's highest vote had.
+    #[serde(default)]
+    pub tie: Option<u32>,
+    #[serde(default)]
+    pub aim: Aim,
     pub state: VoteState,
-    /// Once the pointer has started. Votes can also be recorded without it.
+    /// Once the pointer has started.
     #[serde(default)]
     pub pointer: Option<Pointer>,
+}
+
+/// Where the number of votes that a nomination needs comes from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Aim {
+    /// The pack's share of the players.
+    #[default]
+    Majority,
+    /// More than an earlier vote of the day had.
+    Highest,
+    /// The storyteller.
+    Chosen,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -196,8 +241,9 @@ pub struct WayBack {
     pub phase: Phase,
     #[serde(default)]
     pub since: Option<i64>,
-    pub ticks: Vec<StepKey>,
     pub nominations: Vec<Nomination>,
+    #[serde(default)]
+    pub marked: Option<Uuid>,
 }
 
 impl Default for Game {
@@ -217,9 +263,11 @@ impl Game {
             assigned: BTreeMap::new(),
             bluffs: Vec::new(),
             phase: Phase::Setup,
+            before: Before::Day,
             since: None,
-            ticks: Vec::new(),
             nominations: Vec::new(),
+            marked: None,
+            hands: Vec::new(),
             timer: Timer::Stopped,
             reveal: None,
             way_back: None,
@@ -233,6 +281,10 @@ impl Game {
             seats: seats
                 .map(|seat| Seat::new(seat.id, seat.name.clone()))
                 .collect(),
+            before: match self.before {
+                Before::Night => Before::Night,
+                Before::Day | Before::Prepared => Before::Day,
+            },
             ..Self::new()
         }
     }
@@ -332,6 +384,15 @@ impl Game {
             .find(|vote| vote.state == VoteState::Open)
     }
 
+    /// Whether it is night, in a game or between two.
+    pub fn is_night(&self) -> bool {
+        match self.phase {
+            Phase::Night { .. } => true,
+            Phase::Setup => self.before == Before::Night,
+            Phase::Day { .. } | Phase::Ended => false,
+        }
+    }
+
     /// How many people need one of the chosen characters.
     pub fn players(&self) -> u32 {
         self.seats.iter().filter(|seat| !seat.traveller).count() as u32
@@ -417,31 +478,25 @@ impl Table<'_, '_> {
             }
             MarkDeath { seat } => self.mark(*seat, Change::Death),
             MarkReturn { seat } => self.mark(*seat, Change::Return),
-            Unmark { seat } => {
-                self.seat(*seat)?.unannounced = None;
-                Ok(())
-            }
+            Unmark { seat } => self.unmark(*seat),
             Announce { seat } => self.announce(*seat),
 
-            AddMarker { seat, says } => self.add_marker(*seat, says),
-            MoveMarker { marker, seat } => self.move_marker(*marker, *seat),
-            RemoveMarker { marker } => self.take_marker(*marker).map(drop),
+            AddMarker { seat, says, cause } => self.add_marker(*seat, says, *cause),
+            TurnMarker { marker, turned } => {
+                self.marker(*marker)?.turned = *turned;
+                Ok(())
+            }
+            RewriteMarker { marker, text } => self.marker(*marker)?.says.rewrite(text),
+            RemoveMarker { marker } => self.remove_marker(*marker),
 
             Advance => self.advance(),
             GoBack => self.go_back(),
-            TickStep { step, done } => self.tick(step, *done),
 
             Nominate { nominator, nominee } => self.nominate(*nominator, *nominee),
-            SetVoter {
-                nomination,
-                seat,
-                voted,
-            } => self.set_voter(*nomination, *seat, *voted),
+            SetNeeded { nomination, votes } => self.set_needed(*nomination, *votes),
             CloseVote { nomination } => self.close_vote(*nomination),
-            CancelVote { nomination } => {
-                self.open(*nomination)?.state = VoteState::Cancelled;
-                Ok(())
-            }
+            Mark { nomination } => self.mark_nominee(*nomination),
+            RemoveMark => self.remove_mark(),
 
             StartPointer {
                 nomination,

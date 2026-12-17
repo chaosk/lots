@@ -4,6 +4,7 @@
 mod character;
 mod fields;
 mod pack;
+mod presets;
 mod script;
 
 use std::collections::BTreeMap;
@@ -11,6 +12,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 pub use pack::Pack;
+pub use presets::Preset;
 
 pub const PACK_BYTES: usize = 2 * 1024 * 1024;
 pub const SCRIPT_BYTES: usize = 512 * 1024;
@@ -44,6 +46,11 @@ pub struct Content {
     pub other_night: Vec<NightStep>,
     /// Labels that stand for a death.
     pub death_reminders: Vec<String>,
+    /// What a mark in the characters' text means, under the list of them.
+    #[serde(default)]
+    pub footnote: Option<String>,
+    /// Messages for the night that any storyteller can start from.
+    pub messages: Vec<Preset>,
     /// What these files ask for that LOTS can't do yet.
     pub unsupported: Vec<String>,
 }
@@ -141,6 +148,10 @@ pub struct Character {
     pub team: String,
     pub ability: String,
     pub image: Option<String>,
+    /// Every picture it has. Besides the first, the format allows one for the
+    /// other side, or for a traveller one for each side.
+    #[serde(default)]
+    pub images: Vec<String>,
     /// What its markers can say.
     pub labels: Vec<String>,
     /// While it is in play, the storyteller may choose who gets which character.
@@ -149,6 +160,10 @@ pub struct Character {
     pub changes_setup: bool,
     /// Nobody draws it. The storyteller gives it to someone by hand.
     pub never_dealt: bool,
+    /// Whoever has a marker with this label really is this character, whatever
+    /// they played as. The final reveal shows it.
+    #[serde(default)]
+    pub replaces_with: Option<String>,
     /// Several players can have it.
     pub repeats: bool,
     /// While it is in play, several players can have the same character of these
@@ -157,6 +172,8 @@ pub struct Character {
     /// Whether the script lists it. The pack's travellers and mutators can be
     /// used without that.
     pub on_script: bool,
+    /// Messages for the night that go with it.
+    pub messages: Vec<Preset>,
 }
 
 /// What else is true when two characters are on the same script.

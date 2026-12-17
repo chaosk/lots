@@ -8,11 +8,12 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::content::Content;
+use crate::messages::Received;
 use crate::part::Part;
-use crate::session::{Access, Around, Beside, Screen, Session};
+use crate::session::{Access, Around, Fellow, Screen, Session};
 
-pub use board::{BackTo, Board, Managing, NightLine, PersonHere, RevealView};
-pub use public::{Public, PublicReveal, PublicSeat, Sitter};
+pub use board::{BackTo, Board, Managing, PersonHere, RevealView};
+pub use public::{Public, PublicReveal, PublicSeat, Sitter, Teller};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "part", rename_all = "camelCase")]
@@ -28,7 +29,9 @@ pub struct PlayerView {
     pub public: Public,
     pub own: Screen,
     /// Whom they can write to.
-    pub beside: Vec<Beside>,
+    pub fellows: Vec<Fellow>,
+    /// What storytellers sent them tonight.
+    pub messages: Vec<Received>,
     /// Asked to become a storyteller.
     pub invited: bool,
 }
@@ -53,10 +56,11 @@ impl Session {
                 let managing = Some(self.managing(who, around));
                 View::Storyteller(Box::new(self.board(content, around, managing)))
             }
-            Part::Player { .. } => View::Player(Box::new(PlayerView {
-                public: self.public(content, around),
+            Part::Player { seat } => View::Player(Box::new(PlayerView {
+                public: self.public_for(seat, content, around),
                 own: self.screen(who)?.clone(),
-                beside: self.beside(who),
+                fellows: self.fellows(who),
+                messages: self.received(who),
                 invited,
             })),
             Part::Spectator => {

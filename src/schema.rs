@@ -8,6 +8,7 @@ diesel::table! {
         status -> Text,
         admin -> Bool,
         created_at -> Timestamptz,
+        pronouns -> Nullable<Text>,
     }
 }
 

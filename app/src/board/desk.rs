@@ -7,14 +7,16 @@ use leptos::task::spawn_local;
 use lots_types::sessions::VoteSettings;
 use lots_types::sessions::command::Command;
 use lots_types::sessions::content::{Character, Content, Side, TeamKind};
-use lots_types::sessions::game::{Nomination, Phase, Seat, VoteState};
+use lots_types::sessions::game::{Before, Nomination, Phase, Seat, VoteState};
 use lots_types::sessions::session::SEAT_KEPT_MS;
 use lots_types::sessions::view::{Board, Sitter};
 use uuid::Uuid;
 
 use super::chat::Texts;
 use super::link::{Link, State};
+use super::night::Letters;
 use super::pointer::{self, Pointing};
+use super::reminders::{Opened, Reminding};
 use super::seen::{Kind, You};
 use super::sheets::Sheets;
 use crate::api;
@@ -33,15 +35,8 @@ pub enum Tab {
 pub enum Picking {
     /// Everyone's characters, while setting up.
     Characters,
-    /// At any time, as long as this game has bluffs.
-    Bluffs,
-}
-
-/// Who takes part in the nomination being made. The next seat selected is the other.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Nominating {
-    By(Uuid),
-    Whom(Uuid),
+    /// The bluff in this place, at any time as long as this game has bluffs.
+    Bluff(usize),
 }
 
 #[derive(Clone, Copy)]
@@ -49,8 +44,9 @@ pub struct Desk {
     pub link: Link,
     /// Who is looking. Someone with another part gets another desk.
     pub kind: Kind,
-    /// Where the pointer of a running vote is.
+    /// Where the pointer of a running vote is, and where its hand is drawn.
     pub pointing: Memo<Option<Pointing>>,
+    pub swept: Memo<Option<f64>>,
     /// How this storyteller runs votes.
     pub pace: RwSignal<VoteSettings>,
     /// The open part of the controls, or nothing while they are hidden.
@@ -61,8 +57,12 @@ pub struct Desk {
     pub picking: RwSignal<Option<Picking>>,
     /// Someone just marked dead, whose cause may be worth a marker.
     pub cause: RwSignal<Option<Uuid>>,
-    /// What was last started. `nominates` has what still counts.
-    pub nominating: RwSignal<Option<Nominating>>,
+    /// Which reminder tokens are open.
+    pub opened: Opened,
+    /// What the dialog about a reminder token is for.
+    pub reminding: RwSignal<Option<Reminding>>,
+    /// Whose character is being chosen.
+    pub changing: RwSignal<Option<Uuid>>,
     /// Whether keyboard shortcuts work, and whether their list is open.
     pub shortcuts: RwSignal<bool>,
     pub help: RwSignal<bool>,
@@ -72,9 +72,15 @@ pub struct Desk {
     pub history: RwSignal<bool>,
     /// Whether the question of who won is open.
     pub ending: RwSignal<bool>,
+    /// Choosing someone for a private chat, after Enter.
+    pub talking: RwSignal<bool>,
+    /// How wide the circle's tokens are, for others of the same size.
+    pub token: RwSignal<f64>,
     pub sheets: Sheets,
     /// What people write.
     pub texts: Texts,
+    /// What storytellers and players send each other at night.
+    pub letters: Letters,
 }
 
 impl Desk {
@@ -88,23 +94,31 @@ impl Desk {
             });
         }
         let texts = Texts::new(kind);
+        let letters = Letters::new(link);
+        let hand = pointer::follow(link);
         Self {
             link,
             kind,
-            pointing: pointer::follow(link),
+            pointing: hand.pointing,
+            swept: hand.swept,
             pace,
             tab: RwSignal::new(None),
             chosen: RwSignal::new(None),
             picking: RwSignal::new(None),
             cause: RwSignal::new(None),
-            nominating: RwSignal::new(None),
+            opened: Opened::new(),
+            reminding: RwSignal::new(None),
+            changing: RwSignal::new(None),
             shortcuts: RwSignal::new(super::keys::wanted()),
             help: RwSignal::new(false),
             about: RwSignal::new(false),
             history: RwSignal::new(false),
             ending: RwSignal::new(false),
-            sheets: Sheets::new(texts.open),
+            talking: RwSignal::new(false),
+            token: RwSignal::new(0.0),
+            sheets: Sheets::new(texts.open, letters.open),
             texts,
+            letters,
         }
     }
 
@@ -175,7 +189,7 @@ impl Desk {
     pub fn hide(self) {
         self.chosen.set(None);
         self.picking.set(None);
-        self.nominating.set(None);
+        self.cause.set(None);
         self.tab.set(None);
     }
 
@@ -204,17 +218,18 @@ impl Desk {
         });
     }
 
-    /// The nomination being made, if any.
-    pub fn nominates(self) -> Option<Nominating> {
+    /// Whose nomination the next token selected is for, if any.
+    pub fn nominates(self) -> Option<Uuid> {
+        let who = self.chosen.get().filter(|_| self.runs())?;
         let board = self.board();
         let possible =
             matches!(board.phase, Phase::Day { .. }) && !voting(&board) && !self.arranges();
-        self.nominating.get().filter(|_| possible)
+        possible.then_some(who)
     }
 
     /// Whether the seats can be moved, named and removed.
     pub fn arranges(self) -> bool {
-        self.tab.get() == Some(Tab::Circle)
+        self.tab.get() == Some(Tab::Circle) && !revealing(&self.board())
     }
 
     /// The phase before this one, while the server still lets a storyteller go back
@@ -236,11 +251,14 @@ impl Desk {
             return None;
         }
         let board = self.board();
+        if revealing(&board) {
+            return None;
+        }
         let fits = match picking {
             Picking::Characters => {
                 self.tab.get() == Some(Tab::Characters) && board.phase == Phase::Setup
             }
-            Picking::Bluffs => self.has_bluffs(),
+            Picking::Bluff(_) => self.has_bluffs(),
         };
         fits.then_some(picking)
     }
@@ -272,6 +290,15 @@ impl Desk {
 
     pub fn phase(self) -> Memo<Phase> {
         self.part(|board| board.phase)
+    }
+
+    /// Whether it is night, in a game or between two.
+    pub fn night(self) -> Memo<bool> {
+        self.part(|board| match board.phase {
+            Phase::Night { .. } => true,
+            Phase::Setup => board.before == Before::Night,
+            Phase::Day { .. } | Phase::Ended => false,
+        })
     }
 
     /// A seat, or nothing once it has left.
@@ -364,9 +391,10 @@ pub fn name(board: &Board, id: Uuid) -> String {
         .unwrap_or_else(|| "Someone".into())
 }
 
-pub fn phase_name(phase: Phase) -> String {
-    match phase {
-        Phase::Setup => "Setting up".into(),
+pub fn phase_name(board: &Board) -> String {
+    match board.phase {
+        Phase::Setup if board.before == Before::Prepared => "Preparing night 1".into(),
+        Phase::Setup => "Between games".into(),
         Phase::Night { number } => format!("Night {number}"),
         Phase::Day { number } => format!("Day {number}"),
         Phase::Ended => "The game has ended".into(),

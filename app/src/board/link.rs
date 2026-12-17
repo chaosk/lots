@@ -90,6 +90,44 @@ pub struct Link {
     line: StoredValue<Line, LocalStorage>,
 }
 
+/// Sends something that is kept until the server has taken it.
+#[derive(Clone, Copy)]
+pub struct Sending {
+    link: Link,
+    /// How many commands had been refused before it.
+    waiting: RwSignal<Option<u32>>,
+}
+
+impl Sending {
+    /// `taken` is called once the server has accepted it.
+    pub fn new(link: Link, taken: impl Fn() + 'static) -> Self {
+        let waiting = RwSignal::new(None);
+        Effect::new(move |_| {
+            link.answers.track();
+            let refusals = waiting.get_untracked().filter(|_| link.settled());
+            if let Some(before) = refusals {
+                waiting.set(None);
+                if link.refusals.get_untracked() == before {
+                    taken();
+                }
+            }
+        });
+        Self { link, waiting }
+    }
+
+    pub fn send(self, command: Command) {
+        if self.link.state.get_untracked().is_open() {
+            let refusals = self.link.refusals.get_untracked();
+            self.waiting.set(Some(refusals));
+            self.link.send(command);
+        }
+    }
+
+    pub fn is_waiting(self) -> bool {
+        self.waiting.get().is_some()
+    }
+}
+
 /// A message between two players, of which others see only this.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Passing {
@@ -369,8 +407,14 @@ impl Link {
             }
             Told::Accepted { command_id } => drop(self.answered(command_id)),
             Told::Rejected { command_id, reason } => {
-                if let Some(Said::Chat(message)) = self.answered(command_id) {
-                    return self.unsent.set(Some((message, reason)));
+                match self.answered(command_id) {
+                    Some(Said::Chat(message)) => return self.unsent.set(Some((message, reason))),
+                    // The hand shows where it is. Too late is nothing to read about.
+                    Some(Said::Asked(Asked {
+                        command: Command::RaiseHand { .. },
+                        ..
+                    })) => return,
+                    _ => {}
                 }
                 self.refusals.update(|count| *count += 1);
                 self.refused.set(Some(reason));

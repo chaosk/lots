@@ -1,8 +1,13 @@
-import { circle, goOn, nominate, openVote, sessionFor, seat, showTab, startDay, startNight, vote } from "./board";
+import { circle, goOn, markDead, nominate, openVote, popover, runVote, sessionFor, seat, setCharacter, setSide, showTab, sitDown, startDay, startNight, vote } from "./board";
 import { expect, expectAccessible, test } from "./support";
 
-test("votes are counted, and listed in the vote history", async ({ page, address }) => {
-  await sessionFor(page, address);
+const SEATS = ["Seat 1", "Seat 2", "Cy", "Dee", "Eli", "Fen", "Gus", "Hal"];
+
+test("votes are counted, and listed in the vote history", async ({ page, address, guest }) => {
+  // The hand goes around three times.
+  test.slow();
+  const code = await sessionFor(page, address, SEATS);
+  const [ada, bo] = await sitDown(page, code, guest, ["Ada", "Bo"], SEATS);
   await startDay(page);
   const history = page.getByRole("dialog", { name: "Vote history" });
   const open = page.getByRole("button", { name: "Votes", exact: true });
@@ -18,24 +23,29 @@ test("votes are counted, and listed in the vote history", async ({ page, address
   const top = await page.locator(".bar").boundingBox();
   if (page.viewportSize()!.width >= 1280) expect(top!.height).toBeLessThan(60);
 
-  await vote(page, "Ada", "Bo", ["Ada", "Cy", "Dee", "Eli"]);
-  // The app only counts. Nothing is suggested, and nothing happens to anyone.
-  await expect(page.locator(".middle, .side")).toHaveText([""]);
-  await expect(page.getByText("8 of 8 players alive")).toBeVisible();
-  await vote(page, "Cy", "Dee", ["Bo"]);
+  await openVote(page, "Ada", "Bo");
+  await expect(page.getByText("Majority is 4")).toBeVisible();
+  await runVote(page, [ada, bo]);
+  await expect(page.getByRole("status").filter({ hasText: "2 votes" })).toBeVisible();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  // The app only counts. Nothing happens to anyone.
+  await expect(page.locator(".seat.marked")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "8/8 alive" })).toBeVisible();
+  await vote(page, "Cy", "Dee", [bo]);
 
-  // Breaking a usual rule takes one more tap.
+  // Breaking a usual rule takes one more tap, and closing before the hand starts takes it back.
   await nominate(page, "Ada", "Gus");
   await expect(page.getByText("Ada has already nominated today.")).toBeVisible();
   await page.getByRole("button", { name: "Do it anyway" }).click();
   await expect(page.getByRole("heading", { name: "Ada nominated Gus" })).toBeVisible();
-  await page.getByRole("button", { name: "Cancel it" }).click();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Ada nominated Gus" })).toHaveCount(0);
 
   // There was a vote today, so this goes on and not back, however soon it is.
   await page.getByRole("button", { name: "Go to night" }).click();
   await expect(page.locator(".standing")).toContainText("Night 2");
   await goOn(page, "Day 2");
-  await vote(page, "Ada", "Bo", ["Hal"]);
+  await vote(page, "Ada", "Bo", [ada]);
   await open.click();
   const cells = history.getByRole("row").evaluateAll((rows) =>
     rows.map((row) => [...row.children].map((cell) => cell.textContent!.replace(/^\d\d:\d\d$/, "time"))),
@@ -43,9 +53,9 @@ test("votes are counted, and listed in the vote history", async ({ page, address
   expect(await cells).toEqual([
     ["Time", "Nominator", "Nominee", "Type", "Votes", "Needed", "Voters"],
     ["Day 2"],
-    ["time", "Ada", "Bo", "Execution", "1", "4", "Hal"],
+    ["time", "Ada", "Bo", "Execution", "1", "4", "Ada"],
     ["Day 1"],
-    ["time", "Ada", "Bo", "Execution", "4", "4 ✓", "Ada, Cy, Dee, Eli"],
+    ["time", "Ada", "Bo", "Execution", "2", "4", "Ada, Bo"],
     ["time", "Cy", "Dee", "Execution", "1", "4", "Bo"],
   ]);
   await expectAccessible(page);
@@ -53,56 +63,59 @@ test("votes are counted, and listed in the vote history", async ({ page, address
   await expect(history).toHaveCount(0);
 });
 
-test("a traveller is exiled by everyone, at no cost", async ({ page, address }) => {
-  await sessionFor(page, address);
+test("a traveller is exiled by everyone, at no cost", async ({ page, address, guest }) => {
+  test.slow();
+  const code = await sessionFor(page, address, SEATS);
+  const [ada, bo] = await sitDown(page, code, guest, ["Ada", "Bo"], SEATS);
   await startNight(page);
-  await seat(page, "Cy").click();
-  await page.getByRole("button", { name: "Mark dead" }).click();
+  await markDead(page, "Ada");
   await page.getByRole("button", { name: "Go to day" }).click();
-  await page.getByRole("button", { name: "Announce Cy" }).click();
+  await page.getByRole("button", { name: "Announce death: Ada" }).click();
+  const final = page.getByRole("button", { name: "Final vote of Ada" });
+  await expect(final).toHaveAttribute("aria-pressed", "true");
 
-  // Circle editing went off at night.
+  // A traveller comes in while the circle is arranged.
   await page.keyboard.press("1");
   await page.getByRole("button", { name: "Add a seat" }).click();
   await seat(page, "Seat 1").click();
-  await page.getByRole("combobox", { name: "Character" }).selectOption({ label: "Drifter" });
-  await page.getByRole("combobox", { name: "Side" }).selectOption("evil");
+  await setCharacter(page, "Seat 1", "Drifter");
+  await setSide(page, "Seat 1", "Evil");
   await page.getByRole("textbox", { name: "Name" }).fill("Tess");
   await page.getByRole("button", { name: "Rename" }).click();
   await page.getByRole("combobox", { name: "Sit after" }).selectOption({ label: "Bo" });
-  await expect(seat(page, "Tess")).toHaveAttribute("aria-label", "Tess, Drifter, evil");
+  await expect(seat(page, "Tess")).toHaveAttribute("aria-label", "Tess, Drifter, empty, evil");
   await expect.poll(() => circle(page)).toEqual(["Ada", "Bo", "Tess", "Cy", "Dee", "Eli", "Fen", "Gus", "Hal"]);
-  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: "Setup", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Add a seat" })).toHaveCount(0);
 
-  await nominate(page, "Cy", "Tess");
+  await openVote(page, "Cy", "Tess");
   await expect(page.getByRole("heading", { name: "Cy wants to exile Tess" })).toBeVisible();
-  for (const name of ["Ada", "Bo", "Cy", "Dee", "Eli"]) await seat(page, name).click();
-  await expect(page.getByText("5 of 5 votes needed")).toBeVisible();
-  await page.getByRole("button", { name: "Close the vote" }).click();
+  await runVote(page, [ada, bo]);
+  await page.getByRole("button", { name: "Close", exact: true }).click();
   const history = page.getByRole("dialog", { name: "Vote history" });
   await page.getByRole("button", { name: "Votes", exact: true }).click();
-  await expect(history.getByRole("row", { name: "Cy Tess Exile" })).toBeVisible();
+  await expect(history.getByRole("row", { name: "Cy Tess Exile 2" })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(seat(page, "Cy")).not.toContainText("no vote");
+  await expect(final).toHaveAttribute("aria-pressed", "true");
 
-  await seat(page, "Tess").click();
-  await page.getByRole("button", { name: "Mark dead" }).click();
+  await page.getByRole("button", { name: "Mark dead: Tess" }).click();
   await expect(seat(page, "Tess")).toHaveAttribute("aria-label", /, dead/);
-  await page.getByRole("button", { name: "Close", exact: true }).click();
 
-  // In an ordinary vote, the dead have one vote left.
-  await vote(page, "Ada", "Bo", ["Cy"]);
-  await expect(seat(page, "Cy")).toContainText("Dead, no vote");
+  // In an ordinary vote, the dead have one vote left, and voting uses it.
+  await vote(page, "Bo", "Cy", [ada]);
+  await expect(final).toHaveAttribute("aria-pressed", "false");
   await openVote(page, "Dee", "Eli");
-  await seat(page, "Cy").click();
-  await expect(page.getByText("Cy is dead and has used their final vote.")).toBeVisible();
-  await page.getByRole("button", { name: "Do it anyway" }).click();
-  await expect(seat(page, "Cy")).toHaveAttribute("aria-label", /, voting/);
-  await page.getByRole("button", { name: "Cancel it" }).click();
-  await expect(page.getByRole("button", { name: "Cancel it" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  await expect(ada.getByText("You have used your final vote")).toBeVisible();
+  await expect(ada.getByRole("button", { name: "Raise hand" })).toBeDisabled();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  // The storyteller can give it back.
+  await final.click();
+  await expect(final).toHaveAttribute("aria-pressed", "true");
 
-  await seat(page, "Tess").click();
-  await page.getByRole("button", { name: "Leaves the game" }).click();
+  // Leaving is for the arranged circle.
+  await page.keyboard.press("1");
+  await page.getByRole("button", { name: "Remove Tess" }).click();
   await expect(seat(page, "Tess")).toHaveCount(0);
   await page.getByRole("button", { name: "Votes", exact: true }).click();
   await expect(history.getByRole("row", { name: "Cy Tess Exile" })).toBeVisible();
@@ -113,31 +126,29 @@ test("a traveller's character makes a seat a traveller's, before and after assig
   await page.getByRole("button", { name: "Add a seat" }).click();
   await showTab(page, "Characters");
   await expect(page.getByText("0 of 9 characters chosen.")).toBeVisible();
-  await page.getByRole("button", { name: "Show the circle" }).click();
+  await page.keyboard.press("Escape");
   await seat(page, "Seat 1").click();
-  const character = page.getByRole("combobox", { name: "Character" });
-  await expect(page.getByText("Players get their characters when you assign them.")).toBeVisible();
-  await expect(character.getByRole("option", { name: "Cook" })).toHaveCount(0);
-  await character.selectOption({ label: "Drifter" });
+  await page.getByRole("button", { name: "Choose a character" }).click();
+  const dialog = page.getByRole("dialog", { name: "Choose a character" });
+  await expect(dialog.getByText(/Players get their characters when you assign them/)).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Cook" })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Drifter" }).click();
   await expect(seat(page, "Seat 1")).toHaveAttribute("aria-label", /^Seat 1, Drifter/);
-  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await page.keyboard.press("Escape");
   await expect(page.getByText("0 of 8 characters chosen.")).toBeVisible();
 
   // A mistake is put right the same way.
-  await seat(page, "Seat 1").click();
-  await character.selectOption({ label: "None" });
+  await setCharacter(page, "Seat 1", null);
   await expect(seat(page, "Seat 1")).not.toHaveAttribute("aria-label", /Drifter/);
-  await character.selectOption({ label: "Drifter" });
-  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await setCharacter(page, "Seat 1", "Drifter");
+  await page.keyboard.press("Escape");
 
   await startNight(page);
   await expect(seat(page, "Seat 1")).toHaveAttribute("aria-label", /^Seat 1, Drifter/);
-  await seat(page, "Ada").click();
-  await page.getByText("Character, side and final vote").click();
-  await character.selectOption({ label: "Drifter" });
-  await expect(seat(page, "Ada")).toHaveAttribute("aria-label", "Ada, Drifter");
-  await character.selectOption({ label: "Cook" });
-  await expect(seat(page, "Ada")).toHaveAttribute("aria-label", "Ada, Cook");
+  await setCharacter(page, "Ada", "Drifter");
+  await expect(seat(page, "Ada")).toHaveAttribute("aria-label", /^Ada, Drifter/);
+  await setCharacter(page, "Ada", "Cook");
+  await expect(seat(page, "Ada")).toHaveAttribute("aria-label", /^Ada, Cook/);
 });
 
 test("the timer counts down, pauses and changes nothing at zero", async ({ page, address }) => {
@@ -160,7 +171,7 @@ test("the timer counts down, pauses and changes nothing at zero", async ({ page,
   await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
   await page.clock.fastForward(200_000);
   await expect(left).toHaveText("0:00");
-  await expect(page.getByRole("heading", { name: "Setting up" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Between games" })).toBeVisible();
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await expect(page.getByLabel("Start a timer")).toBeVisible();
 });
@@ -168,15 +179,11 @@ test("the timer counts down, pauses and changes nothing at zero", async ({ page,
 test("characters and sides are corrected apart, and mutators come and go", async ({ page, address }) => {
   await sessionFor(page, address);
   await startDay(page);
-  await seat(page, "Ada").click();
-  await page.getByText("Character, side and final vote").click();
-  const before = (await seat(page, "Ada").getAttribute("aria-label"))!.split(", ")[1];
-  await page.getByRole("combobox", { name: "Character" }).selectOption({ label: "Smuggler" });
+  await setCharacter(page, "Ada", "Smuggler");
   await expect(seat(page, "Ada")).toHaveAttribute("aria-label", /^Ada, Smuggler/);
-  await expect(page.getByText(`started as ${before}`)).toBeVisible();
-  await page.getByRole("combobox", { name: "Side" }).selectOption("good");
+  await setSide(page, "Ada", "Good");
   await expect(seat(page, "Ada").getByText("Good", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await page.keyboard.press("Escape");
 
   await showTab(page, "Mutators");
   await page.getByRole("button", { name: /^Heavy Fog / }).click();

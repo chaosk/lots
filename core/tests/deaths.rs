@@ -4,7 +4,7 @@ mod support;
 
 use lots_core::command::{Command, Rejection};
 use lots_core::game::Change;
-use support::Table;
+use support::{Table, custom};
 
 /// The second night.
 fn at_night() -> Table {
@@ -102,12 +102,41 @@ fn the_opposite_mark_takes_one_back() {
 }
 
 #[test]
+fn what_says_why_goes_once_the_death_is_settled() {
+    let mut table = at_night();
+    let (three, four) = (table.id("P3"), table.id("P4"));
+    let add = |seat, text, cause| Command::AddMarker {
+        seat,
+        says: custom(text),
+        cause,
+    };
+    for name in ["P3", "P4"] {
+        table.mark(name);
+    }
+    for seat in [three, four] {
+        table.tell(add(seat, "Lost at sea", true));
+        table.tell(add(seat, "Keeps watch", false));
+    }
+    let says = |table: &Table, name| {
+        let markers = table.seat(name).markers.into_iter();
+        markers.map(|marker| marker.says).collect::<Vec<_>>()
+    };
+    table.tell(Command::Unmark { seat: four });
+    assert_eq!(says(&table, "P4"), [custom("Keeps watch")]);
+    table.tell(Command::Advance);
+    assert_eq!(says(&table, "P3").len(), 2);
+    table.tell(Command::Announce { seat: three });
+    assert_eq!(says(&table, "P3"), [custom("Keeps watch")]);
+}
+
+#[test]
 fn votes_count_an_unannounced_death_as_living() {
     let mut table = at_night();
     table.mark("P3");
     table.mark("P4");
     table.tell(Command::Advance);
     let vote = table.nominate("P1", "P2");
+    table.voted(vote, "P1");
     // Half of eight.
     assert_eq!(table.board().votes[0].required, 4);
     let seat = table.id("P3");

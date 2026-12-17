@@ -40,7 +40,12 @@ pub enum Landing {
 }
 
 const SMALLEST: f64 = 44.0;
-const LARGEST: f64 = 128.0;
+/// At most this part of the shorter side, for a single seat.
+const LARGEST: f64 = 0.2;
+/// How wide a token is next to the distance to its neighbour, and at most
+/// next to the circle's radius. As in the app that people know.
+const FILL: f64 = 0.79;
+const OF_RADIUS: f64 = 0.54;
 /// How far above its middle a seat's top starts, in widths. The middle of its
 /// disc is below that, so that dropping a seat right onto another swaps them.
 const TOP: f64 = 0.25;
@@ -60,26 +65,27 @@ pub fn lay_out(count: usize, width: f64, height: f64) -> Layout {
         x: width / 2.0,
         y: height / 2.0,
     };
-    let mut token = (width.min(height) * 0.22).clamp(SMALLEST, LARGEST);
-    let mut places = Vec::new();
-    // Smaller seats make a larger circle, so this settles after a few rounds.
-    for _ in 0..4 {
-        let radius = ((width - token).min(height - token * TALL) / 2.0 - 4.0).max(0.0);
-        places = (0..count)
-            .map(|seat| {
-                let angle = seat as f64 / count as f64 * std::f64::consts::TAU;
-                Point {
-                    x: centre.x + radius * angle.sin(),
-                    y: centre.y - radius * angle.cos(),
-                }
-            })
-            .collect();
-        if count < 2 {
-            break;
-        }
-        let nearest = places[0].distance(places[1]);
-        token = token.min((nearest * 0.88).max(SMALLEST));
-    }
+    // In proportion to the circle: a larger token makes a smaller circle.
+    let most = (width.min(height) * LARGEST).max(SMALLEST);
+    let radius_for = |token: f64| ((width - token).min(height - token * TALL) / 2.0 - 4.0).max(0.0);
+    let token = if count < 2 {
+        most
+    } else {
+        let per = (2.0 * (std::f64::consts::PI / count as f64).sin() * FILL).min(OF_RADIUS);
+        let across = (width / 2.0 - 4.0) / (1.0 + per / 2.0);
+        let down = (height / 2.0 - 4.0) / (1.0 + per * TALL / 2.0);
+        (across.min(down).max(0.0) * per).max(SMALLEST)
+    };
+    let radius = radius_for(token);
+    let places = (0..count)
+        .map(|seat| {
+            let angle = seat as f64 / count as f64 * std::f64::consts::TAU;
+            Point {
+                x: centre.x + radius * angle.sin(),
+                y: centre.y - radius * angle.cos(),
+            }
+        })
+        .collect();
     Layout {
         token,
         places,

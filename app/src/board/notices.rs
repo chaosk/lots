@@ -1,4 +1,4 @@
-//! What someone should know or answer, above the circle.
+//! What someone should know or answer, in the corner and above everything else.
 
 use leptos::prelude::*;
 use lots_types::sessions::command::Command;
@@ -6,6 +6,7 @@ use lots_types::sessions::game::Phase;
 use lots_types::sessions::session::Access;
 
 use super::desk::Desk;
+use super::dialogs::listed;
 use super::seen::Kind;
 
 #[component]
@@ -65,24 +66,36 @@ fn Ending() -> impl IntoView {
     }
 }
 
-/// Players see nothing of their characters until they are sent out, which is
-/// easily forgotten.
+/// Players who sat down too late to be sent their character.
 #[component]
 fn Unsent() -> impl IntoView {
     let desk: Desk = expect_context();
     let unsent = desk.part(|board| {
-        let mut players = board.seats.iter().filter(|seat| !seat.traveller);
-        let waiting =
-            players.any(|seat| seat.dealt.is_some() && board.sitters.contains_key(&seat.id));
-        let playing = matches!(board.phase, Phase::Night { .. } | Phase::Day { .. });
-        playing && !board.sent && waiting
+        let over = board.phase == Phase::Ended || board.reveal.is_some();
+        let seats = board.seats.iter().filter(|_| !over);
+        seats
+            .filter(|seat| board.unsent.contains(&seat.id))
+            .map(|seat| seat.name.clone())
+            .collect::<Vec<_>>()
     });
+    let what = move || {
+        let names = unsent.get();
+        let verb = if names.len() == 1 {
+            "hasn't"
+        } else {
+            "haven't"
+        };
+        format!(
+            "{} sat down after characters were assigned, and {verb} seen theirs.",
+            listed(&names)
+        )
+    };
     view! {
-        <Show when=move || unsent.get()>
+        <Show when=move || !unsent.with(Vec::is_empty)>
             <div class="ask" role="status">
-                <p>"Players haven't been sent their characters."</p>
+                <p>{what}</p>
                 <button type="button" on:click=move |_| desk.send(Command::SendCharacters)>
-                    "Send characters"
+                    "Send it"
                 </button>
             </div>
         </Show>

@@ -4,7 +4,7 @@ All IDs are random UUIDs and are never reused. Times are in UTC.
 
 | Item | Fields |
 |---|---|
-| **Account** | id, display name (empty until chosen), status, admin or not, created at |
+| **Account** | id, display name (empty until chosen), pronouns (optional), status, admin or not, created at |
 | **Sign-in method** | id, account, kind (`discord` or `email`), identifier, added at |
 | **Device** | id, account, code hash, signed in at, last used at, name |
 | **Email link** | id, address, code hash, purpose, account (when linking), expires at, used at |
@@ -18,6 +18,7 @@ All IDs are random UUIDs and are never reused. Times are in UTC.
   This also prevents duplicates when someone signs up twice at once.
 - Email addresses are stored trimmed and in lower case.
 - Display names are 1-40 characters after trimming. Control characters are refused.
+- Pronouns are at most 30 characters after trimming, with the same rule. Blank ones are none.
 - An account keeps at least one sign-in method, and the server at least one active admin.
 - Purpose is `sign in` or `link`. Deletion needs no link of its own: it looks at when the device
   began.

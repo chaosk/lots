@@ -67,13 +67,31 @@ test("a new name shows everywhere, and unusable ones are explained", async ({ pa
   const name = page.getByLabel("The name other players see");
   await expect(name).toHaveValue("Robin");
   await name.fill("  ");
-  await page.getByRole("button", { name: "Save name" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Enter a name.")).toBeVisible();
   await name.fill(" Sam ");
-  await page.getByRole("button", { name: "Save name" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Saved.")).toBeVisible();
   await expect(name).toHaveValue("Sam");
   await expect(page.getByRole("banner")).toContainText("Sam");
+});
+
+test("pronouns are optional, and can be taken back", async ({ page, address }) => {
+  await signIn(page, address);
+  await chooseName(page, "Robin");
+  await page.goto("/account");
+  const pronouns = page.getByLabel(/^Pronouns/);
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await expect(pronouns).toHaveValue("");
+  for (const [typed, kept] of [[" they/them ", "they/them"], [" ", ""]]) {
+    await pronouns.fill(typed);
+    await save.click();
+    await expect(pronouns).toHaveValue(kept);
+    await expect(page.getByText("Saved.")).toBeVisible();
+    await page.reload();
+    await expect(pronouns).toHaveValue(kept);
+    await expect(page.getByLabel("The name other players see")).toHaveValue("Robin");
+  }
 });
 
 test("devices can be signed out one by one or all together", async ({ page, address, browser }) => {

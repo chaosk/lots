@@ -1,5 +1,6 @@
 //! Players' own screens. A screen says what its player was sent or believes.
-//! Nothing here is ever copied from the board, except by sending characters.
+//! Nothing here is ever copied from the board, except the
+//! character they are assigned.
 
 use std::collections::BTreeMap;
 
@@ -38,6 +39,8 @@ pub struct Suspicion {
 pub struct Note {
     pub id: Uuid,
     pub says: Says,
+    #[serde(default)]
+    pub turned: bool,
 }
 
 impl Screen {
@@ -50,6 +53,14 @@ impl Screen {
             suspicions: BTreeMap::new(),
             bluffs: Vec::new(),
         }
+    }
+
+    fn note(&mut self, id: Uuid) -> Result<&mut Note, Rejection> {
+        let notes = self.suspicions.values_mut();
+        notes
+            .flat_map(|suspicion| &mut suspicion.notes)
+            .find(|note| note.id == id)
+            .ok_or(Rejection::NoSuchMarker)
     }
 }
 
@@ -72,28 +83,43 @@ impl Session {
         }
     }
 
-    pub(super) fn send_characters(&mut self) -> Outcome {
-        if self.sent {
-            return Err(Rejection::CharactersSent);
-        }
-        let ordinary = || self.game.seats.iter().filter(|seat| !seat.traveller);
-        if !ordinary().any(|seat| seat.dealt.is_some()) {
-            return Err(Rejection::NotDealt);
-        }
-        let held: Vec<_> = ordinary()
-            .filter_map(|seat| {
-                let sitter = self.sitter(seat.id)?;
-                Some((sitter, seat.id, seat.character.clone(), seat.alignment))
-            })
-            .collect();
-        for (person, seat, character, alignment) in held {
+    /// Players whose character hasn't reached them, because nobody sat there when
+    /// it was assigned.
+    pub(crate) fn unsent(&self) -> Vec<Uuid> {
+        self.game
+            .seats
+            .iter()
+            .filter(|seat| !seat.traveller && seat.dealt.is_some())
+            .map(|seat| seat.id)
+            .filter(|seat| !self.reached.contains(seat) && self.sitter(*seat).is_some())
+            .collect()
+    }
+
+    /// Shows those players the character they were assigned, whatever became of
+    /// it since.
+    pub(super) fn hand_out(&mut self, content: &Content) {
+        for id in self.unsent() {
+            let character = self.game.seat(id).and_then(|seat| seat.dealt.clone());
+            let side = character.as_ref().and_then(|one| content.side_of(one));
+            let sitter = self.sitter(id);
             for screen in &mut self.screens {
-                if screen.person == person && screen.seat == seat {
-                    (screen.character, screen.alignment) = (character.clone(), alignment);
+                if Some(screen.person) == sitter && screen.seat == id {
+                    (screen.character, screen.alignment) = (character.clone(), side);
                 }
             }
+            self.reached.insert(id);
         }
-        self.sent = true;
+    }
+
+    pub(super) fn send_characters(&mut self, content: &Content) -> Outcome {
+        let mut seats = self.game.seats.iter();
+        if !seats.any(|seat| !seat.traveller && seat.dealt.is_some()) {
+            return Err(Rejection::NotDealt);
+        }
+        if self.unsent().is_empty() {
+            return Err(Rejection::CharactersSent);
+        }
+        self.hand_out(content);
         Ok(())
     }
 
@@ -103,6 +129,7 @@ impl Session {
         let game = &self.game;
         self.screens
             .retain(|screen| game.seat(screen.seat).is_some());
+        self.reached.retain(|seat| game.seat(*seat).is_some());
         for screen in &mut self.screens {
             screen
                 .suspicions
@@ -180,7 +207,14 @@ impl Session {
                 notes.push(Note {
                     id: given.new_id(),
                     says,
+                    turned: false,
                 });
+            }
+            Command::TurnNote { note, turned } => {
+                screen.note(*note)?.turned = *turned;
+            }
+            Command::RewriteNote { note, text } => {
+                screen.note(*note)?.says.rewrite(text)?;
             }
             Command::RemoveNote { note } => {
                 for suspicion in screen.suspicions.values_mut() {

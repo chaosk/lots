@@ -14,7 +14,7 @@ minutes after the last storyteller disconnects (`storyteller gone since` in feat
 | people | list of Person | state | |
 | removed | list of account IDs | state | Cannot enter until let back in |
 | screens | list of Player's screen | state | |
-| sent | yes or no | state | Whether the characters now assigned were sent to players |
+| reached | list of seat IDs | state | Seats whose character was sent to whoever sat there, since characters were last assigned |
 | number | from 1 | state | Counts the games played in this session |
 | board access | account ID to asked or granted | state | For spectators. Cleared when a new game starts |
 | seen board | list of account IDs | state | Who was shown the board in this game, also if that was withdrawn. They cannot sit down in it. Cleared when a new game starts |
@@ -31,7 +31,7 @@ Limits: 3 sessions per owner, 20 seats, 50 spectators, 5 connections per person 
 | part | Storyteller, player of a seat, or spectator. Always exactly one |
 | since | Decides who becomes owner: the storyteller who has been one the longest |
 
-Display names come from the account. Connected or away, and since when, is kept in memory only.
+Display names and pronouns come from the account. Connected or away, and since when, is kept in memory only.
 
 ### Moving between parts
 
@@ -52,7 +52,8 @@ a player keeps their seat for 3 minutes.
 |---|---|
 | occupant | Optional account ID. At most one seat per person |
 
-Sitting down sets the seat's name to the person's display name. Storytellers can rename it.
+Sitting down sets the seat's name to the person's display name. Storytellers can rename it. The person's
+pronouns stay theirs: everyone sees them with the seat for as long as they sit there.
 
 A seat can be taken when it has no occupant, or when its occupant has been away for 3 minutes.
 
@@ -64,18 +65,18 @@ Belongs to one person in one seat.
 |---|---|
 | account ID, seat ID | |
 | own character, own alignment | What the player was sent or has set |
-| notes | For each other seat: suspected character, suspected alignment and markers |
+| notes | For each other seat: suspected character, suspected alignment and reminder tokens |
 | bluffs | Character IDs that the player wrote down, at most as many as the game size has. Empty at first |
 
 - Created blank when someone sits down, unless theirs for that seat still exists.
-- Sending out characters writes the board's character and alignment to the screen of every occupied ordinary seat.
-  Nothing else copies from the board to a screen.
+- Assigning characters writes each one, with its side, to the screen of every occupied ordinary seat.
+  Sending does the same for seats that were empty then, with the character first assigned. Nothing else copies from the board to a screen.
 - When a seat becomes a traveller's, its player's own character and alignment are cleared. The public
   traveller token takes their place.
 - Deleted when someone else sits there, the seat is removed, the person's account is deleted or a
   new game starts.
 - Notes about a seat are removed with that seat.
-- At most 20 markers per seat and 100 characters per custom marker.
+- At most 20 reminder tokens per seat and 100 characters per custom reminder token.
 
 ## Live vote
 

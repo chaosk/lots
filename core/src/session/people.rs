@@ -2,7 +2,7 @@
 
 use uuid::Uuid;
 
-use super::{Access, Beside, Outcome, Person, SEAT_KEPT_MS, Session};
+use super::{Access, Fellow, Outcome, Person, SEAT_KEPT_MS, Session};
 use crate::command::{Command, Rejection};
 use crate::game::{Game, Given};
 use crate::part::Part;
@@ -34,6 +34,7 @@ impl Session {
     pub fn without(&self, who: Uuid, now: i64) -> Option<Self> {
         let mut session = self.forget(who, now);
         session.screens.retain(|screen| screen.person != who);
+        session.forget_messages(who);
         session.seen_board.remove(&who);
         session.removed.remove(&who);
         let mut tellers = session.people.iter();
@@ -42,26 +43,16 @@ impl Session {
             .then_some(session)
     }
 
-    /// The players right beside a player, whom they can write to. An empty seat
-    /// there isn't passed over, and neither is a dead player.
-    pub fn beside(&self, who: Uuid) -> Vec<Beside> {
-        let Some(Part::Player { seat }) = self.part_of(who) else {
+    /// Everyone else who plays, in the order they sit. A player can write to them.
+    pub fn fellows(&self, who: Uuid) -> Vec<Fellow> {
+        if !matches!(self.part_of(who), Some(Part::Player { .. })) {
             return Vec::new();
-        };
-        let seats = &self.game.seats;
-        let count = seats.len();
-        let Some(at) = seats.iter().position(|one| one.id == seat) else {
-            return Vec::new();
-        };
-        let mut places = vec![(at + count - 1) % count, (at + 1) % count];
-        places.dedup();
-        places
-            .into_iter()
-            .filter(|place| *place != at)
-            .filter_map(|place| {
-                let seat = seats[place].id;
-                let person = self.sitter(seat)?;
-                Some(Beside { seat, person })
+        }
+        let seats = self.game.seats.iter().map(|seat| seat.id);
+        seats
+            .filter_map(|seat| {
+                let person = self.sitter(seat).filter(|person| *person != who)?;
+                Some(Fellow { seat, person })
             })
             .collect()
     }

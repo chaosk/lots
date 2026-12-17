@@ -47,7 +47,7 @@ test("signing up, renaming and deleting need only a keyboard", async ({ page, ad
 
   await tabTo(page, "link", "Robin");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("button", { name: "Save name" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
   await tabTo(page, "textbox", "The name other players see");
   // Reaching the field selects what is in it.
   await page.keyboard.type("Robina");

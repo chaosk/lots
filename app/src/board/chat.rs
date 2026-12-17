@@ -1,5 +1,5 @@
 //! What people here write: to everyone, among spectators, with storytellers, and
-//! between players beside each other. It is one tray with a tab for each.
+//! between players. It is one tray with a tab for each.
 
 use std::collections::HashMap;
 
@@ -9,7 +9,9 @@ use lots_types::sessions::part::Part;
 use lots_types::sessions::{CHAT_MAX, CHAT_SHOWN_MS, ChatMessage, Talk};
 use uuid::Uuid;
 
+use super::art::{Bubbles, Envelope};
 use super::desk::{Desk, time};
+use super::dialogs::listed;
 use super::link::Passing;
 use super::seen::Kind;
 use crate::Person;
@@ -72,7 +74,29 @@ struct Contact {
     seat: Option<Uuid>,
 }
 
-/// Whom this person can write to alone. Players have those beside them and the
+/// Whoever runs the game, by name. They all share one conversation with a player.
+fn tellers(desk: Desk) -> String {
+    let you = desk.you();
+    let names = you.storytellers.iter().map(|teller| teller.name.clone());
+    let names: Vec<_> = names.collect();
+    if names.is_empty() {
+        "Storyteller".into()
+    } else {
+        listed(&names)
+    }
+}
+
+/// Before the name of whoever runs the game.
+#[component]
+fn Crown() -> impl IntoView {
+    view! {
+        <svg class="crown" viewBox="0 0 24 24" role="img" aria-label="Storyteller">
+            <path d="M3 18.5 1.5 6.5 7.5 11 12 3.5 16.5 11 22.5 6.5 21 18.5Z"></path>
+        </svg>
+    }
+}
+
+/// Whom this person can write to alone. Players have each other and the
 /// storytellers, and storytellers have every player.
 fn contacts(desk: Desk) -> Memo<Vec<Contact>> {
     Memo::new(move |_| {
@@ -92,17 +116,17 @@ fn contacts(desk: Desk) -> Memo<Vec<Contact>> {
             }
             Kind::Player => {
                 let you = desk.you();
-                let beside = you.beside.iter().map(|one| Contact {
+                let fellows = you.fellows.iter().map(|one| Contact {
                     talk: Talk::Player { person: one.person },
                     name: desk.name(one.seat),
                     seat: Some(one.seat),
                 });
                 let tellers = Contact {
                     talk: Talk::Storytellers,
-                    name: "Storyteller".into(),
+                    name: tellers(desk),
                     seat: None,
                 };
-                beside.chain([tellers]).collect()
+                fellows.chain([tellers]).collect()
             }
             Kind::Watcher | Kind::Spectator => Vec::new(),
         }
@@ -221,7 +245,7 @@ fn tabs(desk: Desk, shown: Memo<Vec<ChatMessage>>) -> Memo<Vec<(Talk, String)>> 
         shown.with(|shown| {
             for message in shown {
                 match message.talk {
-                    Talk::Storytellers => add(message.talk, "Storyteller".into()),
+                    Talk::Storytellers => add(message.talk, tellers(desk)),
                     talk @ (Talk::Player { .. } | Talk::Between { .. }) => {
                         add(talk, message.with.clone().unwrap_or_default());
                     }
@@ -229,8 +253,10 @@ fn tabs(desk: Desk, shown: Memo<Vec<ChatMessage>>) -> Memo<Vec<(Talk, String)>> 
                 }
             }
         });
-        if let talk @ (Talk::Storytellers | Talk::Player { .. }) = texts.talk.get() {
-            add(talk, texts.name.get());
+        match texts.talk.get() {
+            Talk::Storytellers => add(Talk::Storytellers, tellers(desk)),
+            talk @ Talk::Player { .. } => add(talk, texts.name.get()),
+            _ => {}
         }
         tabs
     })
@@ -263,6 +289,7 @@ pub fn TextPane() -> impl IntoView {
             Signal::derive(move || unread.with(|all| all.get(&talk).copied().unwrap_or_default()));
         view! {
             <button type="button" aria-pressed=move || open().to_string() on:click=press>
+                {(talk == Talk::Storytellers).then(|| view! { <Crown/> " " })}
                 <span>{name}</span>
                 <Count count/>
             </button>
@@ -291,20 +318,18 @@ pub fn TextPane() -> impl IntoView {
             >
                 <div class="contacts">
                     <p class="note">
-                        {if desk.runs() {
-                            "Only the player you choose and the storytellers read it."
-                        } else {
-                            "You can write to the players beside you, and to the storyteller."
-                        }}
+                        "Only the player you choose and the storytellers read it."
                     </p>
                     {move || {
                         let contacts = contacts.get().into_iter();
                         contacts
                             .map(|contact| {
                                 let name = contact.name.clone();
+                                let teller = contact.talk == Talk::Storytellers;
                                 let press = move |_| texts.write(desk, &contact);
                                 view! {
                                     <button type="button" class="quiet" on:click=press>
+                                        {teller.then(|| view! { <Crown/> " " })}
                                         {name}
                                     </button>
                                 }
@@ -375,47 +400,23 @@ fn Talking(shown: Memo<Vec<ChatMessage>>, contacts: Memo<Vec<Contact>>) -> impl 
             field.set_value(&message.text);
         }
     });
-    let about = move || {
-        let name = texts.name.get();
-        let fades = " Messages disappear after 5 minutes.";
-        match (talk.get(), desk.kind) {
-            (Talk::Everyone, Kind::Storyteller) => "Everyone here reads this.".to_string(),
-            (Talk::Everyone, Kind::Player) => format!("Everyone here reads this.{fades}"),
-            (Talk::Everyone, _) => format!("What players write to everyone.{fades}"),
-            (Talk::Spectators, Kind::Storyteller) => {
-                "Spectators read this, and you. Players don't have it.".into()
-            }
-            (Talk::Spectators, Kind::Watcher) => {
-                "Others here can't see the board, so don't give anything away. Storytellers read \
-                 this too."
-                    .into()
-            }
-            (Talk::Spectators, _) => format!(
-                "For spectators. Storytellers read this too, and players don't have it.{fades}"
-            ),
-            (Talk::Storytellers, _) => format!("Only storytellers read this.{fades}"),
-            (Talk::Player { .. }, Kind::Storyteller) => {
-                format!("Only {name} and the storytellers read this.")
-            }
-            (Talk::Player { .. }, _) => format!(
-                "Only {name} and the storytellers read this, but everyone sees that a message was \
-                 passed.{fades}"
-            ),
-            (Talk::Between { .. }, _) => {
-                "What they write to each other. They know that storytellers read it.".into()
-            }
+    // What someone might not expect. The rest is in the tab's name.
+    let about = move || match (talk.get(), desk.kind) {
+        (Talk::Spectators, Kind::Watcher) => {
+            Some("Others here can't see the board, so don't give anything away.")
         }
+        (Talk::Player { .. }, Kind::Player) => Some("Storytellers can read this too."),
+        _ => None,
     };
     let closed = move || match desk.kind {
         Kind::Storyteller if matches!(talk.get(), Talk::Between { .. }) => {
             "Only the two players write here."
         }
-        Kind::Storyteller => "They aren't playing now.",
-        Kind::Player => "You can only write to the players beside you.",
+        Kind::Storyteller | Kind::Player => "They aren't playing now.",
         Kind::Watcher | Kind::Spectator => "Only players and storytellers can write here.",
     };
     view! {
-        <p class="note">{about}</p>
+        {move || about().map(|about| view! { <p class="note">{about}</p> })}
         <div class="said" node_ref=list role="log" aria-label="Messages" tabindex="0">
             <For each=move || messages.get() key=|message| message.id let(message)>
                 <p>
@@ -468,7 +469,46 @@ pub fn WriteTo(seat: Uuid) -> impl IntoView {
     }
 }
 
-/// Messages on their way between two players beside each other, in words.
+/// After Enter: how to talk in private to this seat's person, or without a seat to
+/// the storytellers. Voice comes with voice and video.
+#[component]
+pub fn TalkTo(#[prop(optional)] seat: Option<Uuid>) -> impl IntoView {
+    let desk: Desk = expect_context();
+    let contacts = contacts(desk);
+    let contact = Memo::new(move |_| {
+        contacts.with(|contacts| contacts.iter().find(|one| one.seat == seat).cloned())
+    });
+    move || {
+        let contact = contact.get().filter(|_| desk.talking.get())?;
+        let name = contact.name.clone();
+        let write = move |_| {
+            desk.talking.set(false);
+            desk.texts.write(desk, &contact);
+        };
+        Some(view! {
+            <span class="talk-to">
+                <button
+                    type="button"
+                    aria-disabled="true"
+                    aria-label=format!("Voice chat with {name}")
+                    title="Voice chats aren't ready yet"
+                >
+                    <Bubbles/>
+                </button>
+                <button
+                    type="button"
+                    aria-label=format!("Text chat with {name}")
+                    title="Text chat"
+                    on:click=write
+                >
+                    <Envelope/>
+                </button>
+            </span>
+        })
+    }
+}
+
+/// Messages on their way between two players, in words.
 #[component]
 pub fn Passed() -> impl IntoView {
     let desk: Desk = expect_context();

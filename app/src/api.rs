@@ -2,7 +2,7 @@
 
 #[cfg(feature = "hydrate")]
 use lots_types::sessions::{
-    Entered, Files, NewFiles, VoteSettings, content::Content,
+    Entered, Files, NewFiles, VoteSettings, content::Content, messages::Message,
     random_session_code as clear_session_code,
 };
 use lots_types::sessions::{
@@ -38,8 +38,12 @@ pub async fn sign_out() -> Answer<()> {
     send("POST", "/api/auth/sign-out", Some(&())).await
 }
 
-pub async fn set_name(display_name: String) -> Answer<Me> {
-    send("PATCH", "/api/me", Some(&UpdateMe { display_name })).await
+pub async fn set_profile(display_name: String, pronouns: Option<String>) -> Answer<Me> {
+    let profile = UpdateMe {
+        display_name,
+        pronouns,
+    };
+    send("PATCH", "/api/me", Some(&profile)).await
 }
 
 pub async fn add_address(address: String) -> Answer<()> {
@@ -194,6 +198,12 @@ pub async fn example() -> Answer<Files> {
 #[cfg(feature = "hydrate")]
 pub async fn session_content(id: Uuid) -> Answer<Content> {
     send_empty("GET", &session(id, "/content")).await
+}
+
+/// Night messages from before the newest night with any.
+#[cfg(feature = "hydrate")]
+pub async fn earlier_messages(id: Uuid) -> Answer<Vec<Message>> {
+    send_empty("GET", &session(id, "/messages")).await
 }
 
 /// Gives a session other files, which starts its game over.

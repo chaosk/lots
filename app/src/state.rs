@@ -56,6 +56,7 @@ mod tests {
             me: Some(Me {
                 id: Default::default(),
                 display_name: Some("</script><script>alert(1)</script>".into()),
+                pronouns: None,
                 admin: false,
                 methods: Vec::new(),
             }),

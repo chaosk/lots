@@ -4,7 +4,7 @@ mod support;
 
 use lots_core::command::{Command, Rejection};
 use lots_core::game::Phase;
-use support::{Table, custom, label, step};
+use support::{Table, custom, label};
 
 /// Five players with known characters.
 fn table() -> Table {
@@ -16,7 +16,7 @@ fn table() -> Table {
         ("P4", "picker-c"),
         ("P5", "picker-d"),
     ] {
-        table.set_character(name, character);
+        table.deal_to(name, character);
     }
     table
 }
@@ -25,7 +25,6 @@ fn table() -> Table {
 fn phases_follow_each_other() {
     let mut table = table();
     assert_eq!(table.board().phase, Phase::Setup);
-    assert!(table.board().night.is_empty());
     for phase in [
         Phase::Night { number: 1 },
         Phase::Day { number: 1 },
@@ -38,98 +37,6 @@ fn phases_follow_each_other() {
 }
 
 #[test]
-fn the_order_holds_characters_in_play_and_the_packs_steps() {
-    let mut table = table();
-    table.tell(Command::AddMutator {
-        character: "drought".into(),
-    });
-    table.tell(Command::Advance);
-    assert_eq!(table.night(), ["dusk", "picker-b/P3", "picker-a/P2"]);
-    assert_eq!(
-        table.board().night[0].reminder.as_deref(),
-        Some("Eyes closed.")
-    );
-    table.add_traveller("Guest");
-    table.tell(Command::Advance);
-    table.tell(Command::Advance);
-    assert_eq!(
-        table.night(),
-        [
-            "dusk",
-            "picker-a/P2",
-            "pedlar/Guest",
-            "crow-a/P1",
-            "drought"
-        ]
-    );
-}
-
-#[test]
-fn two_seats_with_one_character_have_a_step_each() {
-    let mut table = table();
-    table.set_character("P5", "picker-a");
-    table.tell(Command::Advance);
-    assert_eq!(
-        table.night(),
-        ["dusk", "picker-b/P3", "picker-a/P2", "picker-a/P5"]
-    );
-    let (two, five) = (table.id("P2"), table.id("P5"));
-    table.tell(Command::TickStep {
-        step: step("picker-a", Some(five)),
-        done: true,
-    });
-    let done: Vec<bool> = table.board().night.iter().map(|line| line.done).collect();
-    assert_eq!(done, [false, false, false, true]);
-    table.tell(Command::TickStep {
-        step: step("picker-a", Some(five)),
-        done: false,
-    });
-    assert!(table.board().night.iter().all(|line| !line.done));
-    assert_eq!(
-        table.rejected(Command::TickStep {
-            step: step("picker-b", Some(two)),
-            done: true
-        }),
-        Rejection::NoSuchStep
-    );
-}
-
-#[test]
-fn ticks_are_cleared_each_night() {
-    let mut table = table();
-    table.tell(Command::Advance);
-    table.tell(Command::TickStep {
-        step: step("dusk", None),
-        done: true,
-    });
-    table.tell(Command::Advance);
-    assert_eq!(
-        table.rejected(Command::TickStep {
-            step: step("dusk", None),
-            done: true
-        }),
-        Rejection::OnlyAtNight
-    );
-    table.tell(Command::Advance);
-    assert!(table.board().night.iter().all(|line| !line.done));
-}
-
-#[test]
-fn steps_of_dead_players_stay_and_are_marked() {
-    let mut table = table();
-    table.tell(Command::Advance);
-    table.tell(Command::Advance);
-    table.mark("P2");
-    table.tell(Command::Advance);
-    table.mark("P1");
-    assert_eq!(table.night(), ["dusk", "picker-a/P2", "crow-a/P1"]);
-    let night = table.board().night;
-    assert!(night[1].dead && night[1].unannounced.is_none());
-    // Not announced yet: living to everyone else, with the mark beside it.
-    assert!(!night[2].dead && night[2].unannounced.is_some());
-}
-
-#[test]
 fn markers_can_come_from_any_character_or_say_anything() {
     let mut table = table();
     let seat = table.id("P2");
@@ -137,10 +44,12 @@ fn markers_can_come_from_any_character_or_say_anything() {
     table.tell(Command::AddMarker {
         seat,
         says: label("crow-c", "Pecked"),
+        cause: false,
     });
     table.tell(Command::AddMarker {
         seat,
         says: custom(" Ask about the map "),
+        cause: false,
     });
     let says: Vec<_> = table
         .seat("P2")
@@ -155,14 +64,16 @@ fn markers_can_come_from_any_character_or_say_anything() {
     assert_eq!(
         table.rejected(Command::AddMarker {
             seat,
-            says: label("crow-c", "Ripe")
+            says: label("crow-c", "Ripe"),
+            cause: false
         }),
         Rejection::NoSuchLabel
     );
     assert_eq!(
         table.rejected(Command::AddMarker {
             seat,
-            says: label("nobody", "Ripe")
+            says: label("nobody", "Ripe"),
+            cause: false
         }),
         Rejection::NoSuchCharacter
     );
@@ -170,7 +81,8 @@ fn markers_can_come_from_any_character_or_say_anything() {
         assert_eq!(
             table.rejected(Command::AddMarker {
                 seat,
-                says: custom(text)
+                says: custom(text),
+                cause: false
             }),
             Rejection::BadText
         );
@@ -184,22 +96,48 @@ fn markers_stay_until_removed() {
     table.tell(Command::AddMarker {
         seat,
         says: label("crow-a", "Pecked"),
+        cause: false,
     });
-    table.set_character("P1", "picker-e");
+    table.deal_to("P1", "picker-e");
     for _ in 0..4 {
         table.tell(Command::Advance);
     }
     let marker = table.seat("P2").markers[0].id;
-    let to = table.id("P4");
-    table.tell(Command::MoveMarker { marker, seat: to });
-    assert!(table.seat("P2").markers.is_empty());
-    assert_eq!(table.seat("P4").markers[0].id, marker);
+    table.tell(Command::TurnMarker {
+        marker,
+        turned: true,
+    });
+    assert!(table.seat("P2").markers[0].turned);
+    let text = "Other words".to_string();
+    assert_eq!(
+        table.rejected(Command::RewriteMarker { marker, text }),
+        Rejection::NotYourWords
+    );
     table.tell(Command::RemoveMarker { marker });
-    assert!(table.seat("P4").markers.is_empty());
+    assert!(table.seat("P2").markers.is_empty());
     assert_eq!(
         table.rejected(Command::RemoveMarker { marker }),
         Rejection::NoSuchMarker
     );
+}
+
+#[test]
+fn own_words_can_be_rewritten() {
+    let mut table = table();
+    let seat = table.id("P2");
+    table.tell(Command::AddMarker {
+        seat,
+        says: custom("Saw a light"),
+        cause: false,
+    });
+    let marker = table.seat("P2").markers[0].id;
+    let write = |text: &str| Command::RewriteMarker {
+        marker,
+        text: text.into(),
+    };
+    table.tell(write("  Saw two lights "));
+    assert_eq!(table.seat("P2").markers[0].says, custom("Saw two lights"));
+    assert_eq!(table.rejected(write(" ")), Rejection::BadText);
 }
 
 #[test]
@@ -210,12 +148,14 @@ fn a_seat_holds_only_so_many_markers() {
         table.tell(Command::AddMarker {
             seat,
             says: custom(&number.to_string()),
+            cause: false,
         });
     }
     assert_eq!(
         table.rejected(Command::AddMarker {
             seat,
-            says: custom("31")
+            says: custom("31"),
+            cause: false
         }),
         Rejection::TooManyMarkers
     );

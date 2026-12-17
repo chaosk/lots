@@ -22,12 +22,16 @@ impl Part {
         match command {
             AnswerInvitation { .. } => self != Self::Storyteller,
             RaiseHand { .. }
+            | OpenMessage { .. }
+            | ReplyToMessage { .. }
             | LeaveSeat
             | SetOwnCharacter { .. }
             | SetOwnAlignment { .. }
             | SetOwnBluffs { .. }
             | Suspect { .. }
             | AddNote { .. }
+            | TurnNote { .. }
+            | RewriteNote { .. }
             | RemoveNote { .. } => matches!(self, Self::Player { .. }),
             Sit { .. } | AskForBoard | StopAskingForBoard => self == Self::Spectator,
             _ => self == Self::Storyteller,

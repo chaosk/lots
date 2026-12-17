@@ -16,9 +16,12 @@ An object with some, but not all, of the four character fields is an error.
 ## Supported fields
 
 - **Character**: `image`, `firstNight`, `firstNightReminder`, `otherNight`, `otherNightReminder`,
-  `reminders`, `remindersGlobal`, `setup`, `special`, `jinxes`
+  `reminders`, `remindersGlobal`, `setup`, `special`, `jinxes`, and our own `messages`
+  ([night messages](rules-pack.md#night-messages))
 - **Information**: `name`, `author`, `firstNight`, `otherNight`, `bootlegger` (extra rules, shown
   to the storyteller)
+
+`image` is an `https://` link, or a list of up to three of them.
 
 Text limits match the rules pack schema and are at least as generous as the documented ones.
 
@@ -35,7 +38,8 @@ Text limits match the rules pack schema and are at least as generous as the docu
 | Entry | Effect |
 |---|---|
 | `distribute-roles`, on a mutator | Allows chosen assignments |
-| `bag-disabled` | The character is never assigned. The storyteller gives it to a player afterwards |
+| `bag-disabled` | The character is never assigned. The storyteller gives it to a player once the first night has begun |
+| `replace-character`, of type `reveal` | Whoever has the character's first `remindersGlobal` token really is this character. The final reveal shows them as it, with the one they played as below. A token that is upside down doesn't count |
 | `bag-duplicate` | Several players can have the character |
 | `good-duplicate`, `evil-duplicate` | While the character is chosen, or the mutator is in play, several players can have the same good or evil character |
 

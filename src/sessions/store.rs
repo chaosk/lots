@@ -182,16 +182,23 @@ async fn note_members(conn: &mut Connection, id: Uuid, session: &Session) -> Res
     Ok(())
 }
 
-/// What these people are called now.
-pub async fn names(conn: &mut Connection, people: &[Uuid]) -> Result<BTreeMap<Uuid, String>> {
-    let rows: Vec<(Uuid, Option<String>)> = accounts::table
+/// What these people are called now, and their pronouns if they gave any.
+pub async fn names(conn: &mut Connection, people: &[Uuid]) -> Result<(Names, Names)> {
+    let rows: Vec<(Uuid, Option<String>, Option<String>)> = accounts::table
         .filter(accounts::id.eq_any(people))
-        .select((accounts::id, accounts::display_name))
+        .select((accounts::id, accounts::display_name, accounts::pronouns))
         .load(conn)
         .await?;
-    let named = rows.into_iter().filter_map(|(id, name)| Some((id, name?)));
-    Ok(named.collect())
+    let (mut names, mut pronouns) = (Names::new(), Names::new());
+    for (id, name, theirs) in rows {
+        names.extend(name.map(|name| (id, name)));
+        pronouns.extend(theirs.map(|theirs| (id, theirs)));
+    }
+    Ok((names, pronouns))
 }
+
+/// Words by whose they are.
+type Names = BTreeMap<Uuid, String>;
 
 /// Files that fit together.
 pub struct Played {

@@ -152,28 +152,24 @@ test("bluffs have a tray, and are chosen like characters", async ({ page, addres
   await expect(sheet.getByRole("listitem")).toHaveCount(0);
   expect((await sheet.boundingBox())!.height).toBeLessThan(250);
   await empty.first().click();
-  const picker = page.getByRole("region", { name: "Select bluffs" });
+  const picker = page.getByRole("region", { name: "Select a bluff" });
+  await expect(picker.getByRole("button", { name: "Shuffle" })).toHaveCount(0);
   const tile = (name: string | RegExp) => picker.getByRole("button", { name });
-  await expect(picker.getByText("0 of 2")).toBeVisible();
-  await expect(seat(page, "Ada")).toHaveCount(0);
+  // It lies over the circle.
+  await expect(page.locator("[data-seat]")).toHaveCount(8);
   await expect(tile("Cook In play")).toBeDisabled();
+  // One goes in the place that was pressed, and that is all.
   await tile("Signaller").click();
-  await expect(empty).toHaveCount(1);
-  // Several can play a Deckhand, but as a bluff it is named once.
-  await tile("Deckhand").click();
-  await expect(picker.getByText("2 of 2")).toBeVisible();
-  await expect(tile("One more Deckhand")).toHaveCount(0);
-  await tile("Netmender").click();
-  await expect(page.getByText("Choose at most 2 bluffs at this number of players.")).toBeVisible();
-  await tile("Deckhand").click();
-  await tile("Recruiter").click();
-  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
-  await tile("Netmender").click();
-  await expectAccessible(page);
-  await tile("Done").click();
+  await expect(picker).toHaveCount(0);
   await expect(seat(page, "Ada")).toBeVisible();
+  await expect(empty).toHaveCount(1);
+  await empty.click();
+  // Another place can't have the same one, and several Deckhands are still one bluff.
+  await expect(tile("Signaller Chosen")).toBeDisabled();
+  await expect(tile("One more Deckhand")).toHaveCount(0);
+  await expectAccessible(page);
+  await tile("Netmender").click();
   await expect(sheet.getByRole("listitem")).toHaveText(["Signaller", "Netmender"]);
-
   await expect(empty).toHaveCount(0);
   await expectAccessible(page);
 
@@ -181,15 +177,14 @@ test("bluffs have a tray, and are chosen like characters", async ({ page, addres
   await left.getByRole("button", { name: "Bluffs", exact: true }).click();
   await expect(sheet).toHaveCount(0);
 
-  // They can also be changed at night.
+  // They can also be changed at night, and pressing the same one again takes it away.
   await page.getByRole("button", { name: "Go to night" }).click();
   await expect(page.getByRole("button", { name: "Go to day" })).toBeVisible();
   await left.getByRole("button", { name: "Bluffs", exact: true }).click();
   await sheet.getByRole("button", { name: "Signaller" }).click();
   await tile("Signaller").click();
-  await expect(sheet.getByRole("listitem")).toHaveText(["Netmender"]);
-  await tile("Done").click();
   await expect(picker).toHaveCount(0);
+  await expect(sheet.getByRole("listitem")).toHaveText(["Netmender"]);
 });
 
 test("small games have no bluffs", async ({ page, address }) => {
@@ -199,6 +194,8 @@ test("small games have no bluffs", async ({ page, address }) => {
     await page.getByRole("button", { name, exact: true }).click();
   }
   await page.getByRole("button", { name: "Assign characters" }).click();
+  await expect(page.getByRole("button", { name: "Setup", exact: true })).toHaveAttribute("aria-expanded", "false");
+  await showTab(page, "Characters");
   await expect(page.getByRole("button", { name: "Assign again" })).toBeVisible();
   await expect(page.getByRole("group", { name: "This game" })).toHaveCount(0);
 });
@@ -213,7 +210,10 @@ test("with the right mutator, some characters are assigned by hand", async ({ pa
   await page.getByRole("combobox", { name: "Ada" }).selectOption({ label: "Saboteur" });
   await page.getByRole("combobox", { name: "Bo" }).selectOption({ label: "Cook" });
   for (let round = 0; round < 3; round++) {
+    await showTab(page, "Characters");
     await page.getByRole("button", { name: "Assign again" }).click();
+    // The controls close, as after the first time.
+    await expect(page.getByRole("button", { name: "Setup", exact: true })).toHaveAttribute("aria-expanded", "false");
     await expect(seat(page, "Ada")).toHaveAttribute("aria-label", "Ada, Saboteur");
     await expect(seat(page, "Bo")).toHaveAttribute("aria-label", "Bo, Cook");
   }
@@ -252,7 +252,7 @@ test("characters are tokens, at most seven in a row, and shuffle within their te
   await showTab(page, "Characters");
   const picker = page.getByRole("region", { name: "Choose characters" });
   const names = () => picker.locator(".team").evaluateAll((teams) =>
-    teams.map((team) => [...team.querySelectorAll(".tile > strong")].map((name) => name.textContent!)));
+    teams.map((team) => [...team.querySelectorAll(".tile .character")].map((name) => name.textContent!)));
   await picker.getByRole("button", { name: "Cook", exact: true }).click();
   const before = await names();
   const rows = await picker.locator(".tiles").evaluateAll((teams) =>
@@ -277,8 +277,36 @@ test("characters are tokens, at most seven in a row, and shuffle within their te
   await expectAccessible(page);
 
   // Opening it again brings the script's order back.
-  await page.getByRole("button", { name: "Show the circle" }).click();
+  await picker.getByRole("button", { name: "Close" }).click();
+  await expect(picker).toHaveCount(0);
   await page.getByRole("button", { name: "Choose characters" }).click();
   await expect(picker).toBeVisible();
   expect(await names()).toEqual(before);
+});
+
+test("between games it can be night, and a game needs everyone's character", async ({ page, address, guest }) => {
+  const code = await sessionFor(page, address);
+  const wes = await guest("Wes");
+  await wes.goto(`/sessions/${code}`);
+  const both = async (stage: string, night: boolean) => {
+    for (const them of [page, wes]) {
+      await expect(them.getByRole("heading", { name: stage, exact: true })).toBeAttached();
+      await expect(them.locator(".board.night")).toHaveCount(night ? 1 : 0);
+    }
+  };
+  await both("Between games", false);
+  await page.getByRole("button", { name: "Go to night" }).click();
+  await both("Between games", true);
+  await page.getByRole("button", { name: "Go to day" }).click();
+  await both("Between games", false);
+  await page.getByRole("button", { name: "Go to night" }).click();
+  await both("Between games", true);
+  // Assigning them is done by day again.
+  await deal(page);
+  await both("Preparing night 1", false);
+  await showTab(page, "Circle");
+  await page.getByRole("button", { name: "Add a seat" }).click();
+  await page.getByRole("button", { name: "Go to night" }).click();
+  await expect(page.getByText("1 player has no character.")).toBeVisible();
+  await both("Preparing night 1", false);
 });

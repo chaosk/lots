@@ -9,7 +9,7 @@ use lots_core::view::View;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-pub use lots_core::{command, content, game, part, session, view};
+pub use lots_core::{command, content, game, messages, part, session, view};
 
 /// A rules pack to import. `text` is the file itself.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -126,7 +126,7 @@ pub enum Talk {
     Spectators,
     /// One player with all storytellers, as that player sees it.
     Storytellers,
-    /// For a player, someone beside them. For a storyteller, any player, and the
+    /// For a player, another player. For a storyteller, any player, and the
     /// other storytellers read it too.
     Player { person: Uuid },
     /// What two players write to each other, as storytellers read it. Nobody

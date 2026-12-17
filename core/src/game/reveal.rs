@@ -2,9 +2,38 @@
 
 use uuid::Uuid;
 
-use super::{Outcome, Phase, Reveal, Table};
-use crate::command::Rejection;
-use crate::content::Side;
+use super::{Outcome, Phase, Reveal, Seat, Table};
+use crate::command::{Rejection, Says};
+use crate::content::{Content, Side};
+
+impl Seat {
+    /// As the final reveal shows it. A marker can say that this player really is
+    /// another character than the one they played as, which is then the second.
+    pub fn truth(&self, content: &Content) -> (Self, Option<String>) {
+        let same = (self.clone(), None);
+        // One that is upside down doesn't count, and the newest goes first.
+        let markers = self.markers.iter().rev().filter(|marker| !marker.turned);
+        let real = markers.filter_map(|marker| match &marker.says {
+            Says::Character { character, label } => content
+                .character(character)
+                .filter(|found| found.replaces_with.as_ref() == Some(label)),
+            Says::Custom { .. } => None,
+        });
+        let Some(real) = real.into_iter().next() else {
+            return same;
+        };
+        let Some(played) = self.character.clone().filter(|one| *one != real.id) else {
+            return same;
+        };
+        let mut seat = self.clone();
+        // Unless a storyteller changed their side, it goes with the character.
+        if seat.alignment == content.side_of(&played) {
+            seat.alignment = content.side_of(&real.id);
+        }
+        seat.character = Some(real.id.clone());
+        (seat, Some(played))
+    }
+}
 
 impl Table<'_, '_> {
     pub(super) fn revealing(&mut self) -> Result<&mut Reveal, Rejection> {

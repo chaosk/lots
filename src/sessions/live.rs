@@ -693,7 +693,10 @@ impl Live<'_> {
             .collect();
         let names = async { store::names(&mut *self.web.db.get().await?, &people).await };
         match names.await {
-            Ok(names) => self.around.names = names,
+            Ok((names, pronouns)) => {
+                self.around.names = names;
+                self.around.pronouns = pronouns;
+            }
             Err(err) => tracing::warn!("people's names could not be read: {err}"),
         }
     }

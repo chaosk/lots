@@ -25,6 +25,7 @@
     "exile": { "share": [1, 2], "of": "everyone" }
   },
   "deathReminders": ["Lost"],
+  "footnote": "* Not the first night",
   "nightSteps": [
     { "id": "lampsout", "name": "Lamps out", "reminder": "Ask everyone to close their eyes.", "firstNight": 1, "otherNight": 1 }
   ],

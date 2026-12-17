@@ -20,7 +20,7 @@ pub fn People() -> impl IntoView {
             when=move || !voting.get()
             fallback=|| view! { <p class="note">"The circle can't change while a vote is open."</p> }
         >
-            <p class="note">"Select a seat to name, move or remove it."</p>
+            <p class="note">"Select a seat to name or move it, and drag seats to move them."</p>
             <div class="actions">
                 <button type="button" on:click=move |_| desk.send(Command::AddEmptySeat)>
                     "Add a seat"
@@ -45,7 +45,7 @@ pub fn People() -> impl IntoView {
         </Show>
         <h3>"The game"</h3>
         <p class="note">
-            "Clearing the board goes back to before the game: no characters, deaths, markers or \
+            "Clearing the board goes back to before the game: no characters, deaths, reminder tokens or \
              votes. Everyone keeps their seat."
         </p>
         <div class="actions">

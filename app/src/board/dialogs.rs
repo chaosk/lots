@@ -7,6 +7,7 @@ use lots_types::sessions::command::Warning;
 use uuid::Uuid;
 
 use super::desk::Desk;
+use super::motion::{last, linger};
 
 /// A dialog that is open while `open` is. Escape and pressing beside it close it.
 #[component]
@@ -51,6 +52,7 @@ pub fn Ask(
                     && (frame.top()..=frame.bottom()).contains(&y))
             })
     };
+    let shown = linger(open);
     let began_beside = StoredValue::new(false);
     let released = move |event: MouseEvent| {
         if began_beside.get_value() && beside(&event) {
@@ -65,7 +67,7 @@ pub fn Ask(
             on:mousedown=move |event| began_beside.set_value(beside(&event))
             on:click=released
         >
-            <Show when=move || open.get()>
+            <Show when=move || shown.get()>
                 {children()}
                 // For those who can't press beside it. It shows once the keyboard
                 // is on it.
@@ -86,6 +88,15 @@ pub fn Ask(
     }
 }
 
+/// Such as "Ada, Bo and Cy".
+pub fn listed(names: &[String]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => one.clone(),
+        [others @ .., last] => format!("{} and {last}", others.join(", ")),
+    }
+}
+
 fn explain(desk: Desk, warning: &Warning) -> String {
     let name = |seat: &Uuid| desk.name(*seat);
     match warning {
@@ -94,9 +105,6 @@ fn explain(desk: Desk, warning: &Warning) -> String {
             format!("{} has already been nominated today.", name(seat))
         }
         Warning::DeadNominator { seat } => format!("{} is dead.", name(seat)),
-        Warning::FinalVoteSpent { seat } => {
-            format!("{} is dead and has used their final vote.", name(seat))
-        }
         Warning::DuplicateCharacter { character } => {
             format!(
                 "{} would be in play more than once, which nothing here allows.",
@@ -114,11 +122,27 @@ fn explain(desk: Desk, warning: &Warning) -> String {
             format!("{seats} players have no character yet.")
         }
         Warning::ClearsSeats => {
-            "Every seat will be gone, with its character, markers and everything else.".into()
+            "Every seat will be gone, with its character, reminder tokens and everything else."
+                .into()
         }
         Warning::ClearsGame => {
             "This clears the game. Everyone keeps their seat and name, and everything else goes."
                 .into()
+        }
+        Warning::CharactersSeen => {
+            "Players have already seen their characters. They would be sent new ones.".into()
+        }
+        Warning::UnopenedMessages { seats } => {
+            let names: Vec<String> = seats.iter().map(name).collect();
+            let (haven, theirs) = if names.len() == 1 {
+                ("hasn't", "It")
+            } else {
+                ("haven't", "They")
+            };
+            format!(
+                "{} {haven} opened a night message. {theirs} will be gone for them by day.",
+                listed(&names)
+            )
         }
         Warning::ShufflesGame => "The game is under way. Everyone gets a new place.".into(),
     }
@@ -129,6 +153,7 @@ fn explain(desk: Desk, warning: &Warning) -> String {
 pub fn Doubt() -> impl IntoView {
     let desk: Desk = expect_context();
     let doubt = desk.link.doubt;
+    let asked = last(move || doubt.get());
     let sure = move |_| {
         if let Some((command, warnings)) = doubt.get_untracked() {
             doubt.set(None);
@@ -139,7 +164,7 @@ pub fn Doubt() -> impl IntoView {
         <Ask open=Signal::derive(move || doubt.get().is_some()) close=move |()| doubt.set(None)>
             <h2>"Are you sure?"</h2>
             {move || {
-                doubt
+                asked
                     .get()
                     .map(|(_, warnings)| {
                         warnings

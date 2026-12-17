@@ -1,6 +1,7 @@
 // Taking part with a keyboard, and automated checks of what players and
 // spectators see, in light and dark, on computers and phones.
-import { nominate, sessionFor, seat, showTab, sitDown, startDay } from "./board";
+import { addReminder, nominate, sessionFor, seat, setCharacter, showTab, sitDown, startDay, startNight } from "./board";
+import { add, dialog, list, notice, pane, send, to } from "./night";
 import { expect, expectAccessible, tabTo, test } from "./support";
 
 const SEATS = ["Seat 1", "Seat 2", "Seat 3", "Dee", "Eli", "Fen", "Gus", "Hal"];
@@ -20,27 +21,24 @@ test("what players and spectators see passes automated checks", async ({ page, a
   await expectAccessible(wes);
 
   await startDay(page);
-  await page.getByRole("button", { name: "Send characters" }).click();
-  await seat(ada, "Hal").click();
-  await ada.getByRole("complementary", { name: "Controls" }).getByLabel("Character").selectOption({ label: "Cook" });
-  await ada.getByLabel("A marker of your own").fill("Quiet today");
-  await ada.keyboard.press("Enter");
+  await setCharacter(ada, "Hal", "Cook");
+  await addReminder(ada, "Hal", "Quiet today", { custom: true });
   await expect(seat(ada, "Hal")).toHaveAttribute("aria-label", /Quiet today/);
   await expectAccessible(ada);
-  await ada.getByRole("button", { name: "Close", exact: true }).click();
+  await ada.keyboard.press("Escape");
 
   await showTab(page, "Game");
   await page.getByLabel("Speed of the pointer").selectOption("500");
   await page.getByRole("button", { name: "Setup", exact: true }).click();
   await nominate(page, "Gus", "Hal");
-  await page.getByRole("button", { name: "Start the pointer" }).click();
+  await page.getByRole("button", { name: "Start", exact: true }).click();
   await page.getByRole("button", { name: "Pause", exact: true }).click();
   await ada.getByRole("button", { name: "Raise hand" }).click();
   await expect(seat(page, "Ada")).toHaveAttribute("aria-label", /, voting/);
   await expectAccessible(ada);
   await expectAccessible(page);
   await page.getByRole("button", { name: "Resume" }).click();
-  await expect(ada.locator(".result")).toBeVisible({ timeout: 15_000 });
+  await expect(ada.getByText("You voted")).toBeVisible({ timeout: 15_000 });
   await expectAccessible(ada);
 
   await wes.getByRole("button", { name: "Ask to see the board" }).click();
@@ -69,7 +67,7 @@ test("someone sits down, votes and leaves with the keyboard alone", async ({ pag
   await expect(seat(page, "Ada")).toBeVisible();
   await startDay(page);
   await nominate(page, "Gus", "Hal");
-  await page.getByRole("button", { name: "Start the pointer" }).click();
+  await page.getByRole("button", { name: "Start", exact: true }).click();
   await tabTo(ada, "button", /^Raise hand$/);
   await ada.keyboard.press("Enter");
   await expect(seat(page, "Ada")).toHaveAttribute("aria-label", /, voting/);
@@ -78,4 +76,54 @@ test("someone sits down, votes and leaves with the keyboard alone", async ({ pag
   await tabTo(ada, "button", "Leave session");
   await ada.keyboard.press("Enter");
   await ada.waitForURL("/");
+});
+
+test("night messages work with a keyboard and pass automated checks", async ({ page, address, guest }) => {
+  test.slow();
+  const code = await sessionFor(page, address, SEATS);
+  const [ada] = await sitDown(page, code, guest, ["Ada"], SEATS);
+  await startNight(page);
+  await page.keyboard.press("m");
+  await expect(list(page)).toBeVisible();
+  await expectAccessible(page);
+  await pane(page).getByRole("button", { name: "Write one" }).press("Enter");
+  await to(page, "Ada").press("Space");
+  for (const kind of ["Number", "Players", "Yes or no", "Good or evil", "Understood", "Characters"]) await add(page, kind);
+  await pane(page).getByLabel("Number", { exact: true }).fill("3");
+  await pane(page).getByRole("group", { name: "Players" }).getByRole("button", { name: "Dee" }).press("Enter");
+  await pane(page).getByRole("button", { name: "Yes", exact: true }).press("Enter");
+  await pane(page).getByRole("button", { name: "Evil", exact: true }).press("Enter");
+  await pane(page).getByLabel("Add a character").selectOption("Diver");
+  await add(page, "Copy of the board");
+  await pane(page).locator("summary", { hasText: "Dee" }).click();
+  await expectAccessible(page);
+  await send(page).press("Enter");
+  const sure = page.getByRole("dialog", { name: "Send a copy of the board" });
+  await expect(sure).toBeVisible();
+  await expectAccessible(page);
+  await sure.getByRole("button", { name: "Send it" }).press("Enter");
+  await expect(list(page)).toContainText("Not opened");
+
+  await expect(notice(ada)).toBeVisible();
+  await expectAccessible(ada);
+  await ada.keyboard.press("m");
+  await expect(dialog(ada).getByRole("heading", { name: "Night messages" })).toBeFocused();
+  await tabTo(ada, "button", "Understood");
+  await ada.keyboard.press("Space");
+  await tabTo(ada, "button", "Send");
+  await ada.keyboard.press("Enter");
+  await expect(dialog(ada)).toContainText("You replied");
+  await expectAccessible(ada);
+  await ada.keyboard.press("Escape");
+  await expect(dialog(ada)).toBeHidden();
+  await expectAccessible(page);
+
+  // M again puts the tray away, and T opens the other one in its place.
+  await page.keyboard.press("m");
+  await expect(list(page)).toHaveCount(0);
+  await page.keyboard.press("m");
+  await expect(list(page)).toBeVisible();
+  await page.keyboard.press("t");
+  await expect(list(page)).toHaveCount(0);
+  await expect(page.getByRole("log")).toBeVisible();
 });

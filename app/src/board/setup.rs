@@ -1,13 +1,17 @@
 //! Choosing characters and bluffs, and assigning characters.
 
+use leptos::ev;
 use leptos::html::{Button, Section};
 use leptos::prelude::*;
+use leptos::web_sys::Element;
 use lots_types::sessions::command::Command;
 use lots_types::sessions::content::{Character, TeamKind};
 use lots_types::sessions::game::Phase;
+use wasm_bindgen::JsCast;
 
+use super::art::{Icon, Small};
 use super::desk::{Desk, Draft, Picking};
-use super::faces::{Picture, longest};
+use super::faces::Printed;
 use super::fields::{Select, with_none};
 use super::pairs::PairsAmong;
 
@@ -22,6 +26,7 @@ pub fn Setup() -> impl IntoView {
             .iter()
             .any(|seat| !seat.traveller && seat.character.is_some())
     });
+    let someone = desk.part(|board| !board.sitters.is_empty());
     let size = desk.part(|board| board.size.clone());
     let too_many = move || {
         let content = desk.content();
@@ -62,6 +67,8 @@ pub fn Setup() -> impl IntoView {
         let characters = chosen.with_untracked(Vec::len);
         if characters > 0 && characters == players.get_untracked() as usize {
             desk.picking.set(None);
+            // The circle is what to look at now.
+            desk.hide();
         }
     });
     let picking = move || desk.picks() == Some(Picking::Characters);
@@ -74,8 +81,13 @@ pub fn Setup() -> impl IntoView {
         <p role="status">{summary}</p>
         <p class="note">{too_many}</p>
         <div class="actions">
-            <button type="button" class="quiet" on:click=turn>
-                {move || if picking() { "Show the circle" } else { "Choose characters" }}
+            <button
+                type="button"
+                class="quiet"
+                aria-expanded=move || picking().to_string()
+                on:click=turn
+            >
+                "Choose characters"
             </button>
         </div>
         <Assigned/>
@@ -85,37 +97,12 @@ pub fn Setup() -> impl IntoView {
                 {move || if dealt.get() { "Assign again" } else { "Assign characters" }}
             </button>
         </div>
-        <SendOut/>
-        <PairsAmong characters=chosen/>
-    }
-}
-
-/// Players see their character only after this. Nobody needs it at a table.
-#[component]
-fn SendOut() -> impl IntoView {
-    let desk: Desk = expect_context();
-    let someone = desk.part(|board| !board.sitters.is_empty());
-    let sent = desk.part(|board| board.sent);
-    let dealt = desk.part(|board| board.seats.iter().any(|seat| seat.dealt.is_some()));
-    view! {
-        <Show when=move || someone.get() && dealt.get()>
-            <section>
-                <div class="actions">
-                    <button
-                        type="button"
-                        disabled=sent
-                        on:click=move |_| desk.send(Command::SendCharacters)
-                    >
-                        {move || {
-                            if sent.get() { "Characters sent" } else { "Send characters to players" }
-                        }}
-                    </button>
-                </div>
-                <p class="note">
-                    "Everyone sitting here sees their character. Later changes are never sent."
-                </p>
-            </section>
+        <Show when=move || someone.get()>
+            <p class="note">
+                "Everyone sitting here sees their character at once. Later changes are never sent."
+            </p>
         </Show>
+        <PairsAmong characters=chosen/>
     }
 }
 
@@ -130,20 +117,47 @@ fn shuffle<T>(things: &mut [T]) {
     }
 }
 
-/// Every character that a player can have, as tokens in place of the circle.
-/// Their text is in the characters sheet, and shown when pointing at one.
+/// Pressing beside the characters closes them, and so does Escape. What is used
+/// along with them doesn't: the controls, the trays and the sheets.
+fn dismiss(desk: Desk) {
+    let pressed = window_event_listener(ev::click, move |event| {
+        let target = event.target();
+        let Some(target) = target.and_then(|target| target.dyn_into::<Element>().ok()) else {
+            return;
+        };
+        let inside = target.closest(".picker, .side, .trays, .sheets, .notices, dialog");
+        // What has gone because it was pressed was beside nothing.
+        if target.is_connected() && inside.ok().flatten().is_none() {
+            desk.picking.set(None);
+        }
+    });
+    let escaped = window_event_listener(ev::keydown, move |event| {
+        let asked = document().query_selector("dialog[open]").ok().flatten();
+        if event.key() == "Escape" && asked.is_none() {
+            desk.picking.set(None);
+        }
+    });
+    on_cleanup(move || {
+        pressed.remove();
+        escaped.remove();
+    });
+}
+
+/// Every character that a player can have, as tokens over the circle. Their text is
+/// in the characters sheet, and shown when pointing at one.
 #[component]
 pub fn Picker(picking: Picking) -> impl IntoView {
     let desk: Desk = expect_context();
     let chosen = desk.part(move |board| match picking {
         Picking::Characters => board.chosen.clone(),
-        Picking::Bluffs => board.bluffs.clone(),
+        Picking::Bluff(_) => board.bluffs.clone(),
     });
     let draft = Draft::of(desk, chosen);
+    dismiss(desk);
     let picker = NodeRef::<Section>::new();
     let (label, bluffs) = match picking {
         Picking::Characters => ("Choose characters", false),
-        Picking::Bluffs => ("Select bluffs", true),
+        Picking::Bluff(_) => ("Select a bluff", true),
     };
     // On a phone it opens above what was pressed, so it has to come into view.
     Effect::new(move |_| {
@@ -151,7 +165,6 @@ pub fn Picker(picking: Picking) -> impl IntoView {
             let _ = picker.focus();
         }
     });
-    let wanted = desk.part(|board| board.bluffs_wanted);
     let mut teams = desk.teams(TeamKind::Player);
     for (_, characters) in &mut teams {
         characters.retain(|character| character.on_script);
@@ -169,7 +182,7 @@ pub fn Picker(picking: Picking) -> impl IntoView {
         .collect_view();
     // For a storyteller who would rather not choose by habit. Opening this again
     // brings the script's order back.
-    let shuffle = desk.runs().then(|| {
+    let shuffle = (desk.runs() && !bluffs).then(|| {
         view! {
             <button
                 type="button"
@@ -184,24 +197,17 @@ pub fn Picker(picking: Picking) -> impl IntoView {
     view! {
         <section class="picker" aria-label=label node_ref=picker tabindex=bluffs.then_some("-1")>
             <header>
-                {bluffs
-                    .then(|| {
-                        view! {
-                            <h2>{label}</h2>
-                            <span class="note" role="status">
-                                {move || format!("{} of {}", chosen.with(Vec::len), wanted.get())}
-                            </span>
-                        }
-                    })}
+                <h2>{label}</h2>
                 {shuffle}
-                {bluffs
-                    .then(|| {
-                        view! {
-                            <button type="button" on:click=move |_| desk.picking.set(None)>
-                                "Done"
-                            </button>
-                        }
-                    })}
+                <button
+                    type="button"
+                    class="quiet close"
+                    aria-label="Close"
+                    title="Close"
+                    on:click=move |_| desk.picking.set(None)
+                >
+                    <Small icon=Icon::Remove/>
+                </button>
             </header>
             <fieldset disabled=move || !desk.live() style:--rows=rows.to_string()>
                 {teams}
@@ -316,7 +322,7 @@ fn Team(
     };
     let count = move || match (picking, usual.get()) {
         // Bluffs can be of any team.
-        (Picking::Bluffs, _) => String::new(),
+        (Picking::Bluff(_), _) => String::new(),
         (_, Some(usual)) => format!("{} of {usual}", count()),
         (_, None) => count().to_string(),
     };
@@ -357,13 +363,17 @@ fn Choice(
     draft: Draft,
 ) -> impl IntoView {
     let desk: Desk = expect_context();
-    let bluffs = picking == Picking::Bluffs;
+    let place = match picking {
+        Picking::Characters => None,
+        Picking::Bluff(place) => Some(place),
+    };
+    let bluffs = place.is_some();
     let id = StoredValue::new(character.id.clone());
     let send = move |characters| {
         desk.send(match picking {
             Picking::Characters => Command::ChooseCharacters { characters },
-            Picking::Bluffs if desk.plays() => Command::SetOwnBluffs { characters },
-            Picking::Bluffs => Command::SetBluffs { characters },
+            Picking::Bluff(_) if desk.plays() => Command::SetOwnBluffs { characters },
+            Picking::Bluff(_) => Command::SetBluffs { characters },
         });
     };
     let in_play = desk.part(move |board| {
@@ -379,16 +389,31 @@ fn Choice(
     let count = Memo::new(move |_| {
         id.with_value(|id| chosen.with(|chosen| chosen.iter().filter(|one| *one == id).count()))
     });
+    // The one in this place, where only one is being chosen.
+    let here = move || {
+        id.with_value(|id| chosen.with(|chosen| chosen.get(place?).map(|one| one == id)))
+            .unwrap_or_default()
+    };
     let toggle = move |_| {
         let id = id.get_value();
         let characters = draft.change(|characters| {
-            if characters.contains(&id) {
+            if let Some(place) = place {
+                match characters.get_mut(place) {
+                    // Pressing the same one again leaves the place empty.
+                    Some(one) if *one == id => drop(characters.remove(place)),
+                    Some(one) => *one = id,
+                    None => characters.push(id),
+                }
+            } else if characters.contains(&id) {
                 characters.retain(|character| *character != id);
             } else {
                 characters.push(id);
             }
         });
         send(characters);
+        if bluffs {
+            desk.picking.set(None);
+        }
     };
     let tile = NodeRef::<Button>::new();
     let more = move |_| {
@@ -428,7 +453,7 @@ fn Choice(
     let never = character.never_dealt && !bluffs;
     let warns = character.changes_setup && !bluffs;
     let about = if never {
-        Some("This is never assigned. Give it to a player from their seat afterwards.")
+        Some("This is never assigned. Give it to a player once the game has started.")
     } else if character.repeats && !bluffs {
         Some("Several players can have this.")
     } else {
@@ -441,27 +466,31 @@ fn Choice(
     };
     let text = [Some(character.ability.as_str()), about];
     let text = text.into_iter().flatten().collect::<Vec<_>>().join(" ");
-    let mark = move || if in_play.get() { Some("In play") } else { mark };
-    let name = character.name.clone();
-    let letters = name.chars().count().max(8).to_string();
-    let widest = longest(&name);
-    let picture = Signal::stored(Some((character.clone(), String::new())));
+    // Two places can't have the same one.
+    let taken = move || bluffs && count.get() > 0 && !here();
+    let mark = move || match (in_play.get(), taken()) {
+        (true, _) => Some("In play"),
+        (_, true) => Some("Chosen"),
+        _ => mark,
+    };
+    let printed = character.clone();
     view! {
-        <li style:--letters=letters style:--longest=widest>
+        <li>
             <button
                 type="button"
                 node_ref=tile
                 class="tile"
                 // One that came into play after it was chosen can still be taken away.
-                disabled=move || never || (in_play.get() && count.get() == 0)
+                disabled=move || never || taken() || (in_play.get() && count.get() == 0)
                 title=text
-                aria-pressed=move || (count.get() > 0).to_string()
+                aria-pressed=move || {
+                    (if bluffs { here() } else { count.get() > 0 }).to_string()
+                }
                 on:click=toggle
             >
                 <span class="disc">
-                    <Picture character=picture/>
+                    <Printed character=printed/>
                 </span>
-                <strong>{name}</strong>
                 {move || mark().map(|mark| view! { " " <small>{mark}</small> })}
             </button>
             <Show when=move || counted.get()>

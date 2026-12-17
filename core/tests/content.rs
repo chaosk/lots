@@ -74,6 +74,7 @@ fn the_example_files_are_accepted() {
     assert!(content.unsupported.is_empty(), "{:?}", content.unsupported);
     assert!(content.character("gullfeeder").unwrap().on_script);
     assert_eq!(content.death_reminders, ["Lost"]);
+    assert_eq!(content.footnote.as_deref(), Some("* Not the first night"));
     assert_eq!(
         content
             .teams

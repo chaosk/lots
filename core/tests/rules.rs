@@ -8,7 +8,7 @@ use lots_core::content::Side;
 use lots_core::game::{Game, VoteKind, VoteState};
 use lots_core::view::View;
 use proptest::prelude::*;
-use support::{TELLER, Table, custom, label, step};
+use support::{TELLER, Table, custom, label};
 use uuid::Uuid;
 
 /// Four numbers that `command` turns into something to do at this table.
@@ -105,29 +105,26 @@ fn command(game: &Game, (kind, a, b, yes): Move) -> Command {
             } else {
                 label("crow-a", "Pecked")
             },
+            cause: b > 60,
         },
-        25 => Command::MoveMarker {
+        25 => Command::TurnMarker {
             marker,
-            seat: other,
+            turned: yes,
         },
         26 => Command::RemoveMarker { marker },
         27 | 28 => Command::Advance,
-        29 => Command::GoBack,
-        30 => Command::TickStep {
-            step: step("dusk", None),
-            done: yes,
-        },
+        29 | 30 => Command::GoBack,
         31 | 32 => Command::Nominate {
             nominator: seat,
             nominee: other,
         },
-        33..=35 => Command::SetVoter {
+        33..=35 => Command::StartPointer {
             nomination: vote,
-            seat,
-            voted: yes || b > 60,
+            per_seat_ms: 500,
+            countdown: yes,
         },
         36 | 37 => Command::CloseVote { nomination: vote },
-        38 => Command::CancelVote { nomination: vote },
+        38 => Command::Mark { nomination: vote },
         39..=42 => {
             if yes {
                 Command::StartTimer { seconds: 60 }
@@ -190,7 +187,7 @@ proptest! {
                 }
             }
             // Votes, timers and time never kill anyone.
-            if matches!(command, Command::CloseVote { .. } | Command::StartTimer { .. }) {
+            if matches!(command, Command::CloseVote { .. } | Command::Mark { .. } | Command::StartTimer { .. }) {
                 assert!(game.seats.iter().zip(&before.seats).all(|(a, b)| a.dead == b.dead));
             }
             if matches!(command, Command::MoveSeat { .. } | Command::SwapSeats { .. } | Command::ShuffleSeats) {

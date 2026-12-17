@@ -5,19 +5,22 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::command::StepKey;
 use crate::content::{Content, Side};
-use crate::game::{Change, Nomination, Phase, Seat, Timer};
+use crate::game::{Before, Nomination, Phase, Seat, Timer};
+use crate::messages::Message;
 use crate::part::Part;
 use crate::session::{Access, Around, Session};
 
-use super::Sitter;
+use super::{Sitter, Teller};
 
 /// The storyteller's board.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Board {
     pub phase: Phase,
+    /// Where it is while the phase is setting up.
+    #[serde(default)]
+    pub before: Before,
     /// When this night or day began.
     pub since: Option<i64>,
     pub seats: Vec<Seat>,
@@ -35,19 +38,34 @@ pub struct Board {
     pub usual: Option<BTreeMap<String, u32>>,
     pub bluffs: Vec<String>,
     pub bluffs_wanted: u32,
-    /// Tonight's order. Empty by day.
-    pub night: Vec<NightLine>,
     pub votes: Vec<Nomination>,
+    /// Who is marked for execution.
+    pub marked: Option<Uuid>,
+    /// Seats whose players have a hand up.
+    pub hands: Vec<Uuid>,
     pub timer: Timer,
     pub reveal: Option<RevealView>,
+    /// From the final reveal on, `seats` has what everyone really is. This has
+    /// what those played as who turned out to be another character.
+    #[serde(default)]
+    pub played_as: BTreeMap<Uuid, String>,
     pub way_back: Option<BackTo>,
     /// Which game of this session it is, from 1.
     pub number: u32,
-    /// Whether the characters now assigned have been sent out.
-    pub sent: bool,
+    /// Players who haven't been sent the character they were assigned, because
+    /// they sat down later.
+    pub unsent: Vec<Uuid>,
+    /// Those of the newest night that has any, and how many there were before.
+    pub messages: Vec<Message>,
+    pub earlier_messages: usize,
     /// Seats that someone sits in.
     pub sitters: BTreeMap<Uuid, Sitter>,
+    /// Of those who sit there, if they gave any.
+    pub pronouns: BTreeMap<Uuid, String>,
     pub spectators: u32,
+    /// In order of their names.
+    #[serde(default)]
+    pub storytellers: Vec<Teller>,
     pub ends_at: Option<i64>,
     /// For those who can change things. Without it, the board is only to look at.
     pub managing: Option<Managing>,
@@ -82,17 +100,6 @@ pub struct PersonHere {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct NightLine {
-    pub step: StepKey,
-    pub name: String,
-    pub reminder: Option<String>,
-    pub done: bool,
-    /// Its player is dead, as everyone knows.
-    pub dead: bool,
-    pub unannounced: Option<Change>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RevealView {
     /// Hidden even here until it is shown, as others may see this screen.
     pub winner: Option<Side>,
@@ -119,10 +126,30 @@ impl Session {
             let sitter = self.sitter_of(seat.id, around);
             (sitter != Sitter::Nobody).then_some((seat.id, sitter))
         });
+        let pronouns = game.seats.iter();
+        let pronouns =
+            pronouns.filter_map(|seat| Some((seat.id, self.pronouns_in(seat.id, around)?)));
+        let mut played_as = BTreeMap::new();
+        let seats = game.seats.iter().map(|seat| {
+            if game.reveal.is_none() {
+                return seat.clone();
+            }
+            let (seat, played) = seat.truth(content);
+            played_as.extend(played.map(|played| (seat.id, played)));
+            seat
+        });
+        let seats = seats.collect();
+        let newest = self.newest_night();
+        let messages = self.messages.iter();
+        let messages: Vec<Message> = messages
+            .filter(|message| Some(message.night) == newest)
+            .cloned()
+            .collect();
         Board {
             phase: game.phase,
+            before: game.before,
             since: game.since,
-            seats: game.seats.clone(),
+            seats,
             gone: game.gone.clone(),
             mutators: game.mutators.clone(),
             chosen: game.chosen.clone(),
@@ -133,21 +160,27 @@ impl Session {
             usual: content.setup.get(&players).cloned(),
             bluffs: game.bluffs.clone(),
             bluffs_wanted: size.map_or(0, |size| size.bluffs),
-            night: game.night(content),
             votes: game.nominations.clone(),
+            marked: game.marked,
+            hands: game.hands.clone(),
             timer: game.timer,
             reveal: game.reveal.as_ref().map(|reveal| RevealView {
                 winner: reveal.winner_shown.then_some(reveal.winner),
                 seats: reveal.seats.clone(),
             }),
+            played_as,
             way_back: game.way_back.as_ref().map(|back| BackTo {
                 phase: back.phase,
                 until: back.until,
             }),
             number: self.number,
-            sent: self.sent,
+            unsent: self.unsent(),
+            earlier_messages: self.messages.len() - messages.len(),
+            messages,
             sitters: sitters.collect(),
+            pronouns: pronouns.collect(),
             spectators: self.spectators(around),
+            storytellers: self.storytellers(around),
             ends_at: around.ends_at,
             managing,
             invited: false,

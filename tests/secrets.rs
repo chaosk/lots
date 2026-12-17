@@ -3,7 +3,7 @@
 
 mod support;
 
-use lots_types::sessions::command::{Command, Says, StepKey, Warning};
+use lots_types::sessions::command::{Command, Says, Warning};
 use lots_types::sessions::content::Side;
 use lots_types::sessions::view::View;
 use support::TestApp;
@@ -26,6 +26,7 @@ async fn change_hidden_things(board: &mut Live) {
             says: Says::Custom {
                 text: "secret".into(),
             },
+            cause: false,
         },
         Command::MarkDeath { seat: two },
         Command::Unmark { seat: two },
@@ -72,12 +73,11 @@ async fn hidden_changes_reach_nobody_else() {
         })
         .await;
     board.tell(Command::Deal).await;
-    assert!(player.hears_nothing().await && spectator.hears_nothing().await);
-
-    board.tell(Command::SendCharacters).await;
     player
         .sees(|view| matches!(view, View::Player(view) if view.own.character.is_some()))
         .await;
+    // Only that the game is being prepared, which everyone can see.
+    assert!(spectator.next().await.is_ok());
     assert!(spectator.hears_nothing().await);
 
     board.tell(Command::Advance).await;
@@ -85,11 +85,6 @@ async fn hidden_changes_reach_nobody_else() {
         assert!(one.next().await.is_ok());
     }
     change_hidden_things(&mut board).await;
-    let step = StepKey {
-        id: board.board.night[0].step.id.clone(),
-        seat: board.board.night[0].step.seat,
-    };
-    board.tell(Command::TickStep { step, done: true }).await;
     assert!(player.hears_nothing().await && spectator.hears_nothing().await);
 
     // Nothing anyone heard names a character but the player's own, and no

@@ -2,7 +2,7 @@
 
 use uuid::Uuid;
 
-use super::{Change, Marker, Outcome, Phase, Table};
+use super::{Change, Marker, Outcome, Phase, Seat, Table};
 use crate::command::{Rejection, Says};
 use crate::content::Content;
 
@@ -21,15 +21,39 @@ impl Says {
                 }
                 Ok(self.clone())
             }
-            Self::Custom { text } => {
-                let text = text.trim();
-                let good = (1..=TEXT_LONGEST).contains(&text.chars().count());
-                if !good || text.chars().any(char::is_control) {
-                    return Err(Rejection::BadText);
-                }
-                Ok(Self::Custom { text: text.into() })
+            Self::Custom { text } => Ok(Self::Custom {
+                text: clean_text(text)?,
+            }),
+        }
+    }
+
+    /// Puts other words in place of someone's own.
+    pub(crate) fn rewrite(&mut self, text: &str) -> Result<(), Rejection> {
+        match self {
+            Self::Character { .. } => Err(Rejection::NotYourWords),
+            Self::Custom { text: before } => {
+                *before = clean_text(text)?;
+                Ok(())
             }
         }
+    }
+}
+
+fn clean_text(text: &str) -> Result<String, Rejection> {
+    let text = text.trim();
+    let good = (1..=TEXT_LONGEST).contains(&text.chars().count());
+    if good && !text.chars().any(char::is_control) {
+        Ok(text.into())
+    } else {
+        Err(Rejection::BadText)
+    }
+}
+
+impl Seat {
+    /// Nothing is left to announce, so what only said why goes too.
+    fn settle(&mut self) -> Option<Change> {
+        self.markers.retain(|marker| !marker.cause);
+        self.unannounced.take()
     }
 }
 
@@ -41,7 +65,7 @@ impl Table<'_, '_> {
         let becomes_dead = change == Change::Death;
         if seat.dead == becomes_dead {
             // Already so, unless the opposite was only marked.
-            if seat.unannounced.take().is_some() {
+            if seat.settle().is_some() {
                 return Ok(());
             }
             return Err(if seat.dead {
@@ -54,7 +78,7 @@ impl Table<'_, '_> {
             seat.unannounced = Some(change);
         } else {
             seat.dead = becomes_dead;
-            seat.unannounced = None;
+            seat.settle();
         }
         Ok(())
     }
@@ -62,24 +86,24 @@ impl Table<'_, '_> {
     pub(super) fn announce(&mut self, seat: Uuid) -> Outcome {
         self.game.day()?;
         let seat = self.seat(seat)?;
-        let change = seat
-            .unannounced
-            .take()
-            .ok_or(Rejection::NothingToAnnounce)?;
+        let change = seat.settle().ok_or(Rejection::NothingToAnnounce)?;
         seat.dead = change == Change::Death;
         Ok(())
     }
 
-    pub(super) fn add_marker(&mut self, seat: Uuid, says: &Says) -> Outcome {
+    pub(super) fn unmark(&mut self, seat: Uuid) -> Outcome {
+        self.seat(seat)?.settle();
+        Ok(())
+    }
+
+    pub(super) fn add_marker(&mut self, seat: Uuid, says: &Says, cause: bool) -> Outcome {
         let says = says.checked(self.content)?;
         let marker = Marker {
             id: self.new_id(),
             says,
+            turned: false,
+            cause,
         };
-        self.put_marker(seat, marker)
-    }
-
-    fn put_marker(&mut self, seat: Uuid, marker: Marker) -> Outcome {
         let seat = self.seat(seat)?;
         if seat.markers.len() >= MOST_MARKERS {
             return Err(Rejection::TooManyMarkers);
@@ -88,18 +112,19 @@ impl Table<'_, '_> {
         Ok(())
     }
 
-    pub(super) fn move_marker(&mut self, marker: Uuid, seat: Uuid) -> Outcome {
-        self.seat(seat)?;
-        let marker = self.take_marker(marker)?;
-        self.put_marker(seat, marker)
+    pub(super) fn marker(&mut self, id: Uuid) -> Result<&mut Marker, Rejection> {
+        let seats = self.game.seats.iter_mut();
+        seats
+            .flat_map(|seat| &mut seat.markers)
+            .find(|marker| marker.id == id)
+            .ok_or(Rejection::NoSuchMarker)
     }
 
-    pub(super) fn take_marker(&mut self, marker: Uuid) -> Result<Marker, Rejection> {
+    pub(super) fn remove_marker(&mut self, id: Uuid) -> Outcome {
+        self.marker(id)?;
         for seat in &mut self.game.seats {
-            if let Some(at) = seat.markers.iter().position(|one| one.id == marker) {
-                return Ok(seat.markers.remove(at));
-            }
+            seat.markers.retain(|marker| marker.id != id);
         }
-        Err(Rejection::NoSuchMarker)
+        Ok(())
     }
 }

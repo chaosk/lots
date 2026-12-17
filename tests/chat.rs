@@ -125,7 +125,7 @@ fn mentions(live: &Live, text: &str) -> bool {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn players_write_to_everyone_to_storytellers_and_to_those_beside_them() {
+async fn players_write_to_everyone_to_storytellers_and_to_each_other() {
     let app = TestApp::start().await;
     let ada = app.signed_in("Ada").await;
     let code = ada.start_session().await;
@@ -139,16 +139,17 @@ async fn players_write_to_everyone_to_storytellers_and_to_those_beside_them() {
         cy.open(&code).await,
         dee.open(&code).await,
     );
-    // Bo and Cy sit beside each other, and Dee beside nobody.
     let (one, two) = (bo.sit("P1").await, cy.sit("P2").await);
     dee.sit("P4").await;
-    let eli = app.signed_in("Eli").await;
+    let (eli, eli_id) = app.member("Eli", "eli@example.com").await;
     let mut spectator = eli.open(&code).await;
-    bo.sees(|view| matches!(view, View::Player(view) if !view.beside.is_empty()))
-        .await;
-    let beside: Vec<_> = bo.player().beside.iter().map(|one| one.person).collect();
-    assert_eq!(beside, [cy_id]);
-    assert!(dee.player().beside.is_empty());
+    // Everyone who plays, wherever they sit.
+    for (live, others) in [(&mut bo, [cy_id, dee_id]), (&mut dee, [bo_id, cy_id])] {
+        live.sees(|view| matches!(view, View::Player(view) if view.fellows.len() == 2))
+            .await;
+        let fellows = live.player().fellows.iter().map(|one| one.person);
+        assert_eq!(fellows.collect::<Vec<_>>(), others);
+    }
 
     let accepted = |told| assert!(matches!(told, Told::Accepted { .. }), "{told:?}");
     let refused = |told| assert!(matches!(told, Told::Rejected { .. }), "{told:?}");
@@ -157,8 +158,8 @@ async fn players_write_to_everyone_to_storytellers_and_to_those_beside_them() {
     accepted(say_to(&mut bo, with(cy_id), "Just us two").await);
     accepted(say_to(&mut bo, Talk::Storytellers, "A question").await);
     accepted(say_to(&mut board, with(bo_id), "An answer").await);
-    refused(say_to(&mut dee, with(bo_id), "Psst").await);
-    refused(say_to(&mut bo, with(dee_id), "Psst").await);
+    refused(say_to(&mut bo, with(eli_id), "Psst").await);
+    refused(say_to(&mut bo, with(bo_id), "Psst").await);
     refused(say_to(&mut spectator, Talk::Everyone, "Psst").await);
     refused(say_to(&mut spectator, Talk::Storytellers, "Psst").await);
     refused(say_to(&mut spectator, with(bo_id), "Psst").await);
@@ -225,6 +226,10 @@ async fn players_write_to_everyone_to_storytellers_and_to_those_beside_them() {
     let mut again = ada.open(&code).await;
     while !again.hears_nothing().await {}
     assert_eq!(all_said(&again), asked);
+    // Two who sit apart can write to each other too.
+    accepted(say_to(&mut dee, with(bo_id), "Over here").await);
+    while !bo.hears_nothing().await {}
+    assert!(mentions(&bo, "Over here"));
     let mut again = eli.open(&code).await;
     while !again.hears_nothing().await {}
     assert!(all_said(&again).is_empty());

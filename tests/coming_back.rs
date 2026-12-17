@@ -39,6 +39,7 @@ async fn a_player_comes_back_to_their_seat_and_screen() {
     board.play_to_day().await;
     let mut there = bo.open(&code).await;
     let seat = there.sit("P1").await;
+    // They sat down after characters were assigned.
     board.tell(Command::SendCharacters).await;
     there
         .sees(|view| matches!(view, View::Player(view) if view.own.character.is_some()))
@@ -131,10 +132,13 @@ async fn a_vote_runs_by_itself_and_waits_for_storytellers() {
     let nomination = board.board.votes[0].id;
     board.tell(start(nomination)).await;
     there.tell(Command::RaiseHand { raised: true }).await;
+    // Everyone is asked, and then it waits for the storyteller.
     board
-        .sees(|view| matches!(view, View::Storyteller(board) if board.votes[0].state == VoteState::Closed))
+        .sees(|view| matches!(view, View::Storyteller(board) if board.votes[0].pointer.as_ref().is_some_and(|pointer| pointer.is_done())))
         .await;
+    assert_eq!(board.board.votes[0].state, VoteState::Open);
     assert_eq!(board.board.votes[0].voters, [one]);
+    board.tell(Command::CloseVote { nomination }).await;
     there
         .sees(|view| matches!(view, View::Player(view) if view.public.votes[0].state == VoteState::Closed))
         .await;
@@ -156,11 +160,11 @@ async fn a_vote_runs_by_itself_and_waits_for_storytellers() {
         View::Player(view) => view
             .public
             .votes
-            .get(1)?
+            .last()?
             .pointer
             .as_ref()
             .map(|one| one.run),
-        View::Storyteller(board) => board.votes.get(1)?.pointer.as_ref().map(|one| one.run),
+        View::Storyteller(board) => board.votes.last()?.pointer.as_ref().map(|one| one.run),
         View::Spectator(_) => None,
     };
     there
@@ -218,4 +222,41 @@ async fn a_session_passes_on_when_its_owner_is_gone() {
     assert_eq!(cy.delete("/api/me").await.status(), 204);
     assert_eq!(watching.closes().await, closed::GONE);
     assert_eq!(admin.enter(&code).await.status(), 404);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn everyone_sees_the_pronouns_of_who_sits_in_a_seat() {
+    let app = TestApp::start().await;
+    let (ada, bo, cy) = (
+        app.signed_in("Ada").await,
+        app.signed_in("Bo").await,
+        app.signed_in("Cy").await,
+    );
+    let body = json!({ "displayName": "Bo", "pronouns": "they/them" });
+    assert_eq!(bo.patch("/api/me", &body).await.status(), 200);
+    let code = ada.start_session().await;
+    let mut board = ada.open(&code).await;
+    board.seat_players(2).await;
+    let (mut bo, mut cy) = (bo.open(&code).await, cy.open(&code).await);
+    let seat = bo.sit("P1").await;
+    cy.sees(|view| match view {
+        View::Spectator(view) => view.public.seats[0].pronouns.as_deref() == Some("they/them"),
+        _ => false,
+    })
+    .await;
+    board
+        .sees(|view| match view {
+            View::Storyteller(board) => {
+                board.pronouns.len() == 1 && board.pronouns[&seat] == "they/them"
+            }
+            _ => false,
+        })
+        .await;
+    // They belong to the person, not to the seat.
+    bo.tell(Command::LeaveSeat).await;
+    cy.sees(|view| match view {
+        View::Spectator(view) => view.public.seats[0].pronouns.is_none(),
+        _ => false,
+    })
+    .await;
 }

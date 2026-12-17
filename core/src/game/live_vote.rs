@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{Game, Nomination, Outcome, Table, VoteKind, VoteState};
+use super::{Game, Nomination, Outcome, Phase, Table, VoteKind, VoteState};
 use crate::command::Rejection;
 
 const COUNTDOWN_MS: i64 = 3_000;
@@ -58,6 +58,20 @@ impl Pointer {
         self.order[..self.locked].contains(&seat)
     }
 
+    /// Whether it has left everyone.
+    pub fn is_done(&self) -> bool {
+        self.locked == self.order.len()
+    }
+
+    /// How many votes there are up to a place in the order, which then has one.
+    pub fn count_at(&self, seat: Uuid, voters: &[Uuid]) -> Option<usize> {
+        let place = self.order.iter().position(|one| *one == seat)?;
+        let passed = self.order[..=place].iter();
+        voters
+            .contains(&seat)
+            .then(|| passed.filter(|one| voters.contains(one)).count())
+    }
+
     /// Where the pointer is, or nowhere yet during the countdown.
     pub fn place(&self, now: i64) -> Option<usize> {
         let moving = self.elapsed(now) - self.countdown_ms;
@@ -66,6 +80,11 @@ impl Pointer {
 }
 
 impl Nomination {
+    /// Whether everyone has been asked.
+    pub fn is_over(&self) -> bool {
+        self.pointer.as_ref().is_some_and(Pointer::is_done)
+    }
+
     /// Votes that can no longer change, and those that still can.
     pub fn counted(&self) -> (u32, u32) {
         let Some(pointer) = &self.pointer else {
@@ -86,8 +105,10 @@ impl Game {
     pub(crate) fn due(&self) -> Option<i64> {
         let (_, pointer) = self.pointing()?;
         match pointer.run {
-            Run::Running { since } => Some(since + pointer.leaves(pointer.locked)),
-            Run::Paused { .. } => None,
+            Run::Running { since } if !pointer.is_done() => {
+                Some(since + pointer.leaves(pointer.locked))
+            }
+            _ => None,
         }
     }
 
@@ -98,13 +119,13 @@ impl Game {
         }
     }
 
-    /// Locks every choice whose time is up. The vote closes with the last one.
+    /// Locks every choice whose time is up. The vote stays open after the last
+    /// one, for the storyteller to decide what follows.
     pub(crate) fn catch_up(&self, now: i64) -> Option<Self> {
         if self.due()? > now {
             return None;
         }
         let mut game = self.clone();
-        let mut done = None;
         game.change_open_vote(|vote| {
             let Some(pointer) = &mut vote.pointer else {
                 return;
@@ -114,11 +135,7 @@ impl Game {
             {
                 pointer.locked += 1;
             }
-            done = (pointer.locked == pointer.order.len()).then_some(vote.id);
         });
-        if let Some(vote) = done {
-            game.close(vote);
-        }
         Some(game)
     }
 
@@ -126,9 +143,9 @@ impl Game {
     /// stopped doesn't matter.
     pub(crate) fn reopen(&self) -> Option<Self> {
         let (_, pointer) = self.pointing()?;
-        let Run::Running { .. } = pointer.run else {
+        if pointer.is_done() || matches!(pointer.run, Run::Paused { .. }) {
             return None;
-        };
+        }
         let after_ms = match pointer.locked {
             0 => 0,
             locked => pointer.leaves(locked - 1),
@@ -146,16 +163,12 @@ impl Game {
     pub(crate) fn hold(&self, now: i64) -> Option<Self> {
         let caught_up = self.catch_up(now);
         let mut game = caught_up.clone().unwrap_or_else(|| self.clone());
-        let Some((
-            _,
-            Pointer {
-                run: Run::Running { .. },
-                ..
-            },
-        )) = game.pointing()
-        else {
+        let runs = game.pointing().is_some_and(|(_, pointer)| {
+            !pointer.is_done() && matches!(pointer.run, Run::Running { .. })
+        });
+        if !runs {
             return caught_up;
-        };
+        }
         game.change_open_vote(|vote| {
             if let Some(pointer) = &mut vote.pointer {
                 let after_ms = pointer.elapsed(now);
@@ -165,14 +178,25 @@ impl Game {
         Some(game)
     }
 
+    /// A vote while the pointer goes around, and a request for attention otherwise.
     pub(crate) fn raise_hand(&self, seat: Uuid, raised: bool, now: i64) -> Result<Self, Rejection> {
         let mut game = self.catch_up(now).unwrap_or_else(|| self.clone());
-        let (vote, pointer) = game.pointing().ok_or(match self.pointing() {
-            // It has just closed.
-            Some(_) => Rejection::ChoiceLocked,
-            None => Rejection::NotVoting,
-        })?;
-        if pointer.is_locked(seat) {
+        // From the nomination on, a hand is a vote. Before that, it asks to speak.
+        let Some(vote) = game.open_vote() else {
+            if game.phase == Phase::Ended || game.reveal.is_some() {
+                return Err(Rejection::GameEnded);
+            }
+            game.hands.retain(|hand| *hand != seat);
+            if raised {
+                game.hands.push(seat);
+            }
+            return Ok(game);
+        };
+        if vote
+            .pointer
+            .as_ref()
+            .is_some_and(|pointer| pointer.is_locked(seat))
+        {
             return Err(Rejection::ChoiceLocked);
         }
         let sitting = game.seat(seat).ok_or(Rejection::NoSuchSeat)?;
@@ -194,9 +218,10 @@ impl Game {
         if let Some(caught_up) = self.catch_up(now) {
             *self = caught_up;
         }
+        self.hands.retain(|hand| *hand != seat);
         self.change_open_vote(|vote| {
             let pointer = vote.pointer.as_ref();
-            if pointer.is_some_and(|pointer| !pointer.is_locked(seat)) {
+            if pointer.is_none_or(|pointer| !pointer.is_locked(seat)) {
                 vote.voters.retain(|voter| *voter != seat);
             }
         });
@@ -218,8 +243,13 @@ impl Table<'_, '_> {
         let place = order.iter().position(|seat| *seat == nominee);
         order.rotate_left(place.ok_or(Rejection::NoSuchSeat)? + 1);
         let since = self.given.now;
+        // Hands raised since the nomination stay up, and the pointer counts them.
+        // Starting again begins from nothing.
+        self.game.hands.clear();
         let vote = self.open(nomination)?;
-        vote.voters.clear();
+        if vote.pointer.is_some() {
+            vote.voters.clear();
+        }
         vote.pointer = Some(Pointer {
             order,
             countdown_ms: if countdown { COUNTDOWN_MS } else { 0 },
@@ -232,7 +262,11 @@ impl Table<'_, '_> {
 
     fn pointer(&mut self, nomination: Uuid) -> Result<&mut Pointer, Rejection> {
         let vote = self.open(nomination)?;
-        vote.pointer.as_mut().ok_or(Rejection::NoPointer)
+        let pointer = vote.pointer.as_mut().ok_or(Rejection::NoPointer)?;
+        if pointer.is_done() {
+            return Err(Rejection::PointerDone);
+        }
+        Ok(pointer)
     }
 
     pub(super) fn pause_pointer(&mut self, nomination: Uuid) -> Outcome {

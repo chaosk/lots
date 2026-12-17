@@ -2,7 +2,7 @@
 
 mod support;
 
-use lots_core::command::{Command, Rejection, Warning};
+use lots_core::command::{Command, Rejection};
 use lots_core::game::{Run, VoteState};
 use support::{TELLER, Table};
 use uuid::Uuid;
@@ -93,6 +93,25 @@ fn the_pointer_starts_after_the_nominee_and_ends_there() {
 }
 
 #[test]
+fn hands_go_up_from_the_nomination_and_count_once_it_starts() {
+    let mut vote = Vote::new(5);
+    vote.raise(3, true).unwrap();
+    vote.raise(4, true).unwrap();
+    vote.raise(4, false).unwrap();
+    // A vote, not asking to speak.
+    assert!(vote.table.board().hands.is_empty());
+    assert_eq!(vote.voters(), ["P3"]);
+    vote.start();
+    assert_eq!(vote.voters(), ["P3"]);
+    vote.wait(3_000 + 700);
+    // P3's hand is passed and counted.
+    assert_eq!(vote.table.board().votes[0].counted(), (1, 0));
+    // Starting again begins from nothing.
+    vote.start();
+    assert!(vote.voters().is_empty());
+}
+
+#[test]
 fn hands_can_change_until_the_pointer_leaves() {
     let mut vote = Vote::started(5);
     // During the countdown.
@@ -109,10 +128,23 @@ fn hands_can_change_until_the_pointer_leaves() {
     vote.wait(4 * 700 - 1);
     assert_eq!(vote.state(), VoteState::Open);
     vote.wait(1);
+    // Nothing else happens until the storyteller says so.
+    assert_eq!(vote.table.session.due(), None);
+    vote.wait(60_000);
+    assert_eq!(vote.state(), VoteState::Open);
+    assert_eq!(vote.table.session.hold(vote.table.now), None);
+    assert_eq!(vote.table.session.reopen(), None);
+    assert_eq!(vote.raise(2, false), Err(Rejection::ChoiceLocked));
+    let nomination = vote.id;
+    for command in [
+        Command::PausePointer { nomination },
+        Command::ResumePointer { nomination },
+    ] {
+        assert_eq!(vote.table.rejected(command), Rejection::PointerDone);
+    }
+    vote.table.tell(Command::CloseVote { nomination });
     assert_eq!(vote.state(), VoteState::Closed);
     assert_eq!(vote.voters(), ["P2", "P3"]);
-    assert_eq!(vote.table.session.due(), None);
-    assert_eq!(vote.raise(2, false), Err(Rejection::NotVoting));
 }
 
 #[test]
@@ -128,7 +160,6 @@ fn a_hand_that_comes_late_is_told_so_even_before_the_server_wakes() {
 fn the_countdown_can_be_left_out_and_the_pace_has_limits() {
     let mut vote = Vote::new(5);
     let nomination = vote.id;
-    assert_eq!(vote.raise(1, true), Err(Rejection::NotVoting));
     let start = |per_seat_ms| Command::StartPointer {
         nomination,
         per_seat_ms,
@@ -142,8 +173,11 @@ fn the_countdown_can_be_left_out_and_the_pace_has_limits() {
     let pointer = vote.table.board().votes[0].pointer.clone().unwrap();
     assert_eq!(pointer.place(vote.table.now), Some(0));
     assert_eq!(pointer.place(vote.table.now + 1_200), Some(2));
-    vote.wait(2_500);
-    assert_eq!(vote.state(), VoteState::Closed);
+    vote.wait(2_499);
+    let over = |vote: &Vote| vote.table.board().votes[0].is_over();
+    assert!(!over(&vote));
+    vote.wait(1);
+    assert!(over(&vote));
 }
 
 #[test]
@@ -176,9 +210,55 @@ fn starting_again_clears_every_choice() {
     assert!(vote.voters().is_empty());
     vote.raise(3, true).unwrap();
     let nomination = vote.id;
-    vote.table.tell(Command::CancelVote { nomination });
+    vote.table.tell(Command::CloseVote { nomination });
     assert_eq!(vote.table.session.due(), None);
-    assert_eq!(vote.raise(3, true), Err(Rejection::NotVoting));
+    assert!(vote.voters().is_empty(), "nobody was asked");
+}
+
+#[test]
+fn each_vote_counts_as_the_pointer_passes() {
+    let mut vote = Vote::started(5);
+    for player in [3, 5, 2] {
+        vote.raise(player, true).unwrap();
+    }
+    let seen = vote.table.board().votes[0].clone();
+    let pointer = seen.pointer.unwrap();
+    let counts = ["P3", "P4", "P5", "P1", "P2"]
+        .map(|name| pointer.count_at(vote.table.id(name), &seen.voters));
+    assert_eq!(counts, [Some(1), None, Some(2), None, Some(3)]);
+}
+
+#[test]
+fn a_hand_outside_a_vote_only_asks_for_attention() {
+    let mut vote = Vote::new(5);
+    let hands = |vote: &Vote, player: usize| {
+        let names = |id: Uuid| vote.table.session.game.seat(id).unwrap().name.clone();
+        let hands = vote.table.public(vote.people[player - 1]).hands;
+        hands.into_iter().map(names).collect::<Vec<_>>()
+    };
+    // Once someone is nominated, a hand is a vote, also before it starts.
+    vote.raise(3, true).unwrap();
+    vote.raise(4, true).unwrap();
+    vote.raise(3, false).unwrap();
+    assert!(hands(&vote, 1).is_empty(), "a hand is a vote");
+    assert_eq!(vote.voters(), ["P4"]);
+    vote.start();
+    vote.raise(4, true).unwrap();
+    assert!(hands(&vote, 1).is_empty());
+    let nomination = vote.id;
+    vote.table.tell(Command::CloseVote { nomination });
+
+    // At night only the storyteller and that player see it.
+    vote.raise(1, true).unwrap();
+    vote.table.tell(Command::Advance);
+    assert!(hands(&vote, 1).is_empty());
+    vote.raise(5, true).unwrap();
+    assert!(hands(&vote, 1).is_empty());
+    assert_eq!(hands(&vote, 5), ["P5"]);
+    assert_eq!(vote.table.board().hands, [vote.table.id("P5")]);
+    let who = vote.people[4];
+    vote.table.tell_as(who, Command::LeaveSeat);
+    assert!(vote.table.board().hands.is_empty());
 }
 
 #[test]
@@ -197,24 +277,9 @@ fn final_votes_count_once_and_not_for_exiles() {
     vote.raise(3, true).unwrap();
     assert_eq!(vote.raise(4, true), Err(Rejection::NoVoteLeft));
     vote.raise(4, false).unwrap();
-    // A storyteller can, before and after it is locked.
-    let set = |voted| Command::SetVoter {
-        nomination,
-        seat: spent,
-        voted,
-    };
-    assert_eq!(
-        vote.table.insist(set(true)),
-        [Warning::FinalVoteSpent { seat: spent }]
-    );
-    vote.table.tell(set(false));
-    vote.wait(5_000);
-    assert_eq!(
-        vote.table.insist(set(true)),
-        [Warning::FinalVoteSpent { seat: spent }]
-    );
     vote.wait(60_000);
-    assert_eq!(vote.voters(), ["P3", "P4"]);
+    vote.table.tell(Command::CloseVote { nomination });
+    assert_eq!(vote.voters(), ["P3"]);
     assert!(vote.table.seat("P3").final_vote_spent);
 
     vote.table.add_traveller("Tess");
@@ -282,7 +347,7 @@ fn without_storytellers_a_vote_holds_where_it_was() {
     );
     assert_eq!(vote.voters(), ["P3"]);
     assert_eq!(vote.table.session.hold(vote.table.now + 9), None);
-    // A storyteller can't raise a hand, only record votes.
+    // A storyteller has no hand to raise.
     let raise = Command::RaiseHand { raised: true };
     assert_eq!(vote.table.rejected_as(TELLER, raise), Rejection::NotAllowed);
 }

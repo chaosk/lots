@@ -13,13 +13,12 @@ Decisions from features 001 to 003 still apply.
 
 ## Saving messages
 
-- **Decision**: The current night's messages are saved in the session's state. When the next night begins,
-  they move to a history table in the same transaction. Storytellers load earlier nights when they
-  open the history.
-- **Rationale**: The state stays small however long the game is, and going back to the night within the
-  return window needs nothing special.
-- **Alternatives considered**: Everything in the state (it grows all game); everything in a table (two
-  places to keep in step during the night).
+- **Decision**: All messages of the game are saved in the session's state. The board shows only the newest
+  night that has any, and storytellers request the others when they want to look back.
+- **Rationale**: A long game has perhaps a hundred short messages, which is little next to the rest. Views
+  stay small, and deleting a session, a game or an account needs nothing special.
+- **Alternatives considered**: A history table (planned at first: more to keep in step, for nothing that
+  anyone would notice); sending every night with each view (every vote would send them all again).
 
 ## Hiding other recipients
 
@@ -41,12 +40,12 @@ Decisions from features 001 to 003 still apply.
 ## Board copies
 
 - **Decision**: A copy is its own small format, filled in field by field: seat names, characters, sides, life
-  and markers. The browser builds it, and the server checks its shape and size.
+  and reminder tokens. The browser builds it, and the server checks its shape and size.
 - **Rationale**: Anything not chosen is never part of the copy. Deleting fields from the real board
   could miss one.
 
 ## Notifications
 
-- **Decision**: Only inside the LOTS page, without sound unless turned on for that browser. The page
+- **Decision**: Only inside the LOTS page, without sound. The page
   title does not change, and no system notifications are used.
 - **Rationale**: Sound reaches the voice call, and titles and pop-ups show in shared screens and streams.

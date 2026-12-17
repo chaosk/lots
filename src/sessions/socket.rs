@@ -17,8 +17,8 @@ use crate::accounts::origin;
 use crate::error::Result;
 use crate::serve::Web;
 
-/// Far more than any command needs.
-const LARGEST_MESSAGE: usize = 16 * 1024;
+/// Far more than any command needs. A copy of the board is the largest.
+const LARGEST_MESSAGE: usize = 64 * 1024;
 /// How many messages may come at once, and how soon there can be another.
 const BURST: u32 = 30;
 const ANOTHER_AFTER: Duration = Duration::from_millis(100);

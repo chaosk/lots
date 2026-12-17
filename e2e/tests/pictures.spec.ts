@@ -2,7 +2,7 @@
 // specs/003-remote-sessions.
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
-import { createSession, deal, member, PACK, addPlayers, seat, SCRIPT, showTab, sitDown } from "./board";
+import { PACK, SCRIPT, addPlayers, createSession, deal, member, seat, setCharacter, showTab, sitDown } from "./board";
 import { expect, test } from "./support";
 
 const SEATS = ["Seat 1", "Seat 2", "Cy", "Dee", "Eli", "Fen", "Gus", "Hal"];
@@ -58,17 +58,15 @@ test("each picture is asked for once, on entering, and never again", async ({ pa
   expect(new Set(entering).size).toBe(entering.length);
 
   await deal(page);
-  await page.getByRole("button", { name: "Send characters to players" }).click();
   await expect(seat(ada, "Ada")).toHaveAttribute("aria-label", /^Ada, your seat, \w/);
   await expect(seat(ada, "Ada").locator("img")).toBeVisible();
   // Whatever they look at or believe afterwards.
   await ada.keyboard.press("c");
-  await seat(ada, "Hal").click();
-  const choice = ada.getByRole("complementary", { name: "Controls" }).getByLabel("Character");
   for (const name of ["Cook", "Diver", "Saboteur"]) {
-    await choice.selectOption({ label: name });
+    await setCharacter(ada, "Hal", name);
     await expect(seat(ada, "Hal").locator("img")).toHaveJSProperty("complete", true);
   }
+  await ada.keyboard.press("Escape");
   // Becoming a spectator draws everything again.
   await seat(ada, "Ada").click();
   await ada.getByRole("button", { name: "Leave your seat" }).click();

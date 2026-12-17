@@ -6,16 +6,12 @@ use lots_core::command::{Command, Rejection, Warning};
 use lots_core::content::Side;
 use lots_core::game::Phase;
 use lots_core::session::Session;
-use support::{TELLER, Table, step};
+use support::{TELLER, Table};
 
 #[test]
 fn going_back_returns_the_phase_as_it_was_left() {
     let mut table = Table::dealt(8);
     table.tell(Command::Advance);
-    table.tell(Command::TickStep {
-        step: step("dusk", None),
-        done: true,
-    });
     table.tell(Command::Advance);
     table.vote("P1", "P2", 5);
     let day = table.board();
@@ -37,19 +33,14 @@ fn going_back_returns_the_phase_as_it_was_left() {
 }
 
 #[test]
-fn going_back_to_the_night_returns_its_ticks_and_drops_the_days_votes() {
+fn going_back_to_the_night_drops_the_days_votes() {
     let mut table = Table::dealt(8);
     table.tell(Command::Advance);
-    table.tell(Command::TickStep {
-        step: step("dusk", None),
-        done: true,
-    });
     table.tell(Command::Advance);
     table.vote("P1", "P2", 5);
     table.mark("P3");
     table.tell(Command::GoBack);
     let board = table.board();
-    assert!(board.night[0].done);
     assert!(board.votes.is_empty());
     assert!(table.seat("P3").dead, "changes to players are kept");
 }
@@ -173,8 +164,8 @@ fn one_acknowledged_warning_does_not_cover_another() {
         nominator: one,
         nominee: two,
     };
-    let some = [Warning::DeadNominator { seat: one }];
+    let some = [Warning::HasNominated { seat: one }];
     assert!(table.ask(TELLER, &command, &some).is_err());
     assert_eq!(table.session.game, before);
-    assert_eq!(table.insist(command).len(), 3);
+    assert_eq!(table.insist(command).len(), 2);
 }

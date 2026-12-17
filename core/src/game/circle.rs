@@ -2,7 +2,7 @@
 
 use uuid::Uuid;
 
-use super::{MOST_SEATS, Outcome, Phase, Seat, Table};
+use super::{Before, MOST_SEATS, Outcome, Phase, Seat, Table};
 use crate::command::{Rejection, Warning};
 
 const NAME_LONGEST: usize = 40;
@@ -22,10 +22,15 @@ fn numbered(number: usize) -> String {
     format!("Seat {number}")
 }
 
+/// The number in such a name.
+fn number(name: &str) -> Option<usize> {
+    (1..=MOST_SEATS + 1).find(|number| name == numbered(*number))
+}
+
 impl Seat {
     /// Whether it has someone's name, and not only a number.
     pub fn is_named(&self) -> bool {
-        (1..=MOST_SEATS + 1).all(|number| self.name != numbered(number))
+        number(&self.name).is_none()
     }
 }
 
@@ -59,13 +64,31 @@ impl Table<'_, '_> {
     pub(super) fn remove_seat(&mut self, seat: Uuid) -> Outcome {
         let at = self.place(seat)?;
         let seat = self.game.seats.remove(at);
+        let number = number(&seat.name).unwrap_or(at + 1);
         self.forget(seat);
+        self.close_gap(number);
         Ok(())
+    }
+
+    /// Numbers the seats without a name on from one that is gone, unless another
+    /// one has its number.
+    fn close_gap(&mut self, gone: usize) {
+        let seats = &mut self.game.seats;
+        if seats.iter().any(|seat| number(&seat.name) == Some(gone)) {
+            return;
+        }
+        for seat in seats {
+            if let Some(number) = number(&seat.name).filter(|number| *number > gone) {
+                seat.name = numbered(number - 1);
+            }
+        }
     }
 
     /// Lets go of a seat that has left, and keeps its name for the history.
     fn forget(&mut self, seat: Seat) {
         self.game.assigned.remove(&seat.id);
+        self.game.hands.retain(|hand| *hand != seat.id);
+        self.game.marked = self.game.marked.filter(|marked| *marked != seat.id);
         if self.game.phase != Phase::Setup {
             self.game.gone.insert(seat.id, seat.name);
         }
@@ -114,6 +137,9 @@ impl Table<'_, '_> {
         }
         for seat in std::mem::take(&mut self.game.seats) {
             self.forget(seat);
+        }
+        if self.game.before == Before::Prepared {
+            self.game.before = Before::Day;
         }
         Ok(())
     }

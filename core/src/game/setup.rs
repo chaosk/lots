@@ -2,7 +2,7 @@
 
 use uuid::Uuid;
 
-use super::{MOST_SEATS, Outcome, Phase, Table};
+use super::{Before, MOST_SEATS, Outcome, Phase, Table};
 use crate::command::{Rejection, Warning};
 use crate::content::{Side, TeamKind};
 
@@ -132,6 +132,7 @@ impl Table<'_, '_> {
             seat.character = character;
         }
         self.game.bluffs.clear();
+        self.game.before = Before::Prepared;
         Ok(())
     }
 
@@ -168,7 +169,8 @@ impl Table<'_, '_> {
     }
 
     /// A traveller's character makes it a traveller's seat, and any other character, or
-    /// none, makes it an ordinary one.
+    /// none, makes it an ordinary one. Until the first night, ordinary characters only
+    /// come from assigning them.
     pub(super) fn set_character(&mut self, seat: Uuid, character: Option<&str>) -> Outcome {
         let traveller = match character.map(|character| self.content.kind_of(character)) {
             None | Some(Some(TeamKind::Player)) => false,
@@ -185,9 +187,11 @@ impl Table<'_, '_> {
             // The vote would be of the wrong kind.
             return Err(Rejection::VoteOpen);
         }
-        if character.is_some() && !traveller && !dealt && in_setup {
+        if in_setup && !traveller && !dealt && character.is_some() {
             return Err(Rejection::NotDealt);
         }
+        // After assigning, the storyteller can still change them. Players keep
+        // what they were shown.
         found.traveller = traveller;
         found.character = character.map(str::to_string);
         if turns {

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { addPlayers, circle, createSession, deal, EIGHT, member, nominate, openVote, sessionFor, seat, showTab } from "./board";
+import { addPlayers, addReminder, choose, circle, createSession, deal, EIGHT, member, nominate, sessionFor, seat, showTab } from "./board";
 import { expect, expectAccessible, tabTo, test } from "./support";
 
 const SIZES = [
@@ -38,7 +38,7 @@ test.describe("at every size", () => {
     await check(page);
     await seat(page, "Cy").click();
     await check(page);
-    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await page.keyboard.press("Escape");
     for (const tab of ["Mutators", "Game"] as const) {
       await showTab(page, tab);
       await check(page);
@@ -63,25 +63,31 @@ test.describe("at every size", () => {
     await page.getByRole("button", { name: "Go to night" }).click();
     await expect(page.getByRole("button", { name: "Go to day" })).toBeVisible();
     await check(page);
-    await seat(page, "Cy").click();
-    await page.getByRole("button", { name: "Watched Lampkeeper" }).click();
-    await page.getByRole("button", { name: "Mark dead" }).click();
+    await addReminder(page, "Cy", /Watched Lampkeeper$/);
+    await check(page);
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Mark dead: Cy" }).click();
     await expect(page.getByRole("region", { name: "Cause of death" })).toBeVisible();
-    await page.getByText("Character, side and final vote").click();
     await check(page);
+    await page.getByRole("button", { name: "Skip" }).click();
+    await choose(page, "Dee");
+    await page.getByRole("button", { name: "Add a reminder token to Dee" }).click();
+    await check(page);
+    await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Go to day" }).click();
-    await page.getByRole("button", { name: "Announce Cy" }).click();
-    await openVote(page, "Ada", "Bo");
-    await seat(page, "Cy").click();
-    await expect(seat(page, "Cy")).toHaveAttribute("aria-label", /, voting/);
-    await page.getByLabel("Start a timer").selectOption({ label: "2 min" });
+    await page.getByRole("button", { name: "Announce death: Cy" }).click();
+    await choose(page, "Ada");
     await check(page);
-    await page.getByRole("button", { name: "Close the vote" }).click();
+    await seat(page, "Bo").click();
+    await page.getByLabel("Start a timer").selectOption({ label: "2 min" });
+    await page.getByRole("button", { name: "Start", exact: true }).click();
+    await check(page);
+    await page.getByRole("button", { name: "Close", exact: true }).click();
     await nominate(page, "Ada", "Dee");
     await expect(page.getByRole("button", { name: "Do it anyway" })).toBeVisible();
     await check(page);
     await page.getByRole("button", { name: "Do it anyway" }).click();
-    await page.getByRole("button", { name: "Cancel it" }).click();
+    await page.getByRole("button", { name: "Close", exact: true }).click();
     await page.getByRole("button", { name: "Votes", exact: true }).click();
     await check(page);
     await page.keyboard.press("Escape");
@@ -91,7 +97,7 @@ test.describe("at every size", () => {
     await page.getByRole("button", { name: "Evil won" }).click();
     await page.getByRole("button", { name: "Reveal Bo" }).click();
     await check(page);
-    await page.getByRole("button", { name: "Show everything and end the game" }).click();
+    await page.getByRole("button", { name: "End game" }).click();
     await expect(page.getByRole("heading", { name: "The game has ended" })).toBeVisible();
     await check(page);
   });
@@ -134,10 +140,9 @@ test("a game is set up with only a keyboard", async ({ page, address, browserNam
   await press("Assign characters");
   await press("Go to night");
   await expect(page.getByRole("button", { name: "Go to day" })).toBeVisible();
-  await press(/^Bo,/);
-  await press("Mark dead");
+  await press("Mark dead: Bo");
   await press("Skip");
   await press("Go to day");
-  await press("Announce Bo's death");
-  await expect(page.getByText("4 of 5 players alive")).toBeVisible();
+  await press("Announce death: Bo");
+  await expect(page.locator(".standing")).toContainText("4/5 alive");
 });

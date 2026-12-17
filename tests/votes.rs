@@ -19,19 +19,24 @@ const SESSIONS: usize = 25;
 /// whether they are sure.
 const VOTES: usize = 4;
 
-fn votes(view: &View) -> &[Nomination] {
-    match view {
-        View::Storyteller(board) => &board.votes,
-        View::Player(view) => &view.public.votes,
-        View::Spectator(view) => &view.public.votes,
-    }
+/// The vote that the player in this place asked for. Each asks for one, and only
+/// storytellers are sent those from before the newest.
+fn vote_of(view: &View, place: usize) -> Option<&Nomination> {
+    let (votes, seat) = match view {
+        View::Storyteller(board) => (&board.votes, board.seats.get(place)?.id),
+        View::Player(view) => (&view.public.votes, view.public.seats.get(place)?.id),
+        View::Spectator(view) => (&view.public.votes, view.public.seats.get(place)?.id),
+    };
+    votes.iter().find(|vote| vote.nominator == seat)
 }
 
 /// Who voted, once this vote is over.
 async fn result(live: &mut Live, vote: usize) -> Vec<Uuid> {
-    let over = |view: &View| matches!(votes(view).get(vote), Some(vote) if vote.state == VoteState::Closed);
+    let over =
+        |view: &View| vote_of(view, vote).is_some_and(|vote| vote.state == VoteState::Closed);
     live.sees(over).await;
-    let mut voters = votes(live.view.as_ref().unwrap())[vote].voters.clone();
+    let seen = vote_of(live.view.as_ref().unwrap(), vote);
+    let mut voters = seen.unwrap().voters.clone();
     voters.sort();
     voters
 }
@@ -56,11 +61,11 @@ async fn vote(
     mut delays: Delays,
     slowest: u64,
     together: Arc<Barrier>,
+    finished: Arc<Barrier>,
 ) -> Vec<(Vec<Uuid>, bool)> {
     let mut seen = Vec::new();
     for vote in 0..VOTES {
-        let started =
-            |view: &View| matches!(votes(view).get(vote), Some(vote) if vote.pointer.is_some());
+        let started = |view: &View| vote_of(view, vote).is_some_and(|vote| vote.pointer.is_some());
         live.sees(started).await;
         let mut counts = false;
         loop {
@@ -73,6 +78,8 @@ async fn vote(
             }
             counts = raised;
         }
+        // Once the vote is closed, a raised hand only asks to speak.
+        finished.wait().await;
         seen.push((result(&mut live, vote).await, counts));
         together.wait().await;
     }
@@ -98,6 +105,8 @@ async fn every_screen_ends_with_the_same_choices() {
         assert_eq!(seats.len(), players.len());
         // The next vote waits for presses that came too late for this one.
         let together = Arc::new(Barrier::new(players.len() + 1));
+        // The storyteller closes it once nobody can change their vote.
+        let finished = Arc::new(Barrier::new(players.len() + 1));
         let mut voting = JoinSet::new();
         for (at, player) in players.iter().enumerate() {
             let mut live = player.open(&code).await;
@@ -106,8 +115,11 @@ async fn every_screen_ends_with_the_same_choices() {
             let seat = seats[at];
             // From a good connection to a very bad one.
             let slowest = 50 + 200 * at as u64;
-            let together = together.clone();
-            voting.spawn(async move { (seat, vote(live, delays, slowest, together).await) });
+            let (together, finished) = (together.clone(), finished.clone());
+            voting.spawn(async move {
+                let seen = vote(live, delays, slowest, together, finished).await;
+                (seat, seen)
+            });
         }
         let mut watching = jo.open(&code).await;
         sessions.spawn(async move {
@@ -124,6 +136,18 @@ async fn every_screen_ends_with_the_same_choices() {
                     countdown: false,
                 };
                 board.tell(start).await;
+                // Once everyone has been asked, the storyteller closes it.
+                let asked = |view: &View| match view {
+                    View::Storyteller(board) => board.votes[vote]
+                        .pointer
+                        .as_ref()
+                        .is_some_and(|pointer| pointer.is_done()),
+                    _ => false,
+                };
+                board.sees(asked).await;
+                finished.wait().await;
+                let nomination = board.board.votes[vote].id;
+                board.tell(Command::CloseVote { nomination }).await;
                 right.push(result(&mut board, vote).await);
                 assert_eq!(result(&mut watching, vote).await, right[vote]);
                 together.wait().await;

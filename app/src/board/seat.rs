@@ -1,47 +1,152 @@
-//! One seat: life and death, markers, votes and corrections.
+//! One seat: what opens beside its token, and its details while the circle is
+//! being arranged.
 
-use leptos::html::Input;
+use leptos::html::{Input, Section};
 use leptos::prelude::*;
 use lots_types::sessions::command::Command;
-use lots_types::sessions::content::TeamKind;
-use lots_types::sessions::game::{Change, Phase};
+use lots_types::sessions::content::Side;
 use uuid::Uuid;
+use wasm_bindgen::JsCast;
+use wasm_bindgen::closure::Closure;
 
+use super::art::{Icon, Small};
 use super::chat::WriteTo;
-use super::desk::{Desk, Nominating, side, side_name, side_value, sides};
-use super::faces::Pin;
-use super::fields::{Check, Choose, Select, options, with_none};
-use super::markers::{Cause, Markers};
-use super::own::{Beliefs, LeaveSeat};
+use super::desk::{Desk, find, side_name};
+use super::fields::{Choose, options};
+use super::motion::linger;
+use super::night::WriteAtNight;
 use super::pairs::PairsWith;
-use super::seen::Kind;
 use crate::pages::typed;
 
+/// Whether the screen is as narrow as a phone's, where the popover is a sheet at
+/// the bottom. The styles have the same width.
+#[derive(Clone, Copy)]
+pub struct Phone(ReadSignal<bool>);
+
+impl Phone {
+    pub fn watch() -> Self {
+        let (narrow, set) = signal(false);
+        Effect::new(move |_| {
+            let Ok(Some(query)) = window().match_media("(max-width: 40rem)") else {
+                return;
+            };
+            set.set(query.matches());
+            let changed = query.clone();
+            let follow = Closure::<dyn FnMut()>::new(move || set.set(changed.matches()));
+            query.set_onchange(Some(follow.as_ref().unchecked_ref()));
+            follow.forget();
+        });
+        Self(narrow)
+    }
+}
+
+/// What can be known and done about a seat, next to its token. By day, the other
+/// tokens are for whom this player nominates. Only one of the two places has it.
 #[component]
-pub fn SeatPanel() -> impl IntoView {
+pub fn Popover(id: Uuid, #[prop(optional)] sheet: bool) -> impl IntoView {
     let desk: Desk = expect_context();
-    // Someone who has left has nothing to look at.
-    Effect::new(move |_| {
-        let gone = desk
-            .chosen
-            .get()
-            .is_some_and(|id| desk.seat(id).get().is_none());
-        if gone {
-            desk.chosen.set(None);
-        }
-    });
-    move || desk.chosen.get().map(|id| view! { <Details id/> })
+    let phone = use_context::<Phone>().map(|phone| phone.0);
+    let here = move || phone.map_or(!sheet, |phone| phone.get() == sheet);
+    let open = Signal::derive(move || desk.chosen.get() == Some(id) && !desk.arranges() && here());
+    let shown = linger(open);
+    view! {
+        <Show when=move || shown.get()>
+            <About id open/>
+        </Show>
+    }
+}
+
+/// On a phone, the chosen seat's popover is a sheet at the bottom of the
+/// screen instead, so that it doesn't cover the other seats.
+#[component]
+pub fn Sheet() -> impl IntoView {
+    let desk: Desk = expect_context();
+    let chosen = Memo::new(move |_| desk.chosen.get().filter(|_| !desk.arranges()));
+    move || {
+        chosen.get().map(|id| {
+            view! {
+                <div class="seat-sheet">
+                    <Popover id sheet=true/>
+                </div>
+            }
+        })
+    }
 }
 
 #[component]
-fn Details(id: Uuid) -> impl IntoView {
+fn About(id: Uuid, open: Signal<bool>) -> impl IntoView {
     let desk: Desk = expect_context();
     let seat = desk.seat(id);
-    let character = Memo::new(move |_| {
-        let content = desk.content();
-        content.character(&seat.get()?.character?).cloned()
+    // While it goes away, it keeps what it showed.
+    let nominates = Memo::new(move |was: Option<&bool>| {
+        if open.get() {
+            desk.nominates() == Some(id)
+        } else {
+            was.copied().unwrap_or(false)
+        }
     });
-    let about = move || {
+    let nominate = move |_| {
+        desk.chosen.set(None);
+        desk.send(Command::Nominate {
+            nominator: id,
+            nominee: id,
+        });
+    };
+    let element = NodeRef::<Section>::new();
+    Effect::new(move |_| {
+        if let Some(element) = element.get() {
+            // So that the keyboard goes on from here. The token keeps its ring.
+            let _ = element.focus();
+        }
+    });
+    let own = desk.own_seat();
+    let mine = Memo::new(move |_| own.get() == Some(id));
+    let ended = Memo::new(move |_| desk.ended());
+    view! {
+        <section
+            class="popover"
+            class:going=move || !open.get()
+            inert=move || !open.get()
+            aria-label=move || desk.name(id)
+            tabindex="-1"
+            node_ref=element
+        >
+            <PairsWith character=Signal::derive(move || seat.get()?.character)/>
+            <Show when=move || nominates.get()>
+                <p class="asks" role="status">"Select whom they nominate"</p>
+            </Show>
+            <fieldset disabled=move || !desk.live()>
+                <Show when=move || !ended.get() && (desk.runs() || desk.plays())>
+                    <Changes id/>
+                </Show>
+                <Show when=move || nominates.get()>
+                    <button type="button" class="quiet" on:click=nominate>
+                        "Nominate self"
+                    </button>
+                </Show>
+                {desk.runs().then(|| view! { <WriteAtNight seat=id/> })}
+                <WriteTo seat=id/>
+                <Show when=move || mine.get()>
+                    <button
+                        type="button"
+                        class="danger"
+                        on:click=move |_| desk.send(Command::LeaveSeat)
+                    >
+                        "Leave your seat"
+                    </button>
+                </Show>
+            </fieldset>
+        </section>
+    }
+}
+
+/// What else there is to say about a character: whose side it is on, and what it
+/// was before.
+#[component]
+fn Known(id: Uuid) -> impl IntoView {
+    let desk: Desk = expect_context();
+    let seat = desk.seat(id);
+    move || {
         let seat = seat.get()?;
         let mut words = Vec::new();
         if seat.traveller {
@@ -54,259 +159,109 @@ fn Details(id: Uuid) -> impl IntoView {
         {
             words.push(format!("started as {}", desk.character_name(&dealt)));
         }
-        if seat.dead {
-            let vote = if seat.final_vote_spent {
-                "used"
-            } else {
-                "left"
-            };
-            words.push(format!("dead, final vote {vote}"));
-        }
         Some(words.join(" · "))
+    }
+}
+
+/// A character and a side. A storyteller decides them, and a player notes what
+/// they were told or believe.
+#[component]
+fn Changes(id: Uuid) -> impl IntoView {
+    let desk: Desk = expect_context();
+    let own = desk.own_seat();
+    let seat = desk.part(move |board| {
+        let seat = find(board, id)?;
+        Some((seat.traveller, seat.character.is_some(), seat.alignment))
+    });
+    let mine = move || own.get() == Some(id);
+    let traveller = move || seat.get().is_some_and(|(traveller, ..)| traveller);
+    let side = move || seat.get().and_then(|(.., side)| side);
+    let text = move || match (desk.runs() || mine(), seat.get()) {
+        (true, Some((_, true, _))) => "Change character",
+        (true, _) => "Choose a character",
+        (false, _) => "Change the character",
     };
-    let phase = desk.phase();
-    let ended = Memo::new(move |_| desk.ended());
-    let traveller = Memo::new(move |_| seat.get().is_some_and(|seat| seat.traveller));
-    let by_day = move || matches!(phase.get(), Phase::Day { .. });
+    let press = move |pressed: Side| {
+        // Pressing the one it is takes it back, where nobody has to have one.
+        let now = untrack(side);
+        let clears = !desk.runs() || untrack(traveller);
+        let alignment = (now != Some(pressed) || !clears).then_some(pressed);
+        desk.send(if desk.runs() {
+            Command::SetAlignment {
+                seat: id,
+                alignment,
+            }
+        } else if untrack(mine) {
+            Command::SetOwnAlignment { alignment }
+        } else {
+            let board = untrack(|| desk.board());
+            let seat = find(&board, id);
+            // Everyone knows what a traveller is.
+            let guess = seat.filter(|seat| !seat.traveller);
+            Command::Suspect {
+                seat: id,
+                character: guess.and_then(|seat| seat.character.clone()),
+                alignment,
+            }
+        });
+    };
+    let choice = move |which: Side| {
+        view! {
+            <button
+                type="button"
+                aria-pressed=move || (side() == Some(which)).to_string()
+                on:click=move |_| press(which)
+            >
+                {side_name(which)}
+            </button>
+        }
+    };
+    view! {
+        // Everyone knows what a traveller is.
+        <Show when=move || desk.runs() || !traveller()>
+            <button
+                type="button"
+                class="quiet"
+                on:click=move |_| desk.changing.set(Some(id))
+            >
+                {text}
+            </button>
+        </Show>
+        <div class="switch" role="group" aria-label="Alignment">
+            {choice(Side::Good)} {choice(Side::Evil)}
+        </div>
+    }
+}
+
+/// A seat's details in the controls, while the circle is being arranged.
+#[component]
+pub fn SeatPanel() -> impl IntoView {
+    let desk: Desk = expect_context();
+    move || desk.chosen.get().map(|id| view! { <Details id/> })
+}
+
+#[component]
+fn Details(id: Uuid) -> impl IntoView {
+    let desk: Desk = expect_context();
+    let character = desk.part(move |board| find(board, id)?.character.clone());
     view! {
         <header class="seat-head">
-            <h2>{move || seat.get().map(|seat| seat.name)}</h2>
+            <h2>{move || desk.name(id)}</h2>
             <button type="button" class="quiet" on:click=move |_| desk.chosen.set(None)>
                 "Close"
             </button>
         </header>
-        <Show when=move || desk.arranges()>
-            <Place id/>
-        </Show>
         <p>
-            <strong>{move || character.get().map(|character| character.name)}</strong>
+            <strong>
+                {move || character.get().map(|character| desk.character_name(&character))}
+            </strong>
             " "
-            {about}
+            <Known id/>
         </p>
-        <p class="note">{move || character.get().map(|character| character.ability)}</p>
-        <PairsWith character=Signal::derive(move || seat.get()?.character)/>
-        <WriteTo seat=id/>
-        {move || match desk.kind {
-            _ if ended.get() => view! { <Afterwards id/> }.into_any(),
-            Kind::Storyteller => {
-                view! {
-                    <Life id/>
-                    <Cause seat=id/>
-                    <Show when=by_day>
-                        <ByDay id/>
-                    </Show>
-                    <Markers seat=id/>
-                    <Corrections id/>
-                    <Show when=move || traveller.get() && !desk.arranges()>
-                        <Remove id/>
-                    </Show>
-                }
-                    .into_any()
-            }
-            Kind::Player => view! { <Beliefs id/> }.into_any(),
-            Kind::Watcher => view! { <Pins id/> }.into_any(),
-            Kind::Spectator => ().into_any(),
-        }}
-    }
-}
-
-/// Markers to look at.
-#[component]
-fn Pins(id: Uuid) -> impl IntoView {
-    let desk: Desk = expect_context();
-    let seat = desk.seat(id);
-    let pins = move || {
-        let markers = seat.get().map(|seat| seat.markers);
-        let markers = markers.unwrap_or_default().into_iter();
-        markers
-            .map(|marker| view! { <Pin says=marker.says/> })
-            .collect_view()
-    };
-    view! { <div class="labels">{pins}</div> }
-}
-
-/// What is left to see and do once the game has ended.
-#[component]
-fn Afterwards(id: Uuid) -> impl IntoView {
-    let desk: Desk = expect_context();
-    let own = desk.own_seat();
-    view! {
-        <Pins id/>
-        <Show when=move || own.get() == Some(id)>
-            <LeaveSeat/>
-        </Show>
-    }
-}
-
-/// The same button marks a death, and afterwards takes it back at night or
-/// announces it by day.
-#[component]
-fn Life(id: Uuid) -> impl IntoView {
-    let desk: Desk = expect_context();
-    let seat = desk.part(move |board| {
-        let seat = super::desk::find(board, id)?;
-        Some((seat.dead, seat.unannounced))
-    });
-    let phase = desk.phase();
-    let at_night = move || matches!(phase.get(), Phase::Night { .. });
-    let main = move || {
-        let (dead, unannounced) = seat.get().unwrap_or_default();
-        match (unannounced, at_night(), dead) {
-            (Some(Change::Death), false, _) => "Announce the death",
-            (Some(Change::Return), false, _) => "Announce the return",
-            (Some(Change::Death), true, _) => "Take the death back",
-            (Some(Change::Return), true, _) => "Take the return back",
-            (None, _, false) => "Mark dead",
-            (None, _, true) => "Bring back to life",
-        }
-    };
-    let act = move |_| {
-        let (dead, unannounced) = seat.get_untracked().unwrap_or_default();
-        let night = matches!(phase.get_untracked(), Phase::Night { .. });
-        desk.cause.set(None);
-        desk.send(match (unannounced.is_some(), night, dead) {
-            (true, false, _) => Command::Announce { seat: id },
-            (true, true, _) => Command::Unmark { seat: id },
-            (false, _, true) => Command::MarkReturn { seat: id },
-            (false, _, false) => {
-                desk.cause.set(night.then_some(id));
-                Command::MarkDeath { seat: id }
-            }
-        });
-    };
-    let waiting = move || seat.get().and_then(|(_, unannounced)| unannounced);
-    view! {
-        <div class="actions">
-            <button type="button" on:click=act>{main}</button>
-            <Show when=move || waiting().is_some() && !at_night()>
-                <button
-                    type="button"
-                    class="quiet"
-                    on:click=move |_| desk.send(Command::Unmark { seat: id })
-                >
-                    "Take it back"
-                </button>
-            </Show>
+        <div class="stacked">
+            <Changes id/>
         </div>
-        <p class="note">
-            {move || {
-                waiting()
-                    .map(|_| {
-                        if at_night() {
-                            "Only you see this, until you announce it by day."
-                        } else {
-                            "Only you see this so far."
-                        }
-                    })
-            }}
-        </p>
-    }
-}
-
-#[component]
-fn ByDay(id: Uuid) -> impl IntoView {
-    let desk: Desk = expect_context();
-    // The other seat is selected in the circle.
-    let start = move |nominating| {
-        desk.hide();
-        desk.nominating.set(Some(nominating));
-    };
-    view! {
-        <div class="actions">
-            <button type="button" class="quiet" on:click=move |_| start(Nominating::By(id))>
-                "Nominates…"
-            </button>
-            <button type="button" class="quiet" on:click=move |_| start(Nominating::Whom(id))>
-                "Is nominated…"
-            </button>
-        </div>
-    }
-}
-
-#[component]
-fn Corrections(id: Uuid) -> impl IntoView {
-    let desk: Desk = expect_context();
-    let seat = desk.seat(id);
-    // An empty seat needs a character, and a traveller a side. It stays open while
-    // they are being chosen.
-    let open = seat.with_untracked(|seat| {
-        seat.as_ref()
-            .is_some_and(|seat| seat.character.is_none() || seat.traveller)
-    });
-    let phase = desk.phase();
-    let waiting = Memo::new(move |_| {
-        let dealt = seat.with(|seat| seat.as_ref().is_some_and(|seat| seat.dealt.is_some()));
-        phase.get() == Phase::Setup && !dealt
-    });
-    let characters = move || {
-        // The other characters wait for the deal.
-        let players = (!waiting.get()).then(|| desk.teams(TeamKind::Player));
-        let teams = players.into_iter().flatten();
-        teams
-            .chain(desk.teams(TeamKind::Traveller))
-            .map(|(team, characters)| {
-                let characters = characters
-                    .into_iter()
-                    .map(|character| (character.id, character.name));
-                (team, characters.collect::<Vec<_>>())
-            })
-            .collect::<Vec<_>>()
-    };
-    let set_character = move |character: String| {
-        desk.send(Command::SetCharacter {
-            seat: id,
-            character: (!character.is_empty()).then_some(character),
-        });
-    };
-    let set_side = move |value: String| {
-        desk.send(Command::SetAlignment {
-            seat: id,
-            alignment: side(&value),
-        });
-    };
-    let set_vote = move |spent: bool| desk.send(Command::SetFinalVote { seat: id, spent });
-    view! {
-        <details open=open>
-            <summary>"Character, side and final vote"</summary>
-            <Show when=move || waiting.get()>
-                <p class="note">
-                    "Players get their characters when you assign them. Choose one here only for \
-                     a traveller."
-                </p>
-            </Show>
-            <div class="pairs">
-                <label>
-                    <span>"Character"</span>
-                    <Select
-                        value=Signal::derive(move || {
-                            seat.get().and_then(|seat| seat.character).unwrap_or_default()
-                        })
-                        change=set_character
-                        options=Signal::derive(|| with_none("None", Vec::new()))
-                        groups=Signal::derive(characters)
-                    />
-                </label>
-                <label>
-                    <span>"Side"</span>
-                    <Select
-                        value=Signal::derive(move || {
-                            side_value(seat.get().and_then(|seat| seat.alignment)).to_string()
-                        })
-                        change=set_side
-                        options=Signal::derive(sides)
-                    />
-                </label>
-                <label class="check">
-                    <Check
-                        checked=Signal::derive(move || {
-                            seat.get().is_some_and(|seat| seat.final_vote_spent)
-                        })
-                        change=set_vote
-                    />
-                    <span>"Final vote used"</span>
-                </label>
-            </div>
-        </details>
+        <Place id/>
     }
 }
 
@@ -377,24 +332,38 @@ fn Place(id: Uuid) -> impl IntoView {
                     <Choose prompt="Choose" options=listed choose=sit_after/>
                 </label>
             </div>
-            <Remove id/>
+            <button
+                type="button"
+                class="danger"
+                on:click=move |_| desk.send(Command::RemoveSeat { seat: id })
+            >
+                "Remove this seat"
+            </button>
         </section>
     }
 }
 
-/// Travellers can leave at any time, and others while the circle is arranged.
+/// On each name while the circle is being arranged.
 #[component]
-fn Remove(id: Uuid) -> impl IntoView {
+pub fn TakeAway(seat: Uuid) -> impl IntoView {
     let desk: Desk = expect_context();
-    let traveller =
-        desk.part(move |board| super::desk::find(board, id).is_some_and(|seat| seat.traveller));
+    let label = move || format!("Remove {}", desk.name(seat));
     view! {
-        <button
-            type="button"
-            class="danger"
-            on:click=move |_| desk.send(Command::RemoveSeat { seat: id })
-        >
-            {move || if traveller.get() { "Leaves the game" } else { "Remove this seat" }}
-        </button>
+        <Show when=move || desk.arranges() && !desk.ended()>
+            // As wide as the name plate, which can't have a button in it.
+            <span class="taking">
+                <span class="player" data-name=move || desk.name(seat)></span>
+                <button
+                    type="button"
+                    class="take-away"
+                    disabled=move || !desk.live()
+                    aria-label=label
+                    title=label
+                    on:click=move |_| desk.send(Command::RemoveSeat { seat })
+                >
+                    <Small icon=Icon::Remove/>
+                </button>
+            </span>
+        </Show>
     }
 }

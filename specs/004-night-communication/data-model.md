@@ -26,12 +26,11 @@ Extends the [session](../003-remote-sessions/data-model.md). IDs are random.
 
 | Block | Value | In a message | In a reply |
 |---|---|---|---|
-| Phrase | Text from a preset | Yes | No |
 | Side | Good or evil | Yes | No |
 | Yes or no | Yes or no | Yes | Yes |
 | Acknowledgement | None | Yes | Yes |
 | Number | 0 to 99 | Yes | No |
-| Players | 1 to 20 seats, with their names at the time | Yes | Yes |
+| Players | 1 to 20 seats | Yes | Yes |
 | Characters | 1 to 20 characters on the script | Yes | Yes |
 | Text | 1 to 500 characters | Yes | Yes |
 | Board copy | See below | At most one | No |
@@ -39,7 +38,7 @@ Extends the [session](../003-remote-sessions/data-model.md). IDs are random.
 ### Board copy
 
 A list of seats in circle order. Each has a name and, if shown, a character, side, living or dead, final
-vote and markers. Mutators are listed if shown. It has no IDs from the board. A part left out is simply
+vote and reminder tokens. Mutators are listed if shown. It has no IDs from the board. A part left out is simply
 absent, and the player sees a plain seat.
 
 ## Life of a message
@@ -47,7 +46,6 @@ absent, and the player sees a plain seat.
 ```text
 sent -> opened -> replied (any number of times)
 night ends: gone from the recipient's view, no more replies
-next night begins: moved to the history
 new game, or session deleted: deleted
 ```
 
@@ -56,18 +54,14 @@ new game, or session deleted: deleted
   they are in the seat where they received it.
 - If the storyteller goes back to the night, its messages return to their recipients' views.
 - When an account is deleted, its name and text in the current state and history are removed.
-
-## History
-
-A table of session ID, game number, night, and message with its deliveries as JSON. Written only when the
-next night begins or the game ends, and never changed except when an account is deleted.
+- A game has at most 500 messages. All of them are part of the session's state.
 
 ## Views
 
 | View | Addition |
 |---|---|
 | Player | This night's deliveries to them: ID, blocks, whether opened, own replies |
-| Board, and read only | This night's messages with every delivery |
+| Board, and read only | Every delivery of the newest night that has messages, and how many there were before |
 | Spectator | Nothing |
 
 **Rules checked by tests**

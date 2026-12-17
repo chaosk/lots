@@ -27,6 +27,13 @@ export async function createSession(page: Page): Promise<string> {
 /** A new member's session, with the example files and these people. */
 export async function sessionFor(page: Page, address: string, names: string[] = EIGHT) {
   await member(page, address);
+  // Votes go round quickly, after a countdown that gives players time to raise their hands.
+  const pace = await page.evaluate(async () => {
+    const body = JSON.stringify({ perSeatMs: 500, countdown: true });
+    const headers = { "Content-Type": "application/json" };
+    return (await fetch("/api/me/vote-settings", { method: "PATCH", headers, body })).status;
+  });
+  expect(pace).toBe(200);
   const code = await createSession(page);
   await page.getByRole("button", { name: "Use the example" }).click();
   await expect(page.getByRole("heading", { name: "The circle" })).toBeVisible();
@@ -105,7 +112,8 @@ export async function deal(page: Page) {
   }).toPass();
   for (const character of CHARACTERS) await page.getByRole("button", { name: character, exact: true }).click();
   await page.getByRole("button", { name: "Assign characters" }).click();
-  await expect(page.getByRole("button", { name: "Assign again" })).toBeVisible();
+  // Then the controls make way for the circle.
+  await expect(page.getByRole("button", { name: "Setup", exact: true })).toHaveAttribute("aria-expanded", "false");
 }
 
 export async function startNight(page: Page) {
@@ -140,26 +148,102 @@ export async function goOn(page: Page, to: string) {
   await expect(page.locator(".standing")).toContainText(to);
 }
 
+/** A seat's popover, or its panel while the circle is arranged. */
+export const popover = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
+
+/** Selects a seat, unless it is already selected. */
+export async function choose(page: Page, name: string) {
+  const token = seat(page, name);
+  if ((await token.getAttribute("aria-pressed")) !== "true") await token.click();
+  await expect(token).toHaveAttribute("aria-pressed", "true");
+}
+
+/** Picks a character for a seat, or none. */
+export async function setCharacter(page: Page, name: string, character: string | null) {
+  await choose(page, name);
+  await page.getByRole("button", { name: /^(Change character|Choose a character|Change the character)$/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Choose a character" });
+  if (character === null) await dialog.getByRole("button", { name: /^(No character|Not known)$/ }).click();
+  else await dialog.getByRole("button", { name: new RegExp(`^${character}( In play)?$`) }).click();
+  await expect(dialog).toBeHidden();
+}
+
+/** Sets a seat's side, which pressing again takes away. */
+export async function setSide(page: Page, name: string, side: "Good" | "Evil") {
+  await choose(page, name);
+  await page.getByRole("group", { name: "Alignment" }).getByRole("button", { name: side, exact: true }).click();
+}
+
+/** Marks a death with the shroud. At night, it doesn't ask for the cause. */
+export async function markDead(page: Page, name: string) {
+  await page.getByRole("button", { name: `Mark dead: ${name}` }).click();
+  const skip = page.getByRole("region", { name: "Cause of death" }).getByRole("button", { name: "Skip" });
+  if (await skip.isVisible()) await skip.click();
+  await expect(seat(page, name)).toHaveAttribute("aria-label", /, (dead|death not announced)/);
+}
+
+/** Adds a reminder token through the seat's popover: one to choose, or one's own words. */
+export async function addReminder(page: Page, name: string, says: string | RegExp, { custom = false, others = false } = {}) {
+  await choose(page, name);
+  await page.getByRole("button", { name: `Add a reminder token to ${name}` }).click();
+  const dialog = page.getByRole("dialog", { name: "Reminder token" });
+  if (custom) {
+    await dialog.getByRole("button", { name: "Custom" }).click();
+    await dialog.getByLabel("What it says").fill(says as string);
+    await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  } else {
+    if (others) await dialog.getByRole("button", { name: /^(Not in play|Others)$/ }).click();
+    await dialog.getByRole("button", { name: says }).click();
+  }
+  await expect(dialog).toBeHidden();
+}
+
+/** Shows what can be done with a placed reminder token: by pointing at it, or by tapping it. */
+export async function reminder(page: Page, label: string) {
+  const token = page.getByRole("button", { name: label, exact: true });
+  const fingers = await page.evaluate(() => matchMedia("(hover: none)").matches);
+  const item = page.getByRole("listitem").filter({ has: token });
+  // What can be done with it comes up on top of it.
+  if (!fingers) {
+    // Others may lie on it until the stack opens, and then it is further on.
+    return expect(async () => {
+      await item.hover({ force: true });
+      await expect(item.locator(".does button").first()).toBeVisible({ timeout: 300 });
+    }).toPass();
+  }
+  // The first tap may only open the stack.
+  for (let tap = 0; tap < 2 && !(await item.evaluate((li) => li.classList.contains("picked"))); tap++) await token.click({ force: true });
+  await expect(item).toHaveClass(/picked/);
+}
+
+/** Selects the nominator, whose popover opens, and then whom they nominate. */
 export async function nominate(page: Page, who: string, whom: string) {
-  await seat(page, who).click();
-  await page.getByRole("button", { name: "Nominates…" }).click();
-  await expect(page.getByRole("heading", { name: `Who does ${who} nominate?` })).toBeVisible();
+  await choose(page, who);
+  await expect(page.getByText("Select whom they nominate")).toBeVisible();
   await seat(page, whom).click();
 }
 
-/** Nominates, and waits. Until the vote is open, tapping a seat only selects it. */
+/** Nominates, and waits for the vote. */
 export async function openVote(page: Page, who: string, whom: string) {
   await nominate(page, who, whom);
-  await expect(page.getByRole("button", { name: "Close the vote" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start", exact: true })).toBeVisible();
 }
 
-/** Takes a vote by tapping the seats, and closes it. */
-export async function vote(page: Page, who: string, whom: string, voters: string[]) {
-  await openVote(page, who, whom);
-  for (const name of voters) {
-    await seat(page, name).click();
-    await expect(seat(page, name)).toHaveAttribute("aria-label", /, voting/);
+/** Starts the hand, and waits until it has asked everyone. These players raise their hands. */
+export async function runVote(page: Page, voters: Page[] = []) {
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Reset" })).toBeVisible();
+  for (const voter of voters) {
+    await voter.getByRole("button", { name: "Raise hand" }).click();
+    await expect(voter.getByRole("button", { name: "Raise hand" })).toHaveAttribute("aria-pressed", "true");
   }
-  await page.getByRole("button", { name: "Close the vote" }).click();
-  await expect(page.getByRole("button", { name: "Close the vote" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^(Pause|Resume)$/ })).toHaveCount(0, { timeout: 30_000 });
+}
+
+/** A whole vote, closed by the storyteller. */
+export async function vote(page: Page, who: string, whom: string, voters: Page[] = []) {
+  await openVote(page, who, whom);
+  await runVote(page, voters);
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Reset" })).toHaveCount(0);
 }

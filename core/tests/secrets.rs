@@ -1,5 +1,6 @@
 //! Hidden information reaches nobody who shouldn't have it, in any form
-//! (FR-007, FR-009 to FR-011, FR-029, FR-034, FR-043).
+//! (FR-007, FR-009 to FR-011, FR-029, FR-034, FR-043, and FR-007 to FR-010 of
+//! specs/004-night-communication).
 
 mod support;
 
@@ -7,11 +8,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use lots_core::command::{Command, Refusal, Says};
 use lots_core::content::Side;
-use lots_core::game::{Change, Marker, Phase};
+use lots_core::game::{Before, Change, Marker, Phase};
+use lots_core::messages::{Block, BoardCopy, Message};
 use lots_core::part::Part;
 use lots_core::session::{Access, Session};
 use proptest::prelude::*;
-use support::{TELLER, Table, step};
+use support::{TELLER, Table};
 use uuid::Uuid;
 
 /// What to do, and who or what with. The numbers wrap around.
@@ -51,7 +53,19 @@ fn command(table: &Table, (what, a, b): Move) -> (Uuid, Command) {
         text: format!("note {b}"),
     };
     let teller = |command| (TELLER, command);
-    match what % 48 {
+    // Mostly their own, sometimes someone else's.
+    let delivery = || {
+        let all = table.session.messages.iter();
+        let all: Vec<_> = all.flat_map(|message| &message.deliveries).collect();
+        let one = all.get(all.len().checked_sub(1 + b as usize % all.len().max(1))?)?;
+        let who = if a.is_multiple_of(5) {
+            person(a)
+        } else {
+            one.person
+        };
+        Some((who, one.id))
+    };
+    match what % 56 {
         0 => teller(AddEmptySeat),
         1 => teller(RemoveSeat { seat: seat(a) }),
         2 => teller(SwapSeats {
@@ -79,13 +93,10 @@ fn command(table: &Table, (what, a, b): Move) -> (Uuid, Command) {
         16 => teller(AddMarker {
             seat: seat(a),
             says: says(),
+            cause: b.is_multiple_of(2),
         }),
         17 | 18 => teller(Advance),
-        19 => teller(GoBack),
-        20 => teller(TickStep {
-            step: step("dusk", None),
-            done: true,
-        }),
+        19 | 20 => teller(GoBack),
         21 | 22 => teller(Nominate {
             nominator: seat(a),
             nominee: seat(b),
@@ -144,6 +155,37 @@ fn command(table: &Table, (what, a, b): Move) -> (Uuid, Command) {
                 accept: b.is_multiple_of(4),
             },
         ),
+        44 | 45 => {
+            let seats = game.seats.iter().filter(|one| {
+                let sitter = table.session.sitter(one.id);
+                sitter.is_some_and(|sitter| sitter.as_u128() % 2 == u128::from(a % 2))
+            });
+            let board = BoardCopy::of(&game.seats, &game.mutators);
+            teller(SendMessage {
+                seats: seats.map(|one| one.id).collect(),
+                blocks: match b % 3 {
+                    0 => vec![Block::Board { board }],
+                    1 => vec![Block::Side { side: side(a) }],
+                    _ => vec![
+                        Block::Understood,
+                        Block::Text {
+                            text: "Pick".into(),
+                        },
+                    ],
+                },
+            })
+        }
+        46 | 47 => match delivery() {
+            Some((who, message)) => (who, OpenMessage { message }),
+            None => teller(Advance),
+        },
+        48 | 49 => match delivery() {
+            Some((who, message)) => {
+                let blocks = vec![Block::YesNo { yes: true }];
+                (who, ReplyToMessage { message, blocks })
+            }
+            None => teller(Advance),
+        },
         _ => (person(a), Sit { seat: seat(b) }),
     }
 }
@@ -188,6 +230,36 @@ fn outsiders(session: &Session) -> Vec<Uuid> {
     people.map(|(id, _)| *id).collect()
 }
 
+/// Changes everything about messages that `who` didn't get.
+fn others_messages(session: &mut Session, who: Uuid, more: bool) {
+    for message in &mut session.messages {
+        message.id = Uuid::from_u128(message.id.as_u128() ^ 1);
+        message.sender = "Someone else".into();
+        message.sender_id = Uuid::from_u128(1);
+        message.at += 1;
+        message.deliveries.retain(|one| one.person == who);
+        for delivery in &mut message.deliveries {
+            delivery.opened_at = delivery.opened_at.map(|at| at + 1);
+            delivery.name = "Changed".into();
+        }
+    }
+    session
+        .messages
+        .retain(|message| !message.deliveries.is_empty());
+    let other = session.people.keys().find(|id| **id != who).copied();
+    let copy = session.messages.last().cloned();
+    if let (true, Some(person), Some(last)) = (more, other, copy) {
+        let mut deliveries = last.deliveries.clone();
+        deliveries[0].person = person;
+        deliveries[0].id = Uuid::from_u128(88);
+        session.messages.push(Message {
+            id: Uuid::from_u128(89),
+            deliveries,
+            ..last
+        });
+    }
+}
+
 /// The same session as far as `who` may know, with everything else different.
 fn scrambled(table: &Table, who: Uuid, luck: u64) -> Session {
     let all = characters(table);
@@ -213,11 +285,17 @@ fn scrambled(table: &Table, who: Uuid, luck: u64) -> Session {
         } else {
             Change::Death
         });
+        if shown.contains(&seat.id) {
+            // They can say who someone really is, which everyone has seen.
+            continue;
+        }
         let says = Says::Custom { text: pick(n) };
         seat.markers = (0..n % 3)
             .map(|_| Marker {
                 id: Uuid::from_u128(n as u128),
                 says: says.clone(),
+                turned: odd(n + 4),
+                cause: odd(n + 5),
             })
             .collect();
     }
@@ -225,12 +303,12 @@ fn scrambled(table: &Table, who: Uuid, luck: u64) -> Session {
     game.chosen = (0..odd(1) as usize * 5).map(pick).collect();
     game.assigned = BTreeMap::from([(Uuid::from_u128(1), pick(1))]);
     game.bluffs = vec![pick(3)];
-    game.ticks = vec![step("dusk", None)];
     game.way_back = None;
     if let Some(reveal) = game.reveal.as_mut().filter(|reveal| !reveal.winner_shown) {
         reveal.winner = if odd(5) { Side::Good } else { Side::Evil };
     }
-    session.sent = odd(6);
+    others_messages(&mut session, who, odd(7));
+    session.reached = odd(6).then(|| Uuid::from_u128(1)).into_iter().collect();
     session.removed = BTreeSet::from([Uuid::from_u128(77)]);
     session.owner = Uuid::from_u128(1);
     for screen in session
@@ -277,16 +355,19 @@ proptest! {
         play(luck, moves, |table, before, who, command| {
             let seat = |id: &Uuid| before.game.seat(*id);
             let hidden = match command {
-                Command::Deal
-                | Command::ChooseCharacters { .. }
+                // The first time, everyone hears that the game can begin.
+                Command::Deal => before.game.before == Before::Prepared,
+                Command::ChooseCharacters { .. }
                 | Command::SetBluffs { .. }
                 | Command::AddMarker { .. }
-                | Command::TickStep { .. }
                 | Command::SetAlignment { .. }
                 | Command::AskForBoard
                 | Command::AddNote { .. }
                 | Command::Suspect { .. }
-                | Command::SetOwnCharacter { .. } => true,
+                | Command::SetOwnCharacter { .. }
+                | Command::SendMessage { .. }
+                | Command::OpenMessage { .. }
+                | Command::ReplyToMessage { .. } => true,
                 Command::SetCharacter { seat: id, .. } => {
                     !seat(id).is_some_and(|seat| seat.traveller)
                         && !table.session.game.seat(*id).is_some_and(|seat| seat.traveller)
@@ -297,8 +378,16 @@ proptest! {
                 }
                 _ => false,
             };
+            let gets = |id: &Uuid| match command {
+                Command::SendMessage { seats, .. } => {
+                    seats.iter().any(|seat| before.sitter(*seat) == Some(*id))
+                }
+                // Every player gets their own character, and nobody else hears of it.
+                Command::Deal => matches!(before.part_of(*id), Some(Part::Player { .. })),
+                _ => *id == who,
+            };
             if hidden {
-                for other in outsiders(before).into_iter().filter(|other| *other != who) {
+                for other in outsiders(before).into_iter().filter(|other| !gets(other)) {
                     assert_eq!(bytes(table, before, other), bytes(table, &table.session, other), "{command:?}");
                 }
             }

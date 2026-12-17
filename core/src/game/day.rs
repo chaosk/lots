@@ -3,7 +3,7 @@
 
 use uuid::Uuid;
 
-use super::{Game, Nomination, Outcome, Table, VoteKind, VoteState};
+use super::{Aim, Game, MOST_SEATS, Nomination, Outcome, Table, VoteKind, VoteState};
 use crate::command::{Rejection, Warning};
 use crate::content::Content;
 
@@ -18,6 +18,18 @@ impl Nomination {
     pub fn passes(&self) -> bool {
         self.total() >= self.required
     }
+
+    /// Whether the nominee was to be executed until a later vote had as many.
+    fn leads(&self) -> bool {
+        self.total() >= self.tie.unwrap_or(self.required)
+    }
+}
+
+/// How many votes a nomination needs.
+struct Needed {
+    required: u32,
+    tie: Option<u32>,
+    aim: Aim,
 }
 
 impl Game {
@@ -30,14 +42,41 @@ impl Game {
         rule.required(living, self.seats.len() as u32)
     }
 
-    /// Ends a vote as it stands. An execution vote spends the final votes of the
-    /// dead who took part.
+    /// The pack's share, or more than the highest vote of the day. After a tie
+    /// there is no tying with that one anymore.
+    fn needed(&self, content: &Content, day: u32, kind: VoteKind) -> Needed {
+        let majority = self.required(content, kind);
+        let today = self.nominations.iter().filter(|vote| {
+            vote.day == day && vote.kind == kind && vote.state == VoteState::Closed && vote.leads()
+        });
+        let totals: Vec<u32> = today.map(Nomination::total).collect();
+        let highest = totals.iter().max().filter(|_| kind == VoteKind::Execution);
+        match highest {
+            Some(highest) if *highest >= majority => Needed {
+                required: highest + 1,
+                tie: (totals.iter().filter(|total| *total == highest).count() == 1)
+                    .then_some(*highest),
+                aim: Aim::Highest,
+            },
+            _ => Needed {
+                required: majority,
+                tie: None,
+                aim: Aim::Majority,
+            },
+        }
+    }
+
+    /// Ends a vote where it is. Only hands that the pointer has passed count, and
+    /// an execution vote spends the final votes of the dead among them.
     pub(super) fn close(&mut self, nomination: Uuid) {
         let mut votes = self.nominations.iter_mut();
         let Some(vote) = votes.find(|vote| vote.id == nomination) else {
             return;
         };
         vote.state = VoteState::Closed;
+        if let Some(pointer) = &vote.pointer {
+            vote.voters.retain(|seat| pointer.is_locked(*seat));
+        }
         if vote.kind == VoteKind::Execution {
             for seat in &mut self.seats {
                 if seat.dead && vote.voters.contains(&seat.id) {
@@ -51,15 +90,29 @@ impl Game {
 impl Table<'_, '_> {
     /// An open vote needs what the players now in the circle make it need.
     pub(super) fn follow_the_open_vote(&mut self) {
-        let Some(kind) = self.game.open_vote().map(|vote| vote.kind) else {
+        let Some(open) = self.game.open_vote().filter(|vote| vote.aim != Aim::Chosen) else {
             return;
         };
-        let required = self.game.required(self.content, kind);
+        let needed = self.game.needed(self.content, open.day, open.kind);
         for vote in &mut self.game.nominations {
             if vote.state == VoteState::Open {
-                vote.required = required;
+                (vote.required, vote.tie, vote.aim) = (needed.required, needed.tie, needed.aim);
             }
         }
+    }
+
+    /// Without a number, the rules say how many it takes.
+    pub(super) fn set_needed(&mut self, nomination: Uuid, votes: Option<u32>) -> Outcome {
+        let vote = self.open(nomination)?;
+        match votes {
+            Some(votes) if (1..=MOST_SEATS as u32).contains(&votes) => {
+                (vote.required, vote.tie, vote.aim) = (votes, None, Aim::Chosen);
+            }
+            Some(_) => return Err(Rejection::BadNumber),
+            // The numbers follow after every command.
+            None => vote.aim = Aim::Majority,
+        }
+        Ok(())
     }
 
     pub(super) fn open(&mut self, nomination: Uuid) -> Result<&mut Nomination, Rejection> {
@@ -78,7 +131,8 @@ impl Table<'_, '_> {
 
     pub(super) fn nominate(&mut self, nominator: Uuid, nominee: Uuid) -> Outcome {
         let day = self.game.day()?;
-        let nominator_dead = self.seat(nominator)?.dead;
+        // The dead may nominate too, without being asked about it.
+        self.seat(nominator)?;
         let kind = if self.seat(nominee)?.traveller {
             VoteKind::Exile
         } else {
@@ -88,10 +142,6 @@ impl Table<'_, '_> {
             return Err(Rejection::TooManyVotes);
         }
         if kind == VoteKind::Execution {
-            if nominator_dead {
-                self.warnings
-                    .push(Warning::DeadNominator { seat: nominator });
-            }
             let mut today = self.game.nominations.iter().filter(|vote| {
                 vote.day == day
                     && vote.kind == VoteKind::Execution
@@ -105,6 +155,7 @@ impl Table<'_, '_> {
                 self.warnings.push(Warning::WasNominated { seat: nominee });
             }
         }
+        let needed = self.game.needed(self.content, day, kind);
         let vote = Nomination {
             id: self.new_id(),
             day,
@@ -113,7 +164,9 @@ impl Table<'_, '_> {
             nominee,
             kind,
             voters: Vec::new(),
-            required: self.game.required(self.content, kind),
+            required: needed.required,
+            tie: needed.tie,
+            aim: needed.aim,
             state: VoteState::Open,
             pointer: None,
         };
@@ -121,25 +174,34 @@ impl Table<'_, '_> {
         Ok(())
     }
 
-    pub(super) fn set_voter(&mut self, nomination: Uuid, seat: Uuid, voted: bool) -> Outcome {
-        let voter = self.seat(seat)?;
-        let out_of_votes = voter.dead && voter.final_vote_spent;
+    /// What hasn't started never happened.
+    pub(super) fn close_vote(&mut self, nomination: Uuid) -> Outcome {
         let vote = self.open(nomination)?;
-        let execution = vote.kind == VoteKind::Execution;
-        let already = vote.voters.contains(&seat);
-        vote.voters.retain(|voter| *voter != seat);
-        if voted {
-            vote.voters.push(seat);
-        }
-        if voted && !already && execution && out_of_votes {
-            self.warnings.push(Warning::FinalVoteSpent { seat });
+        if vote.pointer.is_none() {
+            vote.state = VoteState::Cancelled;
+        } else {
+            self.game.close(nomination);
         }
         Ok(())
     }
 
-    pub(super) fn close_vote(&mut self, nomination: Uuid) -> Outcome {
-        self.open(nomination)?;
+    /// Whatever the count says, this is up to the storyteller.
+    pub(super) fn mark_nominee(&mut self, nomination: Uuid) -> Outcome {
+        let vote = self.open(nomination)?;
+        if vote.kind != VoteKind::Execution {
+            return Err(Rejection::OnlyExecutions);
+        }
+        if !vote.is_over() {
+            return Err(Rejection::NotDoneYet);
+        }
+        let nominee = vote.nominee;
         self.game.close(nomination);
+        self.game.marked = Some(nominee);
         Ok(())
+    }
+
+    pub(super) fn remove_mark(&mut self) -> Outcome {
+        let before = self.game.marked.take();
+        before.map(drop).ok_or(Rejection::NobodyMarked)
     }
 }

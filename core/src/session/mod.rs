@@ -1,6 +1,7 @@
 //! A session: the game in it, the people around it, and what each has written
 //! down.
 
+mod letters;
 mod people;
 mod screens;
 
@@ -12,6 +13,7 @@ use uuid::Uuid;
 use crate::command::{Command, Refusal, Rejection, Warning};
 use crate::content::Content;
 use crate::game::{Game, Given};
+use crate::messages::Message;
 use crate::part::Part;
 
 pub use screens::{Note, Screen, Suspicion};
@@ -35,10 +37,15 @@ pub struct Session {
     /// Who was shown it in this game, and so can't play in it.
     pub seen_board: BTreeSet<Uuid>,
     pub screens: Vec<Screen>,
-    /// Whether the characters now assigned have been sent out.
-    pub sent: bool,
+    /// Seats whose character was sent to whoever sat there, since characters
+    /// were last assigned.
+    #[serde(default)]
+    pub reached: BTreeSet<Uuid>,
     /// Counts the games played here, from 1.
     pub number: u32,
+    /// What storytellers sent in this game's nights, and the replies.
+    #[serde(default)]
+    pub messages: Vec<Message>,
     pub game: Game,
 }
 
@@ -50,9 +57,9 @@ pub struct Person {
     pub since: i64,
 }
 
-/// Someone who sits beside a player.
+/// Someone else who plays, as a player knows them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Beside {
+pub struct Fellow {
     pub seat: Uuid,
     pub person: Uuid,
 }
@@ -68,6 +75,8 @@ pub enum Access {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Around {
     pub names: BTreeMap<Uuid, String>,
+    /// Of those who gave any.
+    pub pronouns: BTreeMap<Uuid, String>,
     /// Who isn't connected, and since when.
     pub away: BTreeMap<Uuid, i64>,
     /// When the session will be deleted, while no storyteller is connected.
@@ -88,8 +97,9 @@ impl Session {
             board_access: BTreeMap::new(),
             seen_board: BTreeSet::new(),
             screens: Vec::new(),
-            sent: false,
+            reached: BTreeSet::new(),
             number: 1,
+            messages: Vec::new(),
             game: Game::new(),
         }
     }
@@ -120,8 +130,9 @@ impl Session {
             board_access: BTreeMap::new(),
             seen_board: BTreeSet::new(),
             screens: sitting.collect(),
-            sent: false,
+            reached: BTreeSet::new(),
             number: self.number + 1,
+            messages: Vec::new(),
             ..self.clone()
         }
     }
@@ -147,19 +158,32 @@ impl Session {
                 }
                 session = self.start_over();
             }
-            (Part::Storyteller, Command::SendCharacters) => session.send_characters()?,
+            (Part::Storyteller, Command::SendCharacters) => session.send_characters(content)?,
             (Part::Storyteller, command) if command.runs_the_session() => {
                 session.run(who, command, given)?;
             }
+            (Part::Storyteller, Command::SendMessage { seats, blocks }) => {
+                session.send_message(content, who, seats, blocks, given)?;
+            }
             (Part::Storyteller, _) => {
-                session.game = self.game.handle(content, command, acknowledged, given)?;
-                if *command == Command::Deal {
-                    session.sent = false;
-                }
+                let game = self.game.handle(content, command, acknowledged, given);
+                let warning = match command {
+                    Command::Advance => self.unopened(),
+                    Command::Deal if !self.reached.is_empty() => Some(Warning::CharactersSeen),
+                    _ => None,
+                };
+                session.game = with_warning(game, warning, acknowledged)?;
                 session.follow_the_seats(&self.game, given.now);
+                if *command == Command::Deal {
+                    session.reached.clear();
+                    session.hand_out(content);
+                }
             }
             (Part::Player { seat }, Command::RaiseHand { raised }) => {
                 session.game = self.game.raise_hand(seat, *raised, given.now)?;
+            }
+            (Part::Player { .. }, Command::OpenMessage { .. } | Command::ReplyToMessage { .. }) => {
+                session.answer_message(content, who, command, given.now)?
             }
             (Part::Player { seat }, command) if command.is_private() => {
                 session.write_down(content, who, seat, command, given)?;
@@ -203,6 +227,34 @@ impl Session {
     }
 }
 
+/// Adds a warning of the session's own to what the game says.
+fn with_warning(
+    game: Result<Game, Refusal>,
+    warning: Option<Warning>,
+    acknowledged: &[Warning],
+) -> Result<Game, Refusal> {
+    // Who opened theirs since the storyteller was asked is no news.
+    let known = |warning: &Warning| match warning {
+        Warning::UnopenedMessages { seats } => acknowledged.iter().any(|one| {
+            matches!(one, Warning::UnopenedMessages { seats: before }
+                if seats.iter().all(|seat| before.contains(seat)))
+        }),
+        Warning::CharactersSeen => acknowledged.contains(warning),
+        _ => false,
+    };
+    let Some(warning) = warning.filter(|warning| !known(warning)) else {
+        return game;
+    };
+    match game {
+        Ok(_) => Err(Refusal::Warned(vec![warning])),
+        Err(Refusal::Warned(mut warnings)) => {
+            warnings.push(warning);
+            Err(Refusal::Warned(warnings))
+        }
+        rejected => rejected,
+    }
+}
+
 impl Command {
     /// What storytellers do about people rather than the game.
     fn runs_the_session(&self) -> bool {
@@ -230,6 +282,8 @@ impl Command {
                 | SetOwnBluffs { .. }
                 | Suspect { .. }
                 | AddNote { .. }
+                | TurnNote { .. }
+                | RewriteNote { .. }
                 | RemoveNote { .. }
         )
     }

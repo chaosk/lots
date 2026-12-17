@@ -66,20 +66,22 @@ test("the controls make way once the game starts, and whenever they are hidden",
   await page.keyboard.press("4");
   await expect(controls).toHaveCount(0);
 
-  // A doubtful start changes nothing until it happens.
+  // A night between games starts nothing, so they stay.
   await button.click();
   await page.getByRole("button", { name: "Go to night" }).click();
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "Go to day" }).click();
+  await expect(page.getByRole("button", { name: "Go to night" })).toBeVisible();
   await expect(controls).toBeVisible();
   await deal(page);
   await page.getByRole("button", { name: "Go to night" }).click();
   await expect(controls).toHaveCount(0);
 
-  // A seat's details are there only while it is selected.
+  // A seat's details are beside it while it is selected, and not among the controls.
   await seat(page, "Cy").click();
-  await expect(controls).toBeVisible();
-  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Cy", exact: true })).toBeVisible();
   await expect(controls).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("region", { name: "Cy", exact: true })).toHaveCount(0);
   await page.reload();
   await expect(seat(page, "Cy")).toBeVisible();
   await expect(controls).toHaveCount(0);
@@ -90,6 +92,15 @@ test("the controls make way once the game starts, and whenever they are hidden",
   await expect(tabs).toHaveCount(4);
 });
 
+test("N goes to the night and to the day", async ({ page, address }) => {
+  await sessionFor(page, address);
+  await deal(page);
+  await page.keyboard.press("n");
+  await expect(page.locator(".standing")).toContainText("Night 1");
+  await page.keyboard.press("n");
+  await expect(page.locator(".standing")).toContainText("Day 1");
+});
+
 test("the final reveal has a key once the game is under way", async ({ page, address }) => {
   await sessionFor(page, address);
   await page.keyboard.press("Tab");
@@ -98,6 +109,7 @@ test("the final reveal has a key once the game is under way", async ({ page, add
   await deal(page);
   await page.getByRole("button", { name: "Go to night" }).click();
   await expect(page.locator(".side")).toHaveCount(0);
+  await expect(page.locator(".standing")).toContainText("Night 1");
   await page.keyboard.press("5");
   await expect(page.getByRole("region", { name: "Characters", exact: true })).toBeVisible();
   await page.keyboard.press("g");
@@ -111,7 +123,7 @@ test("the final reveal has a key once the game is under way", async ({ page, add
 test("shortcuts are listed, and can be switched off for good", async ({ page, address }) => {
   await sessionFor(page, address);
   await showTab(page, "Characters");
-  await page.keyboard.press("?");
+  await page.keyboard.press("/");
   const list = page.getByRole("dialog", { name: "Keyboard shortcuts" });
   await expect(list).toBeVisible();
   await expectAccessible(page);
@@ -230,23 +242,36 @@ test("a character is counted only where several players can have it", async ({ p
   await expect(button("Deckhand")).toBeFocused();
 });
 
-test("characters are chosen at a glance, in place of the circle", async ({ page, address }) => {
+test("characters are chosen at a glance, over the circle", async ({ page, address }) => {
   await sessionFor(page, address);
   const picker = page.getByRole("region", { name: "Choose characters" });
   await page.keyboard.press("5");
   await expect(picker.getByRole("heading", { name: "Crew 0 of 6" })).toBeVisible();
-  await expect(seat(page, "Ada")).toHaveCount(0);
+  const places = () => page.locator("[data-seat], .tellers li").evaluateAll((all) =>
+    all.map((one) => JSON.stringify(one.getBoundingClientRect())));
+  const open = await places();
+  expect(open.length).toBe(9);
   // Names only. The text is there when pointing at one.
   const cook = picker.getByRole("button", { name: "Cook", exact: true });
   await expect(cook).toHaveText("Cook");
   await expect(cook).toHaveAttribute("title", /\w+ \w+/);
-  await page.keyboard.press("5");
+  // Pressing beside it closes it, and nothing has moved. Its controls don't.
+  await page.locator(".tally").click();
+  await expect(picker).toBeVisible();
+  await page.locator(".standing").click();
   await expect(picker).toHaveCount(0);
+  expect(await places()).toEqual(open);
+  for (const close of ["Escape", "5"]) {
+    await page.getByRole("button", { name: "Choose characters" }).click();
+    await expect(picker).toBeVisible();
+    await page.keyboard.press(close);
+    await expect(picker).toHaveCount(0);
+  }
   await expect(seat(page, "Ada")).toBeVisible();
-  // Assigning brings the circle back.
+  // Assigning closes it too.
   await deal(page);
   await expect(picker).toHaveCount(0);
   await expect(seat(page, "Ada")).toBeVisible();
-  await page.getByRole("button", { name: "Choose characters" }).click();
+  await page.keyboard.press("5");
   await expect(picker.getByRole("button", { name: "Cook", exact: true })).toHaveAttribute("aria-pressed", "true");
 });

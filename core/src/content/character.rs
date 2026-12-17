@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 
 use super::fields::{self, Fields, Problems};
+use super::presets::{self, Mention};
 use super::{Character, PairRule, Side, Team};
 
 /// The trait that lets the storyteller choose who gets which character.
@@ -12,6 +13,9 @@ const CHOOSES_ASSIGNMENTS: &str = "distribute-roles";
 
 /// The trait of characters that nobody draws.
 const NEVER_DEALT: &str = "bag-disabled";
+/// The trait of characters that take another one's place in the final reveal. The
+/// marker that does it is the first of its `remindersGlobal`.
+const REPLACES: (&str, &str) = ("reveal", "replace-character");
 /// The trait of characters that several players can have.
 const REPEATS: &str = "bag-duplicate";
 /// The traits that let several players have the same character of one side.
@@ -20,7 +24,7 @@ const LETS_REPEAT: [(&str, Side); 2] = [
     ("evil-duplicate", Side::Evil),
 ];
 
-const KNOWN: [&str; 14] = [
+const KNOWN: [&str; 15] = [
     "id",
     "name",
     "team",
@@ -35,6 +39,7 @@ const KNOWN: [&str; 14] = [
     "setup",
     "special",
     "jinxes",
+    "messages",
 ];
 
 /// A character as its file has it, before anyone asks which night comes first.
@@ -47,6 +52,8 @@ pub struct Entry {
     pub other_reminder: Option<String>,
     /// Its rules with other characters, which needn't be anywhere.
     pub pair_rules: Vec<PairRule>,
+    /// Characters that its messages name.
+    pub mentions: Vec<Mention>,
     /// What it asks for that LOTS can't do yet.
     pub unsupported: Vec<Unsupported>,
 }
@@ -74,13 +81,16 @@ pub fn read(id: String, from: &Fields, teams: &[Team], problems: &mut Problems) 
         problems.add(from.path("ability"), "This is missing.");
     }
     let ability = from.text("ability", 1000, problems);
-    let image = image(from, problems);
+    let images = images(from, problems);
+    let image = images.first().cloned();
     let first = from.night("firstNight", problems);
     let first_reminder = from.text("firstNightReminder", 1000, problems);
     let other = from.night("otherNight", problems);
     let other_reminder = from.text("otherNightReminder", 1000, problems);
     let mut labels = from.texts("reminders", 20, 60, problems);
-    labels.extend(from.texts("remindersGlobal", 20, 60, problems));
+    let global = from.texts("remindersGlobal", 20, 60, problems);
+    let first_global = global.first().cloned();
+    labels.extend(global);
     // The same label twice means it can be used twice, which any label can.
     let mut seen = Vec::new();
     labels.retain(|label| {
@@ -103,16 +113,20 @@ pub fn read(id: String, from: &Fields, teams: &[Team], problems: &mut Problems) 
     };
     let (mut chooses_assignments, mut never_dealt, mut repeats) = (false, false, false);
     let mut lets_repeat = Vec::new();
+    let mut replaces_with = None;
     for (at, special) in from.list("special", 20, problems).iter().enumerate() {
         let path = format!("{}[{at}]", from.path("special"));
         let Some(special) = fields::fields(special, path, problems) else {
             continue;
         };
-        special.name("type", 50, problems);
+        let kind = special.name("type", 50, problems);
         match special.name("name", 50, problems) {
             Some(name) if name == CHOOSES_ASSIGNMENTS => chooses_assignments = true,
             Some(name) if name == NEVER_DEALT => never_dealt = true,
             Some(name) if name == REPEATS => repeats = true,
+            Some(name) if (kind.as_deref(), name.as_str()) == (Some(REPLACES.0), REPLACES.1) => {
+                replaces_with.clone_from(&first_global);
+            }
             Some(name) => match LETS_REPEAT
                 .iter()
                 .find(|(trait_name, _)| *trait_name == name)
@@ -124,6 +138,8 @@ pub fn read(id: String, from: &Fields, teams: &[Team], problems: &mut Problems) 
         }
     }
     let pair_rules = pair_rules(&id, from, problems);
+    let mut mentions = Vec::new();
+    let messages = presets::read(from, 10, teams, &mut mentions, problems);
     Some(Entry {
         character: Character {
             id,
@@ -131,19 +147,23 @@ pub fn read(id: String, from: &Fields, teams: &[Team], problems: &mut Problems) 
             team: team?,
             ability: ability?,
             image,
+            images,
             labels,
             chooses_assignments,
             changes_setup,
             never_dealt,
+            replaces_with,
             repeats,
             lets_repeat,
             on_script: true,
+            messages,
         },
         first,
         first_reminder: first_reminder.filter(|text| !text.is_empty()),
         other,
         other_reminder: other_reminder.filter(|text| !text.is_empty()),
         pair_rules,
+        mentions,
         unsupported,
     })
 }
@@ -172,9 +192,12 @@ fn pair_rules(id: &str, from: &Fields, problems: &mut Problems) -> Vec<PairRule>
     rules
 }
 
-/// One link, or up to three for different occasions. The first is used.
-fn image(from: &Fields, problems: &mut Problems) -> Option<String> {
-    let links: Vec<&Value> = match from.get("image")? {
+/// One link, or up to three: the first is usual, and the others are for a side.
+fn images(from: &Fields, problems: &mut Problems) -> Vec<String> {
+    let Some(given) = from.get("image") else {
+        return Vec::new();
+    };
+    let links: Vec<&Value> = match given {
         Value::Array(links) if links.len() <= 3 => links.iter().collect(),
         link => vec![link],
     };
@@ -188,9 +211,10 @@ fn image(from: &Fields, problems: &mut Problems) -> Option<String> {
             "This must be a link that starts with https://, or up to three of them, \
              each no longer than 500 characters.",
         );
-        return None;
+        return Vec::new();
     }
-    links.first()?.as_str().map(str::to_string)
+    let links = links.iter().filter_map(|link| link.as_str());
+    links.map(str::to_string).collect()
 }
 
 /// Says what some characters ask for that won't happen, each thing once.

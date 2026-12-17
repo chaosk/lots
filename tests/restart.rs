@@ -4,7 +4,7 @@ mod support;
 
 use chrono::Duration;
 use lots::sessions::sweep;
-use lots_types::sessions::command::Command;
+use lots_types::sessions::command::{Command, Says};
 use lots_types::sessions::{SessionSummary, Told};
 use support::live::asking;
 use support::{Browser, TestApp};
@@ -43,14 +43,14 @@ async fn nothing_confirmed_is_lost_in_twenty_crashes() {
             nominee: two,
         })
         .await;
-    let nomination = board.board.votes[0].id;
     for round in 0..20 {
         let seat = board.board.seats[round % 8].id;
-        let voted = round < 8;
-        let asked = asking(Command::SetVoter {
-            nomination,
+        let asked = asking(Command::AddMarker {
             seat,
-            voted,
+            says: Says::Custom {
+                text: format!("Round {round}"),
+            },
+            cause: false,
         });
         assert!(matches!(board.ask(&asked).await, Told::Accepted { .. }));
         let confirmed = board.board.clone();

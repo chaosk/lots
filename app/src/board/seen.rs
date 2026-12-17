@@ -6,8 +6,9 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use lots_types::sessions::game::{Marker, Seat};
-use lots_types::sessions::session::{Beside, Screen};
-use lots_types::sessions::view::{Board, Public, RevealView, Sitter, View};
+use lots_types::sessions::messages::Received;
+use lots_types::sessions::session::{Fellow, Screen};
+use lots_types::sessions::view::{Board, Public, RevealView, Sitter, Teller, View};
 
 /// What someone is in this session.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,8 +26,12 @@ pub struct You {
     pub kind: Kind,
     /// A player's own screen.
     pub own: Option<Screen>,
-    /// The players beside this one.
-    pub beside: Vec<Beside>,
+    /// Everyone else who plays.
+    pub fellows: Vec<Fellow>,
+    /// The names of those who run the game, for a player to write to.
+    pub storytellers: Vec<Teller>,
+    /// What storytellers sent this player tonight.
+    pub messages: Vec<Received>,
     /// Asked to become a storyteller.
     pub invited: bool,
     /// Asked to see the board, without an answer yet.
@@ -46,7 +51,9 @@ impl From<View> for Seen {
         let mut you = You {
             kind: Kind::Storyteller,
             own: None,
-            beside: Vec::new(),
+            fellows: Vec::new(),
+            storytellers: Vec::new(),
+            messages: Vec::new(),
             invited: false,
             asking: false,
             has_seen_the_board: false,
@@ -61,11 +68,13 @@ impl From<View> for Seen {
                 *board
             }
             View::Player(view) => {
+                you.storytellers = view.public.storytellers.clone();
                 let board = known(view.public, Some(&view.own));
                 you.kind = Kind::Player;
                 you.invited = view.invited;
                 you.own = Some(view.own);
-                you.beside = view.beside;
+                you.fellows = view.fellows;
+                you.messages = view.messages;
                 board
             }
             View::Spectator(view) => {
@@ -89,11 +98,14 @@ fn known(public: Public, own: Option<&Screen>) -> Board {
         winner: reveal.winner,
         seats: reveal.seats,
     });
-    let mut sitters = BTreeMap::new();
+    let (mut sitters, mut pronouns) = (BTreeMap::new(), BTreeMap::new());
+    let mut played_as = BTreeMap::new();
     let seats = public.seats.into_iter().map(|seat| {
         if seat.sitter != Sitter::Nobody {
             sitters.insert(seat.id, seat.sitter);
         }
+        played_as.extend(seat.played_as.map(|played| (seat.id, played)));
+        pronouns.extend(seat.pronouns.map(|theirs| (seat.id, theirs)));
         // What everyone has been shown needs no guessing.
         let shown = reveal
             .as_ref()
@@ -104,6 +116,8 @@ fn known(public: Public, own: Option<&Screen>) -> Board {
         let notes = notes.map(|note| Marker {
             id: note.id,
             says: note.says.clone(),
+            turned: note.turned,
+            cause: false,
         });
         let (own, guess) = (own.filter(|_| !shown), guess.filter(|_| !shown));
         let (character, alignment) = match own {
@@ -128,6 +142,7 @@ fn known(public: Public, own: Option<&Screen>) -> Board {
     let seats = seats.collect();
     Board {
         phase: public.phase,
+        before: public.before,
         since: public.since,
         seats,
         gone: public.gone,
@@ -140,15 +155,21 @@ fn known(public: Public, own: Option<&Screen>) -> Board {
         usual: public.usual,
         bluffs: own.map(|own| own.bluffs.clone()).unwrap_or_default(),
         bluffs_wanted: public.bluffs_wanted,
-        night: Vec::new(),
         votes: public.votes,
+        marked: public.marked,
+        hands: public.hands,
         timer: public.timer,
         reveal,
+        played_as,
         way_back: None,
         number: public.number,
-        sent: false,
+        unsent: Vec::new(),
+        messages: Vec::new(),
+        earlier_messages: 0,
         sitters,
+        pronouns,
         spectators: public.spectators,
+        storytellers: public.storytellers,
         ends_at: public.ends_at,
         managing: None,
         invited: false,

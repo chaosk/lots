@@ -5,7 +5,7 @@ The goal is an app where new game rules are easy to add. Remote play comes first
 | # | Feature | Delivers | Depends on |
 |---|---|---|---|
 | 001 | Accounts | Discord and email-link sign-in, open sign-up, profiles, blocking | - |
-| 002 | Storyteller board | Rules pack and script import, seats, character assignment, markers, night order, deaths, vote records, final reveal | 001 |
+| 002 | Storyteller board | Rules pack and script import, seats, character assignment, reminder tokens, night order, deaths, vote records, final reveal | 001 |
 | 003 | Remote sessions | Joining by link, player screens they can edit, live votes, timers, reconnects, seat takeover, several storytellers, spectator chat, final reveal | 002 |
 | 004 | Night communication | Building-block messages, replies, message history, sending a board copy | 003 |
 | 005 | Voice and video | Main circle, public locations, private chats, spectator listening, following a player, call-back signal, night audio | 003 |
@@ -21,7 +21,7 @@ Behaviour for 003-007 is in [remote-play-notes.md](remote-play-notes.md).
 - Secret votes, vote multipliers, and returning spent final votes
 - Group votes that point at a player
 - Replacing a player's character at the final reveal
-- Public markers. The storyteller board already handles duplicate characters and characters kept out of the draw
+- Public reminder tokens. The storyteller board already handles duplicate characters and characters kept out of the draw
 - Extra preset phrases for storytellers, and preset player replies
 - Sending all players their current characters (`distribute-roles`). The storyteller board already uses
   this feature to allow chosen assignments
@@ -57,7 +57,7 @@ Behaviour for 003-007 is in [remote-play-notes.md](remote-play-notes.md).
 | Exile | The vote to remove a traveller. It is separate from execution |
 | Mutator | A public entry in a script or rules pack that changes the rules and belongs to no player |
 | Bluffs | Good characters not in play, shown to an evil player. The rules pack sets how many |
-| Marker | A reminder on a seat, tied to a script character or written freely. Storytellers and players each have their own |
+| Reminder token | `Marker` in the code. A reminder on a seat, tied to a script character or written freely. Storytellers and players each have their own |
 | Night communication | Private messages between storytellers and players at night, made of building blocks |
 | Final vote | The single vote a player keeps after dying |
 | Night order | The ordered steps for the current night |

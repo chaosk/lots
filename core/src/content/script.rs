@@ -7,6 +7,7 @@ use serde_json::Value;
 use super::character::{self, Entry};
 use super::fields::{self, Fields, Problems};
 use super::pack::Pack;
+use super::presets;
 use super::{About, Content, NightStep, PairRule, Problem, SCRIPT_BYTES, TeamKind};
 
 /// A complete character has all of these.
@@ -122,6 +123,13 @@ impl Content {
                 },
             }
         }
+        let own = entries.iter().filter(|entry| entry.character.on_script);
+        let mentions: Vec<_> = own.flat_map(|entry| entry.mentions.clone()).collect();
+        let exists = |id: &str| {
+            let mut all = entries.iter().chain(&pack.characters);
+            all.any(|entry| entry.character.id == id)
+        };
+        presets::check_mentions(&mentions, exists, &mut problems);
         if entries.is_empty() && problems.0.is_empty() {
             problems.add("", "This script has no characters.");
         }
@@ -215,6 +223,8 @@ fn combine(pack: &Pack, information: Information, mut entries: Vec<Entry>) -> Co
         first_night,
         other_night,
         death_reminders: pack.death_reminders.clone(),
+        footnote: pack.footnote.clone(),
+        messages: pack.messages.clone(),
         unsupported,
     }
 }

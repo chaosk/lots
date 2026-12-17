@@ -3,7 +3,6 @@
 use leptos::prelude::*;
 use lots_types::sessions::VoteSettings;
 use lots_types::sessions::content::About;
-use lots_types::sessions::game::Phase;
 
 use super::desk::Desk;
 use super::fields::{Check, Select};
@@ -63,8 +62,6 @@ fn Pace() -> impl IntoView {
 pub fn Rules() -> impl IntoView {
     let desk: Desk = expect_context();
     let content = desk.content();
-    let setting_up = desk.part(|board| board.phase == Phase::Setup);
-    let ended = Memo::new(move |_| desk.ended());
     if content.is_none() {
         return view! {
             <FilesPanel/>
@@ -90,19 +87,11 @@ pub fn Rules() -> impl IntoView {
     view! {
         <h2>{by(&content.script)}</h2>
         <p>{format!("Played with the rules pack {}.", by(&content.pack))}</p>
-        <Show when=move || setting_up.get()>
-            <FilesPanel/>
-        </Show>
+        <FilesPanel/>
         {listed("Extra rules", &content.extra_rules)}
         <GamePairs/>
         {listed("Not supported yet", &content.unsupported)}
         <Pace/>
-        <Show when=move || !setting_up.get()>
-            <details open=ended>
-                <summary>"Change the files"</summary>
-                <FilesPanel/>
-            </details>
-        </Show>
     }
     .into_any()
 }

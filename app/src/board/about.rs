@@ -13,7 +13,6 @@ use uuid::Uuid;
 
 use super::desk::Desk;
 use super::dialogs::Ask;
-use super::seen::Kind;
 use crate::api;
 use crate::pages::{Task, Trouble, typed};
 
@@ -131,7 +130,7 @@ fn Code() -> impl IntoView {
     }
 }
 
-/// What happens afterwards is said first, because one press is enough.
+/// Only a storyteller has something to lose, which is said first.
 #[component]
 fn Leaving() -> impl IntoView {
     let desk: Desk = expect_context();
@@ -139,19 +138,14 @@ fn Leaving() -> impl IntoView {
         let board = desk.board();
         let people = board.managing.iter().flat_map(|managing| &managing.people);
         let mut others = people.filter(|person| !person.you && person.away.is_none());
-        match desk.kind {
-            Kind::Storyteller if others.any(|one| one.part == Part::Storyteller) => {
-                "The other storytellers carry on. You can come back with the same link."
+        let last = desk.runs() && !others.any(|one| one.part == Part::Storyteller);
+        last.then(|| {
+            view! {
+                <p class="note">
+                    "It stays for 15 minutes. If you aren't back by then, it is deleted."
+                </p>
             }
-            Kind::Storyteller => {
-                "It stays for 15 minutes. If you aren't back by then, it is deleted."
-            }
-            Kind::Player => {
-                "Your seat becomes free for others. Closing the page instead keeps it for \
-                 3 minutes."
-            }
-            Kind::Watcher | Kind::Spectator => "You can come back with the same link.",
-        }
+        })
     };
     let leave = move |_| {
         if !desk.plays() || !desk.link.state.get_untracked().is_open() {
@@ -163,8 +157,7 @@ fn Leaving() -> impl IntoView {
         set_timeout(|| api::load("/"), Duration::from_millis(300));
     };
     view! {
-        <h3>"Leave"</h3>
-        <p class="note">{after}</p>
+        {after}
         <button type="button" class="danger" on:click=leave>
             "Leave session"
         </button>
@@ -238,7 +231,7 @@ fn Person(id: Uuid, people: Memo<Vec<PersonHere>>) -> impl IntoView {
             Part::Spectator => "Spectator".into(),
         };
         let you = person.you.then_some(", you");
-        let away = person.away.map(|_| ", away");
+        let away = person.away.map(|_| ", disconnected");
         let invited = person.invited.then_some(", invited to be a storyteller");
         let rest = [you, away, invited].into_iter().flatten();
         Some(rest.fold(part, |all, one| all + one))

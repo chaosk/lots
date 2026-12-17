@@ -63,7 +63,11 @@ fn everything_else_waits_for_the_files() {
             characters: Vec::new(),
         },
         Command::MarkDeath { seat },
-        Command::AddMarker { seat, says },
+        Command::AddMarker {
+            seat,
+            says,
+            cause: false,
+        },
         Command::SetCharacter {
             seat,
             character: Some("pedlar".into()),
@@ -89,6 +93,7 @@ fn starting_over_keeps_who_sits_where_and_nothing_else() {
     table.tell(Command::AddMarker {
         seat: two,
         says: Says::Custom { text: "Hm".into() },
+        cause: false,
     });
     table.tell(Command::StartTimer { seconds: 60 });
     let before = table.session.game.clone();

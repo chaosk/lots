@@ -3,10 +3,9 @@
 //! This game's bluffs and mutators, and messages, are on the left, in `trays`.
 
 use leptos::ev::MouseEvent;
-use leptos::html::Section;
+use leptos::html::{Div, Section};
 use leptos::prelude::*;
 use leptos::web_sys::Element;
-use lots_types::sessions::command::{Command, StepKey};
 use lots_types::sessions::content::{Character, Content, TeamKind};
 use lots_types::sessions::game::{Change, Phase};
 use lots_types::sessions::view::Board;
@@ -15,9 +14,9 @@ use wasm_bindgen::JsCast;
 
 use super::desk::Desk;
 use super::faces::Picture;
-use super::fields::Check;
 use super::pairs::ScriptPairs;
-use super::slide;
+use super::sky::{Dusk, Sunrise};
+use super::slide::{Panel, Slides};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sheet {
@@ -78,16 +77,20 @@ pub struct Sheets {
     pub bluffs: RwSignal<bool>,
     pub mutators: RwSignal<bool>,
     texts: RwSignal<bool>,
+    night: RwSignal<bool>,
 }
 
 impl Sheets {
-    pub fn new(texts: RwSignal<bool>) -> Self {
+    /// Besides those here, there are trays for what people write and for what
+    /// storytellers send at night.
+    pub fn new(texts: RwSignal<bool>, night: RwSignal<bool>) -> Self {
         Self {
             right: RwSignal::new(None),
             wide: RwSignal::new(false),
             bluffs: RwSignal::new(false),
             mutators: RwSignal::new(false),
             texts,
+            night,
         }
     }
 
@@ -122,7 +125,16 @@ impl Sheets {
     pub fn toggle(self, tray: RwSignal<bool>) {
         let open = !tray.get_untracked();
         tray.set(open);
-        if open && !has_space_for_both() {
+        if !open {
+            return;
+        }
+        // These two are too large to be open together.
+        if tray == self.texts {
+            self.night.set(false);
+        } else if tray == self.night {
+            self.texts.set(false);
+        }
+        if !has_space_for_both() {
             self.right.set(None);
         }
     }
@@ -140,44 +152,37 @@ impl Sheets {
     /// one of the others closes the messages.
     pub fn make_space(self, controls: Memo<bool>, hide_controls: impl Fn() + 'static) {
         Effect::new(move |before: Option<bool>| {
-            let texts = self.texts.get();
+            let writing = self.texts.get() || self.night.get();
             let (controls, sheet) = (controls.get(), self.right.get().is_some());
             let most = match width() {
                 ..992.0 | 1600.0.. => 3,
                 ..1200.0 => 1,
                 _ => 2,
             };
-            if texts && 1 + usize::from(controls) + usize::from(sheet) > most {
+            if writing && 1 + usize::from(controls) + usize::from(sheet) > most {
                 if before == Some(false) {
                     hide_controls();
                 } else {
                     self.texts.set(false);
+                    self.night.set(false);
                 }
             }
-            texts
+            writing
         });
     }
 
-    fn show_tonight(self, phase: Phase) {
-        if let Phase::Night { number } = phase {
-            self.open(Sheet::of_night(number), false);
-        }
-    }
-
-    /// Tonight's sheet comes by itself, with names only, and goes in the morning.
+    /// Whoever has a night's order open sees the one for tonight. It neither
+    /// opens nor closes by itself.
     fn follow(self, phase: Memo<Phase>) {
-        Effect::new(move |before: Option<Phase>| {
-            let now = phase.get();
-            let open = self.right;
-            match now {
-                _ if before == Some(now) => {}
-                Phase::Night { .. } => self.show_tonight(now),
-                _ if before.is_some() && open.get_untracked().is_some_and(Sheet::is_night) => {
-                    open.set(None);
-                }
-                _ => {}
+        Effect::new(move |_| {
+            if let Phase::Night { number } = phase.get()
+                && let tonight = Sheet::of_night(number)
+                && let Some(open) = self.right.get_untracked()
+                && open.is_night()
+                && open != tonight
+            {
+                self.right.set(Some(tonight));
             }
-            now
         });
     }
 }
@@ -187,6 +192,8 @@ pub fn RightSheets() -> impl IntoView {
     let desk: Desk = expect_context();
     let phase = desk.phase();
     let has_files = !desk.content().is_none();
+    let all = NodeRef::<Div>::new();
+    expect_context::<Slides>().watch(all);
     let nights = has_files && desk.sees_all();
     if nights {
         desk.sheets.follow(phase);
@@ -195,7 +202,7 @@ pub fn RightSheets() -> impl IntoView {
     let night_key =
         move |sheet| Signal::derive(move || (Sheet::of_phase(phase.get()) == sheet).then_some("O"));
     view! {
-        <div class="sheets" class:open=move || desk.sheets.right.get().is_some() class:wide=desk.sheets.wide>
+        <div class="sheets" node_ref=all class:open=move || desk.sheets.right.get().is_some() class:wide=desk.sheets.wide>
             <div class="rail" role="group" aria-label="Sheets">
                 {has_files
                     .then(|| {
@@ -240,7 +247,7 @@ fn Opened() -> impl IntoView {
         let target = event.target();
         let target = target.and_then(|target| target.dyn_into::<Element>().ok());
         let busy = target.is_none_or(|target| {
-            let own = target.closest("button, label, input").ok().flatten();
+            let own = target.closest("button").ok().flatten();
             own.is_some()
         });
         match sheet {
@@ -249,11 +256,23 @@ fn Opened() -> impl IntoView {
         }
     };
     let right = desk.sheets.right;
+    let slides: Slides = expect_context();
+    let before = StoredValue::new(None);
     move || {
-        right.get().map(|sheet| {
+        let sheet = right.get();
+        let other = before.get_value() != sheet;
+        before.set_value(sheet);
+        sheet.map(|sheet| {
             let drawn = NodeRef::<Section>::new();
-            // Another sheet just takes its place.
-            slide::away(drawn, move || right.get_untracked().is_none());
+            if other {
+                // It can be the same element, scrolled to where the last sheet was.
+                Effect::new(move |_| {
+                    if let Some(drawn) = drawn.get() {
+                        drawn.set_scroll_top(0);
+                    }
+                });
+            }
+            slides.away(Panel::Sheet, drawn);
             view! {
                 <section
                     class="sheet"
@@ -277,6 +296,7 @@ fn Opened() -> impl IntoView {
 fn CharacterSheet() -> impl IntoView {
     let desk: Desk = expect_context();
     let wide = desk.sheets.wide;
+    let footnote = desk.content().footnote.clone();
     let teams = [TeamKind::Player, TeamKind::Traveller, TeamKind::Mutator];
     let teams = teams.into_iter().flat_map(|kind| desk.teams(kind));
     let teams = teams
@@ -288,6 +308,7 @@ fn CharacterSheet() -> impl IntoView {
     view! {
         {teams}
         <ScriptPairs wide/>
+        {footnote.map(|text| view! { <p class="footnote">{text}</p> })}
     }
 }
 
@@ -300,12 +321,9 @@ fn Named(team: String, characters: Vec<Character>, wide: RwSignal<bool>) -> impl
         let color = content
             .team_of(&character.id)
             .map(|team| team.color.clone());
-        let picture = Some((character.clone(), String::new()));
         view! {
             <li style:--team=color>
-                <span class="picture">
-                    <Picture character=Signal::stored(picture)/>
-                </span>
+                <Portrait character=character.clone()/>
                 <strong>{character.name}</strong>
                 <Show when=move || wide.get()>
                     <p>{character.ability.clone()}</p>
@@ -321,10 +339,41 @@ fn Named(team: String, characters: Vec<Character>, wide: RwSignal<bool>) -> impl
     })
 }
 
+/// A character's picture, or its first letter without one.
+#[component]
+fn Portrait(character: Character) -> impl IntoView {
+    let letter = initial(&character.name);
+    let picture = Some((character, String::new()));
+    view! {
+        <span class="picture">
+            <Picture character=Signal::stored(picture)/>
+            <span class="letter" aria-hidden="true">{letter}</span>
+        </span>
+    }
+}
+
+fn initial(name: &str) -> String {
+    let first = name.chars().next();
+    first.into_iter().flat_map(char::to_uppercase).collect()
+}
+
+/// What stands beside a step of the night.
+#[derive(Clone, PartialEq)]
+enum Mark {
+    Character(Box<Character>),
+    /// The pack's own step that begins the night.
+    Dusk,
+    /// The one that ends it.
+    Dawn,
+    /// Any other step of the pack.
+    Letter,
+}
+
 /// One step for one holder of its character, or for nobody.
 #[derive(Clone, PartialEq)]
 struct Line {
-    step: StepKey,
+    mark: Mark,
+    seat: Option<Uuid>,
     name: String,
     reminder: Option<String>,
     color: Option<String>,
@@ -332,8 +381,6 @@ struct Line {
     here: bool,
     /// Whether that is worth saying, because no player's name does.
     mutator: bool,
-    /// Nothing, unless this is tonight and there is something to do.
-    done: Option<bool>,
     dead: bool,
     unannounced: Option<Change>,
 }
@@ -345,27 +392,27 @@ fn lines(board: &Board, content: &Content, night: Sheet) -> Vec<Line> {
     } else {
         &content.other_night
     };
-    let tonight =
-        matches!(board.phase, Phase::Night { number } if Sheet::of_night(number) == night);
     let mut lines = Vec::new();
-    for step in steps {
+    for (at, step) in steps.iter().enumerate() {
+        let character = content.character(&step.id).filter(|_| step.character);
+        let mark = match character {
+            Some(character) => Mark::Character(Box::new(character.clone())),
+            None if at == 0 => Mark::Dusk,
+            None if at + 1 == steps.len() => Mark::Dawn,
+            None => Mark::Letter,
+        };
         let holders = board.seats.iter();
         let holders =
             holders.filter(|seat| step.character && seat.character.as_ref() == Some(&step.id));
         let mut add = |seat: Option<&lots_types::sessions::game::Seat>, here, mutator| {
-            let key = StepKey {
-                id: step.id.clone(),
-                seat: seat.map(|seat| seat.id),
-            };
-            let line = board.night.iter().find(|line| tonight && line.step == key);
             lines.push(Line {
-                step: key,
+                mark: mark.clone(),
+                seat: seat.map(|seat| seat.id),
                 name: step.name.clone(),
                 reminder: step.reminder.clone(),
                 color: content.team_of(&step.id).map(|team| team.color.clone()),
                 here,
                 mutator,
-                done: line.map(|line| line.done),
                 dead: seat.is_some_and(|seat| seat.dead),
                 unannounced: seat.and_then(|seat| seat.unannounced),
             });
@@ -392,94 +439,51 @@ fn lines(board: &Board, content: &Content, night: Sheet) -> Vec<Line> {
 fn NightSheet(night: Sheet) -> impl IntoView {
     let desk: Desk = expect_context();
     let lines = desk.part(move |board| lines(board, &desk.content(), night));
-    let steps = Memo::new(move |_| {
-        lines.with(|lines| {
-            lines
-                .iter()
-                .map(|line| line.step.clone())
-                .collect::<Vec<_>>()
-        })
-    });
     view! {
         <ol class="steps">
-            <For each=move || steps.get() key=|step| (step.id.clone(), step.seat) let(step)>
-                <Step step lines/>
-            </For>
+            {move || lines.get().into_iter().map(|line| view! { <Step line/> }).collect_view()}
         </ol>
     }
 }
 
 #[component]
-fn Step(step: StepKey, lines: Memo<Vec<Line>>) -> impl IntoView {
+fn Step(line: Line) -> impl IntoView {
     let desk: Desk = expect_context();
     let wide = desk.sheets.wide;
-    let seat: Option<Uuid> = step.seat;
-    let key = StoredValue::new(step);
-    let line = Memo::new(move |_| {
-        key.with_value(|key| lines.with(|all| all.iter().find(|line| line.step == *key).cloned()))
+    let tag = |class, text: &str| view! { <span class=class>{text.to_string()}</span> };
+    let secret = line.unannounced.map(|change| match change {
+        Change::Death => "Died, secret",
+        Change::Return => "Back, secret",
     });
-    let is = move |what: fn(&Line) -> bool| {
-        Memo::new(move |_| line.with(|line| line.as_ref().is_some_and(what)))
+    let holder = line.seat.map(|id| {
+        view! {
+            <button type="button" class="link" on:click=move |_| desk.chosen.set(Some(id))>
+                {move || desk.name(id)}
+            </button>
+        }
+    });
+    let own = |drawing: AnyView| {
+        view! { <span class="picture own" aria-hidden="true">{drawing}</span> }.into_any()
     };
-    let (due, done, here) = (
-        is(|line| line.done.is_some()),
-        is(|line| line.done == Some(true)),
-        is(|line| line.here),
-    );
-    let name = Memo::new(move |_| line.get().map(|line| line.name));
-    let tick = move |done: bool| {
-        desk.send(Command::TickStep {
-            step: key.get_value(),
-            done,
-        });
-    };
-    let state = move || {
-        let line = line.get()?;
-        let tag = |class, text: &str| view! { <span class=class>{text.to_string()}</span> };
-        let secret = line.unannounced.map(|change| match change {
-            Change::Death => "Died, secret",
-            Change::Return => "Back, secret",
-        });
-        Some((
-            line.mutator.then(|| tag("tag", "In play")),
-            line.dead.then(|| tag("tag end", "Dead")),
-            secret.map(|secret| tag("tag secret", secret)),
-        ))
+    let mark = match line.mark {
+        Mark::Character(character) => view! { <Portrait character=*character/> }.into_any(),
+        Mark::Dusk => own(view! { <Dusk/> }.into_any()),
+        Mark::Dawn => own(view! { <Sunrise/> }.into_any()),
+        Mark::Letter => own(view! { <span class="letter">{initial(&line.name)}</span> }.into_any()),
     };
     view! {
-        <li
-            class:done=done
-            class:absent=move || !here.get()
-            style:--team=move || line.get().and_then(|line| line.color)
-        >
+        <li class:absent=!line.here style:--team=line.color>
+            {mark}
             <div class="what">
-                <Show
-                    when=move || due.get() && desk.runs()
-                    fallback=move || view! { <strong>{name}</strong> }
-                >
-                    <label>
-                        <Check checked=done change=tick/>
-                        <strong>{name}</strong>
-                    </label>
-                </Show>
+                <strong>{line.name}</strong>
                 <span class="who">
-                    {seat
-                        .map(|id| {
-                            view! {
-                                <button
-                                    type="button"
-                                    class="link"
-                                    on:click=move |_| desk.chosen.set(Some(id))
-                                >
-                                    {move || desk.name(id)}
-                                </button>
-                            }
-                        })}
-                    {state}
+                    {holder} {line.mutator.then(|| tag("tag", "In play"))}
+                    {line.dead.then(|| tag("tag end", "Dead"))}
+                    {secret.map(|secret| tag("tag secret", secret))}
                 </span>
             </div>
             <Show when=move || wide.get()>
-                <p>{move || line.get().and_then(|line| line.reminder)}</p>
+                <p>{line.reminder.clone()}</p>
             </Show>
         </li>
     }

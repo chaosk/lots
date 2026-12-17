@@ -9,7 +9,7 @@ without an account. Use the files in `content/example/`.
 1. **Share the session's address.** P5 opens it signed out, learns nothing about the game, signs up
    by email and arrives in the session.
 2. **Sit down.** P1 to P5 take seats. P1 and W choose the same empty seat at once: one gets it.
-3. **Assign characters.** No player's screen changes. **Send out the characters.** Each player sees only their own.
+3. **Assign characters.** Each player at once sees only their own.
 4. **Change P1's character on the board.** With the browser's network tools open, P1 receives nothing.
 5. **Mark P2 dead at night.** Nobody else receives anything. Announce it by day: everyone sees it.
 6. **Run a vote** on P3. It starts with P4 and ends with P3. Change a choice before and after the
@@ -33,7 +33,7 @@ without an account. Use the files in `content/example/`.
 17. **Ask to see the board** as W. S agrees: W sees the board live, can change nothing and cannot sit
     down. S withdraws it: W sees only public information.
 18. **Wait 5 minutes** after a spectator message. It disappears for spectators, and S can still read it.
-19. **Write as P1** to everyone, to P2 beside them and to the storyteller. P3 reads only the first, and
-    sees an envelope pass from P1 to P2. S reads all three. P1 has no way to write to P3.
+19. **Write as P1** to everyone, to P2 and to the storyteller. P3 reads only the first, and
+    sees an envelope pass from P1 to P2. S reads all three.
 
 Expected behaviour is defined in [spec.md](spec.md) and [data-model.md](data-model.md).
