@@ -3,7 +3,7 @@
 use leptos::prelude::*;
 use lots_types::sessions::command::Command;
 use lots_types::sessions::game::Phase;
-use lots_types::sessions::session::Access;
+use lots_types::sessions::session::{ALONE_MS, Access, BRIEFLY_MS};
 
 use super::desk::Desk;
 use super::dialogs::listed;
@@ -39,18 +39,20 @@ pub fn Notices() -> impl IntoView {
     }
 }
 
-/// How long the session stays without a storyteller.
+/// How long the session stays without a storyteller, once they have been away for
+/// longer than a page takes to load.
 #[component]
 fn Ending() -> impl IntoView {
     let desk: Desk = expect_context();
     let ends_at = desk.part(|board| board.ends_at);
     let left = Memo::new(move |_| {
         let left = ends_at.get()? - desk.link.now.get();
-        Some((left + 999).div_euclid(1000).max(0))
+        (left <= ALONE_MS - BRIEFLY_MS).then(|| (left + 999).div_euclid(1000).max(0))
     });
+    let shown = Memo::new(move |_| left.get().is_some());
     view! {
         // Said once, not every second.
-        <Show when=move || ends_at.get().is_some()>
+        <Show when=move || shown.get()>
             <div class="ask" role="status">
                 <p>
                     "No storyteller is here. If none comes back, this session closes in "

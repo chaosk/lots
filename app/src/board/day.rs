@@ -10,7 +10,6 @@ use uuid::Uuid;
 
 use super::art::{Icon, RaisedHand, Small};
 use super::desk::{Desk, find, open_vote, side_name};
-use super::received::Notice;
 use super::seen::Kind;
 
 /// How many votes it takes, and how many to tie with an earlier vote.
@@ -388,7 +387,6 @@ pub fn Idle() -> impl IntoView {
     });
     view! {
         <Winner/>
-        {desk.plays().then(|| view! { <Notice/> })}
         <Show when=move || can_sit.get()>
             <small>"Select an empty seat to sit down"</small>
         </Show>

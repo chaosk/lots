@@ -3,8 +3,8 @@
 
 mod support;
 
-use lots_core::content::{Content, Pack, Problem, Side};
-use lots_core::messages::Blank;
+use lots_core::content::{Content, Filled, Gap, Pack, Problem, Side};
+use lots_core::messages::{Block, Look, Picture};
 use serde_json::{Value, json};
 use support::Table;
 use uuid::Uuid;
@@ -31,7 +31,7 @@ fn problems(messages: &Value) -> Vec<String> {
 }
 
 /// Fills in the blocks of one preset, at the table of `core/tests/support`.
-fn filled(table: &Table, blocks: &Value, to: &[Uuid]) -> Vec<Blank> {
+fn filled(table: &Table, blocks: &Value, to: &[Uuid]) -> Vec<Filled> {
     let pack = pack(
         &json!([{ "id": "one", "name": "One", "blocks": blocks }]),
         &json!([]),
@@ -43,6 +43,13 @@ fn filled(table: &Table, blocks: &Value, to: &[Uuid]) -> Vec<Blank> {
     };
     let board = table.board();
     content.messages[0].fill(&content, &board.seats, &board.bluffs, to)
+}
+
+fn phrase(text: &str) -> Filled {
+    Filled::Ready(Block::Phrase {
+        text: text.into(),
+        look: Look::default(),
+    })
 }
 
 #[test]
@@ -125,6 +132,14 @@ fn every_mistake_in_a_preset_is_named() {
             ]),
             "messages[1].id",
         ),
+        (
+            json!([{ "id": "a", "name": "A", "color": "red", "blocks": [{ "text": "a" }] }]),
+            "messages[0].color",
+        ),
+        (
+            json!([{ "id": "a", "name": "A", "picture": "cat", "blocks": [{ "text": "a" }] }]),
+            "messages[0].picture",
+        ),
         (json!({}), "messages"),
     ] {
         assert_eq!(problems(&messages), [path], "{messages}");
@@ -148,33 +163,88 @@ fn fixed_values_and_gaps_stay_as_they_are() {
         { "number": null }, { "characters": ["crow-a", "picker-a"] }, { "characters": null },
         { "players": null }
     ]);
-    let filled = filled(&table, &blocks, &[]);
+    let character = |id: &str| {
+        Filled::Ready(Block::Characters {
+            characters: vec![id.into()],
+        })
+    };
     assert_eq!(
-        filled,
+        filled(&table, &blocks, &[]),
         [
-            Blank::Text("You are".into()),
-            Blank::Text(String::new()),
-            Blank::Side(Some(Side::Evil)),
-            Blank::Side(None),
-            Blank::YesNo(Some(false)),
-            Blank::YesNo(None),
-            Blank::Understood,
-            Blank::Number(Some(3)),
-            Blank::Number(None),
-            Blank::Characters(vec!["crow-a".into(), "picker-a".into()]),
-            Blank::Characters(Vec::new()),
-            Blank::Players(Vec::new()),
+            phrase("You are"),
+            Filled::Ask(Gap::Text),
+            Filled::Ready(Block::Side { side: Side::Evil }),
+            Filled::Ask(Gap::Side),
+            Filled::Ready(Block::YesNo { yes: false }),
+            Filled::Ask(Gap::YesNo),
+            Filled::Ready(Block::Understood),
+            Filled::Ready(Block::Number { number: 3 }),
+            Filled::Ask(Gap::Number),
+            // One at a time, so that each can be taken out.
+            character("crow-a"),
+            character("picker-a"),
+            Filled::Ask(Gap::Character),
+            Filled::Ask(Gap::Player),
         ]
     );
-    // Only the gaps can't be sent.
-    let ready: Vec<bool> = filled
-        .iter()
-        .map(|blank| blank.finish().is_some())
-        .collect();
-    let gaps = [1, 3, 5, 8, 10, 11];
-    for (at, ready) in ready.into_iter().enumerate() {
-        assert_eq!(ready, !gaps.contains(&at), "{at}");
+}
+
+#[test]
+fn a_look_belongs_to_the_first_words() {
+    let messages = json!([{
+        "id": "one", "name": "One", "color": "#7a4a21", "picture": "fork",
+        "blocks": [{ "text": "Either" }, { "text": "or" }]
+    }]);
+    let content = pack(&messages, &json!([])).unwrap().contents();
+    let look = Look {
+        color: Some("#7a4a21".into()),
+        picture: Some(Picture::Fork),
+    };
+    assert_eq!(content.messages[0].look, look);
+    let first = Filled::Ready(Block::Phrase {
+        text: "Either".into(),
+        look,
+    });
+    let filled = content.messages[0].fill(&content, &[], &[], &[]);
+    assert_eq!(filled, [first, phrase("or")]);
+}
+
+#[test]
+fn packs_without_messages_get_the_usual_ones() {
+    let content = support::content();
+    let names: Vec<_> = content.starts().into_iter().map(|one| one.name).collect();
+    // Each evil team has one, with the name that the pack gives it.
+    let evil = content.teams.iter();
+    let evil = evil.filter(|team| team.side == Some(Side::Evil));
+    for team in evil {
+        let name = format!("These are your {}", team.name);
+        assert!(names.contains(&name), "{names:?}");
     }
+    assert!(names.contains(&"You are".to_string()));
+
+    let table = Table::dealt(7);
+    let board = table.board();
+    let seat = &board.seats[0];
+    for start in content.starts() {
+        let filled = start.fill(&content, &board.seats, &[], &[seat.id]);
+        // Every one of them starts with words, and those can be sent.
+        assert!(
+            matches!(&filled[0], Filled::Ready(Block::Phrase { look, .. }) if look.picture.is_some())
+        );
+        if start.id == "you-are" {
+            let own = seat.character.clone().unwrap();
+            let own = Block::Characters {
+                characters: vec![own],
+            };
+            assert_eq!(filled.len(), 3);
+            assert_eq!(filled[2], Filled::Ready(own));
+        }
+    }
+
+    // A pack that has some knows better.
+    let own = json!([{ "id": "one", "name": "One", "blocks": [{ "text": "a" }] }]);
+    let content = pack(&own, &json!([])).unwrap().contents();
+    assert_eq!(content.starts(), content.messages);
 }
 
 #[test]
@@ -197,19 +267,31 @@ fn the_board_fills_in_the_rest() {
     ]);
     let one = filled(&table, &blocks, &crows[..1]);
     let own = seats.iter().find(|seat| seat.id == crows[0]).unwrap();
-    assert_eq!(one[0], Blank::Characters(bluffs.clone()));
+    let character = |id: &String| {
+        Filled::Ready(Block::Characters {
+            characters: vec![id.clone()],
+        })
+    };
+    let player = |id: Uuid| Filled::Ready(Block::Players { seats: vec![id] });
+    let evil = Filled::Ready(Block::Side { side: Side::Evil });
     assert_eq!(
-        one[1],
-        Blank::Characters(vec![own.character.clone().unwrap()])
+        one,
+        [
+            character(&bluffs[0]),
+            character(&bluffs[1]),
+            character(own.character.as_ref().unwrap()),
+            evil,
+            // Nobody needs to be told of themselves.
+            player(crows[1]),
+            player(crows[1]),
+        ]
     );
-    assert_eq!(one[2], Blank::Side(Some(Side::Evil)));
-    // Nobody needs to be told of themselves.
-    assert_eq!(one[3], Blank::Players(vec![crows[1]]));
-    assert_eq!(one[4], Blank::Players(vec![crows[1]]));
 
     // Several have no character in common, but may all see all of them.
     let both = filled(&table, &blocks, &crows);
-    assert_eq!(both[1], Blank::Characters(Vec::new()));
-    assert_eq!(both[2], Blank::Side(None));
-    assert_eq!(both[3], Blank::Players(crows.clone()));
+    assert_eq!(
+        both[2..4],
+        [Filled::Ask(Gap::Character), Filled::Ask(Gap::Side)]
+    );
+    assert_eq!(both[4..6], [player(crows[0]), player(crows[1])]);
 }

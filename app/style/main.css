@@ -247,11 +247,16 @@ body:has(.board, .opening) header.site { display: none; }
 .bar fieldset { flex: 1; min-width: 0; }
 .bar button { margin: 0; }
 .bar button.quiet { background: var(--ground); }
-.bar kbd { margin-left: 0.4rem; }
+.bar kbd, .popover button kbd { margin-left: 0.4rem; }
 .bar button:has(.unread) { display: inline-flex; align-items: center; gap: 0.4rem; }
 .bar h1 { margin: 0 0.5rem 0 0; }
 .timer { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-left: auto; }
-.timer select { width: auto; }
+.lengths { position: relative; }
+.lengths > button { display: inline-flex; align-items: center; gap: 0.4rem; }
+.lengths .line { width: 1rem; height: 1rem; }
+.lengths ul { position: absolute; z-index: 95; top: calc(100% + 0.35rem); right: 0; display: grid; min-width: 100%; margin: 0; padding: 0.3rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.75rem; box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.3); list-style: none; }
+.lengths li button { width: 100%; min-height: 2.25rem; margin: 0; padding: 0.2rem 0.9rem; background: none; border-color: transparent; color: var(--text); text-align: left; white-space: nowrap; }
+.lengths li button:hover { background: var(--ground); }
 .timer .left { font-size: 1.75rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .timer .over { color: var(--trouble); }
 .notices { position: fixed; z-index: 200; bottom: 1rem; left: 1rem; display: grid; gap: 0.5rem; width: min(26rem, 100vw - 2rem); pointer-events: none; }
@@ -447,84 +452,105 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 .chat .row button { margin: 0; }
 .unread { display: grid; place-items: center; min-width: 1.4rem; min-height: 1.4rem; padding: 0.1rem; writing-mode: horizontal-tb; background: var(--accent); border-radius: 1rem; color: var(--on-accent); font-size: 0.75rem; }
 
-/* Night messages: writing them, reading them, and what they are made of. */
-.tray.letters.open { flex: 0 1 46rem; }
-.tray.letters section { width: 22rem; }
-/* Writing needs height for the preview. The other trays can scroll away. */
-@media (min-width: 62.01rem) { .tray.letters.open:has(.writing) { min-height: min(32rem, 100%); } }
-.letters .chat > :is(.said, .writing) { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
-.letters .chat > :not(.said, .writing) { flex: none; }
-.letters h2 { margin: 0.6rem 0 0.3rem; color: var(--soft); font-size: 0.85rem; }
-.letters h2:first-child { margin-top: 0; }
-.writing ol { display: grid; gap: 0.5rem; margin-bottom: 0; padding: 0; list-style: none; }
-.writing ol > li { display: grid; gap: 0.4rem; padding: 0.5rem 0.6rem; border: 1px solid var(--line); border-radius: 0.75rem; }
-.writing li header { display: flex; align-items: center; gap: 0.25rem; }
-.writing li header strong { flex: 1; font-size: 0.9rem; }
-.writing li header button { min-width: 2rem; min-height: 2rem; margin: 0; padding: 0; }
-.writing textarea { display: block; font: inherit; min-height: 2.75rem; resize: vertical; field-sizing: content; }
-.writing > * + * { margin-top: 0.5rem; }
-.writing:focus-visible { outline-offset: -3px; border-radius: 0.5rem; }
-.starts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0.4rem; }
-.starts button { margin: 0; }
-.writing details { margin: 0.5rem 0 0; }
-.writing .copied details { margin: 0; padding: 0.3rem 0; border-top: 1px solid var(--line); }
-.writing .actions button { margin: 0; min-height: 2.25rem; padding: 0.2rem 0.7rem; font-size: 0.88rem; }
-.writing .label { display: flex; align-items: center; gap: 0.3rem; min-height: 2.25rem; margin: 0; }
-.preview { padding: 0.75rem; background: var(--ground); border: 1px solid var(--line); border-radius: 0.75rem; }
-.send { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding-top: 0.5rem; border-top: 1px solid var(--line); }
-.send button { margin: 0; }
-.chips { display: flex; flex-wrap: wrap; gap: 0.3rem; }
-.chips:empty { display: none; }
-.chips button { min-height: 2.25rem; margin: 0; padding: 0.15rem 0.75rem; background: var(--card); border: 1px solid var(--line); border-radius: 1.2rem; color: var(--text); font-size: 0.92rem; font-weight: 500; overflow-wrap: anywhere; }
-.chips button:not(:disabled):hover { border-color: var(--accent); }
-.chips button:is(.on, [aria-pressed="true"]) { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.letters article { padding: 0.6rem 0; border-top: 1px solid var(--line); }
-.letters article:first-of-type { border-top: 0; padding-top: 0; }
-.letters article header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 0.5rem; }
-.letters .link { margin: 0; padding: 0; }
-.went { display: grid !important; gap: 0.3rem; margin: 0; padding: 0; }
-.reply { margin-top: 0.4rem; padding: 0.3rem 0 0.3rem 0.75rem; border-left: 3px solid var(--accent); }
-.reply .note, .reply small { display: block; }
-.blocks { --token: 5rem; display: grid; justify-items: center; gap: 0.5rem; text-align: center; }
-.blocks p { margin: 0; color: var(--text); font-size: 1.05rem; line-height: 1.4; overflow-wrap: anywhere; }
-.blocks .big { font-size: 1.7rem; line-height: 1.2; }
-.blocks :is(.names, .tokens) { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4rem; margin: 0; padding: 0; list-style: none; }
-.names li { padding: 0.2rem 0.9rem; background: var(--text); border-radius: 1rem; color: var(--ground); font-weight: 600; }
-.tokens li { width: var(--token); }
-.letters .said .blocks, .reply .blocks { --token: 3.75rem; gap: 0.3rem; justify-items: start; margin: 0.3rem 0; text-align: left; }
-:is(.letters .said, .reply) .blocks p { font-size: 0.98rem; }
-:is(.letters .said, .reply) .blocks .big { font-size: 1.15rem; }
-:is(.letters .said, .reply) .blocks :is(.names, .tokens) { justify-content: start; }
-:is(.letters .said, .reply) .names li { padding: 0 0.7rem; }
-/* Below its button, at the top on the right. */
-dialog:has(.received) { width: min(28rem, 100vw - 2rem); max-width: none; max-height: calc(100dvh - 5.5rem); margin: 4.5rem 1rem auto auto; }
-.received h2 { margin-bottom: 0.75rem; }
-.received h2:focus { outline: none; }
-.received article { padding: 1rem 0; border-top: 1px solid var(--line); }
-.received article > .blocks { --token: 7rem; gap: 0.75rem; margin-bottom: 1rem; }
-.received article > .blocks p { font-size: 1.25rem; }
-.received article > .blocks .big { font-size: 2.4rem; }
-.received details { margin-top: 0.75rem; }
-.received form { gap: 0.6rem; }
-.received .words { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; }
-.received .row { margin: 0; }
-.received .row button { margin: 0; }
-.received > .actions { margin-top: 1rem; }
-/* A copy of the board, as a small circle that is only to look at. */
+/* Night messages. The window of a player, what was said, and what a message is made of. */
+dialog:has(.wake, .place) { width: min(54rem, 100vw - 1.5rem); max-width: none; max-height: calc(100dvh - 1.5rem); padding: 1rem 1.25rem; }
+dialog:has(.wake.mine) { width: min(40rem, 100vw - 1.5rem); }
+:is(.wake, .place) > header { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.75rem; }
+:is(.wake, .place) > header h2 { margin: 0; font-size: 1.35rem; font-weight: 500; overflow-wrap: anywhere; }
+:is(.wake, .place) > header button { flex: none; min-height: 2.5rem; margin: 0; }
+:is(.wake, .place) > header button:last-child { margin-left: auto; }
+.wake > header button { display: grid; place-items: center; width: 2.5rem; padding: 0; }
+.wake > header .line { width: 1.35rem; height: 1.35rem; }
+.wake h2:focus, .place:focus { outline: none; }
+.lines { position: relative; overflow-y: auto; max-height: 34dvh; margin-bottom: 0.75rem; }
+.lines h3 { margin: 0.5rem 0 0.2rem; color: var(--soft); font-size: 0.85rem; }
+.line-of { display: grid; grid-template-columns: 11rem minmax(0, 1fr); align-items: start; gap: 0.2rem 0.75rem; padding: 0.3rem 0; }
+.line-of header { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0 0.5rem; min-height: 2.1rem; color: light-dark(#7a4a00, #f5b95f); }
+.line-of.received header { color: light-dark(#5d3a8e, #c3a2f5); }
+.line-of header .line { width: 1.35rem; height: 1.35rem; }
+.line-of header small { grid-column: 2; color: var(--soft); font-size: 0.78rem; line-height: 1.3; overflow-wrap: anywhere; }
+.line-of header small:empty { display: none; }
+.draft { display: flex; align-items: center; gap: 0.75rem; min-height: 3.5rem; padding: 0.5rem 0.75rem; background: var(--ground); border: 1px solid var(--line); border-radius: 0.75rem; }
+.draft .which { flex: none; font-weight: 600; }
+.draft .blocks, .draft .note { flex: 1; min-width: 0; margin: 0; }
+.draft .bin { flex: none; display: grid; place-items: center; width: 2.5rem; min-height: 2.5rem; margin: 0; padding: 0; }
+.draft .bin .line { width: 1.3rem; height: 1.3rem; }
+.blocks { display: grid; gap: 0.35rem; }
+.parts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+.part { display: inline-flex; align-items: center; gap: 0.4rem; min-width: 0; min-height: 2.1rem; margin: 0; padding: 0.15rem 0.65rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.5rem; color: var(--text); font-size: 1.05rem; font-weight: 500; line-height: 1.25; text-align: left; overflow-wrap: anywhere; }
+button.part:hover { border-color: var(--trouble); text-decoration: line-through; }
+.part > .line { flex: none; width: 1.3rem; height: 1.3rem; stroke-width: 2; }
+.part.phrase, .prepared { --shade: color-mix(in srgb, var(--look, #3a4f5c) 78%, #101418); background: var(--shade); border-color: color-mix(in srgb, var(--look, #3a4f5c) 60%, #ffffff); color: #ffffff; }
+.part.good > .line, .sign.good .line { color: var(--good); }
+.part.evil > .line, .sign.evil .line { color: var(--evil); }
+.part.named { border-color: var(--look, var(--line)); }
+.pictured { position: relative; flex: none; display: block; width: 1.9rem; height: 1.9rem; }
+.pictured img { position: absolute; inset: -15%; width: 130%; height: 130%; object-fit: contain; }
+/* Whoever is woken reads it from further away. */
+.mine .line-of.received .part { min-height: 2.8rem; font-size: 1.3rem; }
+.mine .line-of.received .part > .line { width: 1.7rem; height: 1.7rem; }
+.mine .line-of.received .pictured { width: 2.6rem; height: 2.6rem; }
+.mine .line-of { grid-template-columns: 7.5rem minmax(0, 1fr); }
+.mine .lines { max-height: 56dvh; }
+.wake fieldset { display: grid; gap: 0.75rem; min-width: 0; margin-top: 0.75rem; }
+.wake .row, .wake .row button { margin: 0; }
+.signs { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.25rem; }
+.sign { display: grid; justify-items: center; gap: 0.15rem; min-width: 4.1rem; min-height: 0; margin: 0; padding: 0.35rem 0.3rem; background: none; border: 1px solid transparent; border-radius: 0.75rem; color: var(--text); font-size: 0.82rem; font-weight: 500; line-height: 1.2; }
+.sign .line { width: 2.4rem; height: 2.4rem; stroke-width: 1.4; }
+.sign:not(:disabled):hover { background: var(--ground); border-color: var(--line); color: var(--accent); }
+.sign.wanted { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 18%, transparent); }
+.ready { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.4rem, 1fr)); gap: 0.5rem; }
+.prepared { display: grid; grid-template-rows: 1fr auto; justify-items: center; align-items: center; gap: 0.5rem; min-height: 8.25rem; max-width: 9rem; margin: 0; padding: 0.7rem 0.45rem; border-width: 1px; border-style: solid; border-radius: 0.6rem; box-shadow: inset 0 0 0 3px var(--shade), inset 0 0 0 4px rgb(255 255 255 / 0.22); font-size: 0.88rem; font-weight: 600; line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
+.prepared > .line { width: 3rem; height: 3rem; stroke-width: 1.3; opacity: 0.85; }
+.prepared > .pictured { width: 3.2rem; height: 3.2rem; }
+.prepared:not(:disabled):hover { filter: brightness(1.18); }
+.prepared { position: relative; }
+.prepared .star { position: absolute; top: 0.4rem; right: 0.4rem; display: grid; color: #f2c14e; }
+.prepared .star .line { width: 1.25rem; height: 1.25rem; fill: currentColor; stroke-width: 1; }
+.go { position: sticky; bottom: -1rem; display: flex; justify-content: center; margin: 0.5rem -1.25rem -1rem; padding: 0.6rem 1.25rem 1rem; background: var(--card); }
+.go button { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-width: 9rem; margin: 0; }
+.go .line { width: 1.3rem; height: 1.3rem; }
+/* How it stands with a player, over their token. It clears when someone looks at the token. */
+.seat .wakes { position: absolute; z-index: 2; top: calc(var(--token) * 0.2); left: calc(50% - var(--token) * 0.27); display: grid; place-items: center; width: calc(var(--token) * 0.54); min-height: 0; margin: 0; padding: 0; aspect-ratio: 1; background: #5d3a8e; border: 2px solid #cdb5f2; border-radius: 50%; color: #f1e9ff; box-shadow: 0 1px 5px rgb(0 0 0 / 0.5); transition: opacity 0.15s, filter 0.15s; animation: pop 0.25s; }
+.seat .wakes:hover { filter: brightness(1.15); }
+.seat .wakes.answered { background: #f2b632; border-color: #fff0c4; color: #35230a; }
+.wakes .line { width: 76%; }
+.token:is(:hover, :focus-visible) ~ .wakes:not(.answered, :focus-visible) { opacity: 0.25; }
+/* While a player is being chosen on the circle, only their tokens matter. */
+.nameable { position: absolute; z-index: 3; top: calc(var(--token) * 0.14); left: calc(50% - var(--token) * 0.3); display: grid; width: calc(var(--token) * 0.6); aspect-ratio: 1; color: #16242b; pointer-events: none; animation: appear 0.15s; }
+.nameable .line { width: 100%; fill: #a7b1b6; stroke-width: 1.4; }
+.nameable.on .line, .token:hover .nameable .line { fill: #ffffff; }
+.board.naming .seat .wakes { display: none; }
+/* The seat itself is meant, to drag it or to choose it. */
+.ring.editing .seat .wakes, .seat.aimed .wakes { pointer-events: none; }
+.board.naming :is(.lid, .reminders, .final, .talk-to, .take-away) { pointer-events: none; }
+/* A copy of the board: the same circle, in a window. */
+dialog:has(.copied) { width: min(66rem, 100vw - 1.5rem); }
+dialog:has(.wake.mine .copied) { width: min(52rem, 100vw - 1.5rem); }
+.copied { min-width: 0; height: min(42rem, 100dvh - 12.5rem); padding-top: 0.5rem; }
+.copied .ring { height: 100%; min-height: 0; }
 .copy { display: grid; gap: 0.5rem; width: 100%; }
-.around { container-type: inline-size; position: relative; width: 100%; aspect-ratio: 1; }
-.around ul { display: block; margin: 0; padding: 0; list-style: none; }
-.around .seat { display: grid; justify-items: center; }
-/* Smaller than elsewhere, rather than a name on two lines. */
-.around .character { font-size: max(0.4rem, min(var(--token) * 0.135, var(--token) * 1.2 / var(--longest, 6))); }
-.marked { display: grid; gap: 0.3rem; margin: 0; padding: 0; list-style: none; text-align: left; }
-.marked li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; }
-.marked .labels { margin: 0; }
+.line-of:has(.copied), .mine .line-of:has(.copied) { grid-template-columns: minmax(0, 1fr); }
+.copy .copied { height: min(34rem, 56dvh); }
+.mine .lines:has(.copied) { max-height: 64dvh; }
+.go { gap: 0.5rem 1rem; }
+.go .note { margin: 0; align-self: center; }
+.place .actions { justify-content: center; }
+.place .actions button { margin: 0; min-height: 2.25rem; padding: 0.2rem 0.7rem; font-size: 0.88rem; }
 
 /* How the game stands. */
 .standing { position: relative; justify-self: end; display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.75rem; padding: 0.1rem 0.75rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.75rem; }
 .plays { min-width: 0; overflow: hidden; color: var(--soft); text-overflow: ellipsis; white-space: nowrap; }
 .standing .trouble { margin: 0; font-weight: 600; }
+/* In the corner of the screen, under the tabs of the lists, which end above it. An
+   open list has the whole height. */
+@media (min-width: 62.01rem) {
+  .standing { right: -0.5rem; bottom: -0.5rem; }
+}
+@media (min-width: 62.01rem) and (min-height: 44rem) {
+  .standing { z-index: 5; }
+  .board:has(> .sheets:not(.open, .ghost)) .standing { right: -4.25rem; }
+}
 .alive { min-height: 1.75rem; padding: 0; background: none; border: 0; color: var(--text); font-weight: 400; cursor: help; }
 .tip { position: absolute; right: 0; bottom: 100%; display: none; width: max-content; max-width: 90vw; padding: 0.6rem 0.9rem; background: var(--card); border: 1px solid var(--soft); border-radius: 0.75rem; box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 0.25); font-size: 0.95rem; }
 .pill { position: relative; display: inline-block; min-width: 1.75rem; padding: 0 0.5rem; background: color-mix(in srgb, var(--team) 32%, var(--card)); border: 2px solid var(--team); border-radius: 1rem; text-align: center; }
@@ -693,8 +719,9 @@ dialog:has(.received) { width: min(28rem, 100vw - 2rem); max-width: none; max-he
    lights up. Whatever is hidden keeps its place, so that the circle doesn't move. */
 html:has(.board.revealing) { color-scheme: dark; }
 body:has(.board.revealing) { --ground: #0a0e1c; --card: #151b31; --line: #39426a; --soft: #b0b8d8; }
-.board > :is(.side, .sheets), .stage > .standing, .board .tray { transition: opacity 0.4s, visibility 0.4s; }
-.board.revealing > :is(.side, .sheets), .board.revealing .standing:not(.lost), .board.revealing .tray:is(.letters, :not(.text)) { opacity: 0; visibility: hidden; }
+.board > :is(.side, .sheets), .board .tray { transition: opacity 0.4s, visibility 0.4s; }
+.stage > .standing { transition: opacity 0.4s, visibility 0.4s, right 0.25s ease; }
+.board.revealing > :is(.side, .sheets), .board.revealing .standing:not(.lost), .board.revealing .tray:not(.text) { opacity: 0; visibility: hidden; }
 .board::after { content: ""; position: fixed; z-index: -1; inset: 0; opacity: 0; background: radial-gradient(circle at 50% 52%, color-mix(in srgb, var(--won, #4a5a9c) 42%, transparent), transparent 46%), radial-gradient(circle at 50% 52%, transparent 40%, rgb(0 0 0 / 0.6)); transition: opacity 1s; pointer-events: none; }
 .board.revealing::after { opacity: 1; }
 .board.revealing .asking { visibility: hidden; }
@@ -764,7 +791,6 @@ body:has(.board.revealing) { --ground: #0a0e1c; --card: #151b31; --line: #39426a
 .take-away::before { content: ""; position: absolute; inset: -0.4rem; }
 .take-away svg { width: 72%; height: 72%; }
 .take-away:hover { background: color-mix(in srgb, var(--trouble) 72%, var(--text)); box-shadow: 0 0 0 2px var(--ground); }
-.badges { position: absolute; z-index: 2; top: -0.35rem; display: grid; justify-items: center; gap: 1px; pointer-events: none; }
 .tag { display: inline-block; padding: 0 0.5em; border: 1px solid var(--text); border-radius: 1em; background: var(--card); color: var(--text); font-size: 0.7rem; font-weight: 700; line-height: 1.5; white-space: nowrap; }
 .tag.end { background: var(--text); color: var(--ground); }
 .tag.mark { background: var(--trouble); border-color: var(--trouble); color: var(--ground); animation: pop 0.25s; }
@@ -773,7 +799,6 @@ body:has(.board.revealing) { --ground: #0a0e1c; --card: #151b31; --line: #39426a
 .seat.free .tag.presence { border-color: var(--accent); color: var(--accent); }
 .seat.traveller .disc { border-style: double; }
 /* On another side than its team's, the ring has that side's colour. */
-.disc.sided { border-color: var(--side); }
 /* A traveller keeps its team's ring. A tag says which side it is on. */
 .seat.traveller .disc { border-color: var(--team, var(--line)); }
 .skull { position: absolute; z-index: 2; top: 12%; left: 18%; width: 64%; color: #f3f7fa; filter: drop-shadow(0 0 2px #16303c) drop-shadow(0 2px 6px rgb(0 0 0 / 0.5)); pointer-events: none; animation: pop 0.25s; }
@@ -842,6 +867,8 @@ body:has(.board.revealing) { --ground: #0a0e1c; --card: #151b31; --line: #39426a
 /* What opens beside a token. It starts where the token ends, towards the middle. */
 .popover { position: absolute; z-index: 5; top: calc(var(--token) * var(--align)); left: calc(50% + var(--outside) * (var(--token) * 0.5 + 0.6rem)); width: 15rem; max-height: min(26rem, 90cqh); overflow-y: auto; padding: 0.75rem 0.9rem; transform: translate(calc(-50% + var(--outside) * 50%), calc(var(--align) * -100%)); background: var(--card); border: 1px solid var(--soft); border-radius: 1rem; box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 0.4); text-align: left; user-select: text; -webkit-user-select: text; animation: open 0.18s ease-out; overflow-wrap: anywhere; }
 .popover:focus { outline: none; }
+/* A spectator may have nothing to read or do there. */
+.popover:not(.cause):not(:has(> :not(fieldset), > fieldset > *)) { display: none; }
 .popover h2 { margin: 0; font-size: 1.1rem; }
 .popover .pair-notes h2 { font-size: 0.95rem; }
 .popover p { margin: 0 0 0.4rem; color: var(--text); font-size: 0.92rem; line-height: 1.35; }
@@ -861,6 +888,8 @@ body:has(.board.revealing) { --ground: #0a0e1c; --card: #151b31; --line: #39426a
 @media (max-width: 40rem) {
   .ring .popover:not(.cause) { display: none; }
   .seat-sheet { position: fixed; z-index: 30; right: 0.5rem; bottom: 0.5rem; left: 0.5rem; display: block; }
+  /* What goes on with the copy stays in reach. */
+  .place .seat-sheet { bottom: 6.25rem; }
   .seat-sheet .popover { position: static; width: auto; max-height: max(9rem, 100dvh - 100vw - 8rem); transform: none; animation: rise 0.2s ease-out; }
 }
 @keyframes rise { from { opacity: 0; translate: 0 1rem; } }
@@ -888,6 +917,32 @@ dialog:has(.chooser) { width: min(46rem, 100vw - 1.5rem); max-width: none; max-h
 .popover .choosing { --size: 3rem; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); max-height: 13rem; overflow-y: auto; margin: 0.4rem 0; }
 .popover .reminds { padding: 0.3rem; }
 textarea.words { font: inherit; }
+/* Everyone there is, in rows around the middle, with the empty token last. */
+dialog:has(> .cast) { width: min(62rem, 100vw - 1.5rem); overflow: hidden; }
+.cast { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 0.75rem; height: min(46rem, 100dvh - 4.5rem); container-type: inline-size; }
+.cast:has(> .note) { grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.cast header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; }
+.cast h2 { margin: 0; font-size: 1.25rem; font-weight: 500; }
+.cast .side { min-height: 2.1rem; margin: 0 0.15rem; padding: 0.1rem 0.7rem; background: var(--ground); border-color: var(--line); color: var(--text); font-size: inherit; font-weight: 700; }
+.cast .side.good { border-color: var(--good); color: var(--good); }
+.cast .side.evil { border-color: var(--evil); color: var(--evil); }
+.cast header input { flex: 0 1 15rem; width: auto; min-width: 9rem; margin: 0; }
+.cast .note { margin: 0; }
+.cast .everyone { --row: 7; --gap: 1.1rem; --token: clamp(4.5rem, (100cqw - 2rem) / 7 - var(--gap), 7rem); overflow-y: auto; padding: 0.9rem 0.25rem; }
+.cast .everyone .note { text-align: center; }
+.cast .tiles { justify-content: center; gap: 1.1rem var(--gap); margin-inline: auto; }
+.cast .tiles li[hidden], .cast .tiles[hidden], .cast .tiles:not(:has(li:not([hidden]))) { display: none; }
+.cast .tiles:not([hidden]):has(li:not([hidden])) ~ .tiles { margin-top: 1.1rem; }
+.cast .tile .character { overflow-wrap: normal; }
+.cast .tile .disc { box-shadow: 0 0 1rem 0.25rem var(--team, transparent); }
+.cast .either .disc { box-shadow: -0.3rem 0 0.9rem 0.15rem var(--good), 0.3rem 0 0.9rem 0.15rem var(--evil); }
+@container (max-width: 30rem) {
+  .cast header input { flex: 1 1 100%; }
+  .cast .everyone { --row: 4; --gap: 0.8rem; --token: calc((100cqw - 1rem) / 4 - var(--gap)); padding-inline: 0.1rem; }
+  .cast .tile small { font-size: 0.6rem; }
+  .cast .switch button { font-size: 0.85rem; }
+}
+.cast .switch { justify-self: center; width: min(26rem, 100%); grid-auto-columns: 1fr; margin: 0; }
 .all-teams { --token: 4.75rem; --gap: 0.9rem; --row: 99; height: min(32rem, 62dvh); overflow-y: auto; }
 .all-teams .tiles { max-width: none; padding: 0.3rem 0; }
 .all-teams .tiles li[hidden] { display: none; }
@@ -921,7 +976,7 @@ button, .button { transition: background-color 0.15s, border-color 0.15s, color 
 .gap { position: absolute; z-index: 98; width: 0.9rem; height: 0.9rem; border-radius: 50%; background: var(--accent); transform: translate(-50%, -50%); pointer-events: none; }
 @media (prefers-reduced-motion: reduce) {
   .ring.moves, .tellers, .player, .seat, .flip, .shroud, .reminder, .reminders :is(li, .add), .does, .hint, dialog, dialog::backdrop, button, .button, .hands button, .talk-to button, .board::before, .board::after, .board > :is(.side, .sheets), .stage > .standing, .board .tray, .seat.covered .front, .reverse.blank, body:has(.board) { transition: none; }
-  .seat, .ring .seat, .seat-sheet .popover, .hand, .hand-up, .count, .raised, .eye, .popover, .tip, .ask, .notices > *, .state > *, .reminders li, .take-away, .tag.played, .tag.mark, .skull, .points, .talk-to, .tellers li, .hands svg, .seat.fresh .flare, .finale .winner, .finale .winner + span { animation: none; }
+  .seat, .ring .seat, .seat-sheet .popover, .hand, .hand-up, .count, .raised, .eye, .popover, .tip, .ask, .notices > *, .state > *, .reminders li, .take-away, .tag.played, .tag.mark, .skull, .points, .talk-to, .tellers li, .hands svg, .seat.fresh .flare, .wakes, .nameable, .finale .winner, .finale .winner + span { animation: none; }
   .passing { left: calc((var(--from-x) + var(--to-x)) / 2); top: calc((var(--from-y) + var(--to-y)) / 2); animation: none; }
 }
 @media (max-width: 80rem) and (min-width: 62.01rem) {
@@ -974,7 +1029,17 @@ button, .button { transition: background-color 0.15s, border-color 0.15s, color 
   .board:has(.seat-head) :is(.sheets, .trays) { display: none; }
   .tray.text.open { min-height: 0; }
   .tray.text section { width: auto; height: 60dvh; padding: 0.6rem; }
-  .tray.letters section { height: auto; max-height: 80dvh; }
   .deal { bottom: 0; }
+  .line-of, .mine .line-of { grid-template-columns: minmax(0, 1fr); }
+  .line-of header { min-height: 0; }
+  .signs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .sign { min-width: 0; padding-inline: 0; font-size: 0.72rem; }
+  .sign .line { width: 2rem; height: 2rem; }
+  .ready { grid-template-columns: repeat(auto-fit, minmax(5.2rem, 1fr)); }
+  .prepared { min-height: 6.5rem; font-size: 0.8rem; }
+  .prepared > .line { width: 2.2rem; height: 2.2rem; }
+  .draft { flex-wrap: wrap; }
+  .draft .bin { margin-left: auto; order: 1; }
+  .draft .blocks { order: 2; flex-basis: 100%; }
   .timer { margin-left: 0; }
 }

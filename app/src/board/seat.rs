@@ -14,7 +14,7 @@ use super::chat::WriteTo;
 use super::desk::{Desk, find, side_name};
 use super::fields::{Choose, options};
 use super::motion::linger;
-use super::night::WriteAtNight;
+use super::night::Wake;
 use super::pairs::PairsWith;
 use crate::pages::typed;
 
@@ -116,6 +116,7 @@ fn About(id: Uuid, open: Signal<bool>) -> impl IntoView {
                 <p class="asks" role="status">"Select whom they nominate"</p>
             </Show>
             <fieldset disabled=move || !desk.live()>
+                <Wake seat=id/>
                 <Show when=move || !ended.get() && (desk.runs() || desk.plays())>
                     <Changes id/>
                 </Show>
@@ -124,7 +125,6 @@ fn About(id: Uuid, open: Signal<bool>) -> impl IntoView {
                         "Nominate self"
                     </button>
                 </Show>
-                {desk.runs().then(|| view! { <WriteAtNight seat=id/> })}
                 <WriteTo seat=id/>
                 <Show when=move || mine.get()>
                     <button

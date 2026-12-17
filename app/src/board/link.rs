@@ -86,6 +86,8 @@ pub struct Link {
     pub passing: RwSignal<Vec<Passing>>,
     /// The time on the server, several times a second.
     pub now: RwSignal<i64>,
+    /// Whether this is a copy of the board, which changes by itself and sends nothing.
+    pub is_copy: bool,
     ahead: StoredValue<i64>,
     line: StoredValue<Line, LocalStorage>,
 }
@@ -192,7 +194,7 @@ fn id_of(said: &Said) -> Option<Uuid> {
 }
 
 /// Only has to differ from this session's other recent commands.
-fn new_id() -> Uuid {
+pub fn new_id() -> Uuid {
     let part = || (js_sys::Math::random() * 4_294_967_296.0) as u32;
     let parts = [part(), part(), part(), part()].map(u32::to_be_bytes);
     let mut bytes = [0; 16];
@@ -218,6 +220,7 @@ impl Link {
             unsent: RwSignal::new(None),
             passing: RwSignal::new(Vec::new()),
             now: RwSignal::new(js_sys::Date::now() as i64),
+            is_copy: false,
             ahead: StoredValue::new(0),
             line: StoredValue::new_local(Line::default()),
         };
@@ -229,6 +232,20 @@ impl Link {
             link.line.try_update_value(|line| line.socket.take());
         });
         link
+    }
+
+    /// A board of its own, with nobody at the other end.
+    pub fn copy(self, seen: Seen) -> Self {
+        Self {
+            state: RwSignal::new(State::Open),
+            seen: RwSignal::new(Some(seen)),
+            refused: RwSignal::new(None),
+            doubt: RwSignal::new(None),
+            passing: RwSignal::new(Vec::new()),
+            is_copy: true,
+            line: StoredValue::new_local(Line::default()),
+            ..self
+        }
     }
 
     pub fn id(self) -> Uuid {
@@ -551,6 +568,14 @@ impl Link {
     }
 
     pub fn send(self, command: Command) {
+        if self.is_copy {
+            self.seen.update(|seen| {
+                if let Some(seen) = seen {
+                    super::copy::change(Arc::make_mut(&mut seen.board), self.content, command);
+                }
+            });
+            return;
+        }
         self.insist(command, Vec::new());
     }
 

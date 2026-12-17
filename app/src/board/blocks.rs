@@ -1,218 +1,182 @@
-//! The blocks that night messages and replies are made of. Storytellers see a
+//! The parts that night messages and replies are made of. Storytellers see a
 //! message drawn by the same code as whoever it is for.
 
 use leptos::prelude::*;
-use lots_types::sessions::content::TeamKind;
-use lots_types::sessions::messages::Block;
-use uuid::Uuid;
+use lots_types::sessions::content::{Character, Side};
+use lots_types::sessions::messages::{Block, Look};
 
+use super::art::{Die, Icon, Small};
 use super::copy::Drawn;
-use super::desk::{Desk, side_name, side_value};
-use super::faces::Printed;
-use super::fields::{Choose, Options};
+use super::desk::{Desk, find, side_name, side_value};
+use super::faces::Picture;
 
+/// Everything in a message. What was prepared starts a line, and what follows it
+/// stays with it. While it is being written, pressing a part takes it out.
 #[component]
-pub fn Blocks(blocks: Vec<Block>) -> impl IntoView {
+pub fn Blocks(
+    blocks: Vec<Block>,
+    #[prop(optional, into)] take_out: Option<Callback<usize>>,
+) -> impl IntoView {
     let desk: Desk = expect_context();
-    let blocks = blocks.into_iter().map(|block| draw(desk, block));
-    view! { <div class="blocks">{blocks.collect_view()}</div> }
+    let mut lines: Vec<Vec<AnyView>> = Vec::new();
+    let blocks = blocks.into_iter().enumerate();
+    let blocks = blocks.flat_map(|(at, block)| singly(block).into_iter().map(move |one| (at, one)));
+    for (at, block) in blocks {
+        let starts = matches!(block, Block::Phrase { .. } | Block::Board { .. });
+        let drawn = part(desk, block, take_out.map(|take_out| (at, take_out)));
+        match lines.last_mut().filter(|_| !starts) {
+            Some(line) => line.push(drawn),
+            None => lines.push(vec![drawn]),
+        }
+    }
+    let lines = lines.into_iter().map(|line| {
+        view! { <div class="parts">{line}</div> }
+    });
+    view! { <div class="blocks">{lines.collect_view()}</div> }
 }
 
-fn draw(desk: Desk, block: Block) -> AnyView {
+/// Every player and character has a tile of their own, however they were sent.
+fn singly(block: Block) -> Vec<Block> {
     match block {
-        Block::Text { text } => view! { <p>{text}</p> }.into_any(),
-        Block::Side { side } => {
-            let class = format!("big {}", side_value(Some(side)));
-            view! { <strong class=class>{side_name(side)}</strong> }.into_any()
-        }
-        Block::YesNo { yes } => {
-            view! { <strong class="big">{if yes { "Yes" } else { "No" }}</strong> }.into_any()
-        }
-        Block::Understood => view! { <strong class="big">"Understood"</strong> }.into_any(),
-        Block::Number { number } => view! { <strong class="big">{number}</strong> }.into_any(),
         Block::Players { seats } => {
             let seats = seats.into_iter();
-            let names = seats.map(|seat| view! { <li>{move || desk.name(seat)}</li> });
-            view! { <ul class="names">{names.collect_view()}</ul> }.into_any()
+            seats
+                .map(|seat| Block::Players { seats: vec![seat] })
+                .collect()
         }
         Block::Characters { characters } => {
-            let tokens = characters.into_iter().map(|id| {
-                view! {
-                    <li>
-                        <Token id/>
-                    </li>
-                }
+            let characters = characters.into_iter();
+            let one = |id| Block::Characters {
+                characters: vec![id],
+            };
+            characters.map(one).collect()
+        }
+        other => vec![other],
+    }
+}
+
+fn part(desk: Desk, block: Block, take_out: Option<(usize, Callback<usize>)>) -> AnyView {
+    let small = |icon| view! { <Small icon/> }.into_any();
+    let (class, color, picture, text) = match block {
+        Block::Text { text } => ("", None, small(Icon::Bubble), said(text)),
+        Block::Phrase { text, look } => {
+            let picture = look.picture.map(|picture| small(Icon::Shown(picture)));
+            let picture = picture.unwrap_or_else(|| ().into_any());
+            ("phrase", look.color, picture, said(text))
+        }
+        Block::Side { side } => {
+            let icon = match side {
+                Side::Good => Icon::ThumbUp,
+                Side::Evil => Icon::ThumbDown,
+            };
+            let name = said(side_name(side).into());
+            (side_value(Some(side)), None, small(icon), name)
+        }
+        Block::YesNo { yes: true } => ("", None, small(Icon::Yes), said("Yes".into())),
+        Block::YesNo { yes: false } => ("", None, small(Icon::No), said("No".into())),
+        Block::Understood => ("", None, small(Icon::ThumbUp), said("Understood".into())),
+        Block::Number { number } => {
+            let die = view! { <Die number/> }.into_any();
+            ("", None, die, said(number.to_string()))
+        }
+        Block::Players { seats } => {
+            // Storytellers know whose side each is on. Players only think so.
+            let side = seats.first().filter(|_| desk.sees_all()).and_then(|seat| {
+                let board = untrack(|| desk.board());
+                let seat = find(&board, *seat)?;
+                let character = seat.character.as_ref();
+                let usual = || desk.content().side_of(character?);
+                seat.alignment.or_else(usual)
             });
-            view! { <ul class="tokens">{tokens.collect_view()}</ul> }.into_any()
+            let names = move || {
+                let names: Vec<String> = seats.iter().map(|seat| desk.name(*seat)).collect();
+                names.join(", ")
+            };
+            let names = Signal::derive(names);
+            (side_value(side), None, small(Icon::Person), names)
         }
-        Block::Board { board } => view! { <Drawn board/> }.into_any(),
-    }
-}
-
-/// A character to look at.
-#[component]
-pub fn Token(id: String) -> impl IntoView {
-    let desk: Desk = expect_context();
-    let content = desk.content();
-    let character = content.character(&id)?.clone();
-    let color = content.team_of(&id).map(|team| team.color.clone());
-    Some(view! {
-        <span class="disc" style:--team=color>
-            <Printed character/>
-        </span>
-    })
-}
-
-/// Any number of these can be on.
-#[component]
-pub fn Chips(
-    label: &'static str,
-    #[prop(into)] all: Signal<Options>,
-    #[prop(into)] on: Signal<Vec<String>>,
-    #[prop(into)] change: Callback<Vec<String>>,
-) -> impl IntoView {
-    let chip = move |(id, name): (String, String)| {
-        let own = id.clone();
-        let is_on = move || on.with(|on| on.contains(&own)).to_string();
-        let press = move |_| {
-            let mut now = on.get_untracked();
-            match now.iter().position(|other| *other == id) {
-                Some(at) => drop(now.remove(at)),
-                None => now.push(id.clone()),
+        Block::Characters { characters } => {
+            let content = desk.content();
+            let first = characters.first();
+            let team = first.and_then(|id| content.team_of(id));
+            let color = team.map(|team| team.color.clone());
+            let first = first.and_then(|id| content.character(id)).cloned();
+            let picture = match first.filter(|first| first.image.is_some()) {
+                Some(character) => pictured(character),
+                None => small(Icon::Mask),
+            };
+            let names: Vec<String> = characters
+                .iter()
+                .map(|id| desk.character_name(id))
+                .collect();
+            ("named", color, picture, said(names.join(", ")))
+        }
+        Block::Board { board } => {
+            if take_out.is_none() {
+                return view! { <Drawn board/> }.into_any();
             }
-            change.run(now);
-        };
-        view! {
-            <button type="button" aria-pressed=is_on on:click=press>
-                {name}
-            </button>
+            let words = said("Copy of the board".into());
+            ("", None, small(Icon::Ring), words)
         }
     };
-    view! {
-        <div class="chips" role="group" aria-label=label>
-            <For each=move || all.get() key=Clone::clone children=chip/>
-        </div>
-    }
-}
-
-/// Players of this game, as many as fit the answer.
-#[component]
-pub fn PlayerChips(
-    #[prop(into)] chosen: Signal<Vec<Uuid>>,
-    #[prop(into)] change: Callback<Vec<Uuid>>,
-) -> impl IntoView {
-    let desk: Desk = expect_context();
-    let people = desk.people();
-    let pick = move |on: Vec<String>| change.run(ids(&on));
-    view! {
-        <Chips
-            label="Players"
-            all=Signal::derive(move || super::fields::options(people.get()))
-            on=Signal::derive(move || names(&chosen.get()))
-            change=pick
-        />
-    }
-}
-
-pub fn names(seats: &[Uuid]) -> Vec<String> {
-    seats.iter().map(Uuid::to_string).collect()
-}
-
-pub fn ids(seats: &[String]) -> Vec<Uuid> {
-    seats.iter().filter_map(|seat| seat.parse().ok()).collect()
-}
-
-/// Characters of this script, one after the other.
-#[component]
-pub fn CharacterPicks(
-    #[prop(into)] chosen: Signal<Vec<String>>,
-    #[prop(into)] change: Callback<Vec<String>>,
-) -> impl IntoView {
-    let desk: Desk = expect_context();
-    let others = move || {
-        let chosen = chosen.get();
-        let mut all = on_script(desk);
-        all.retain(|(id, _)| !chosen.contains(id));
-        all
-    };
-    let add = move |id: String| {
-        let mut now = chosen.get_untracked();
-        now.push(id);
-        change.run(now);
-    };
-    let remove = move |id: &str| {
-        let mut now = chosen.get_untracked();
-        now.retain(|other| other != id);
-        change.run(now);
-    };
-    view! {
-        <div class="chips" role="group" aria-label="Characters">
-            <For each=move || chosen.get() key=Clone::clone let(id)>
-                {
-                    let name = desk.character_name(&id);
-                    view! {
-                        <button
-                            type="button"
-                            class="on"
-                            aria-label=format!("Remove {name}")
-                            on:click=move |_| remove(&id)
-                        >
-                            {name.clone()}
-                            " ×"
-                        </button>
-                    }
-                }
-            </For>
-        </div>
-        <Choose
-            prompt="Add a character"
-            label="Add a character"
-            options=Signal::derive(others)
-            choose=add
-        />
-    }
-}
-
-/// The characters that people can have here, a team at a time.
-fn on_script(desk: Desk) -> Options {
-    let board = desk.board();
-    let in_play = |id: &String| {
-        let mut seats = board.seats.iter();
-        seats.any(|seat| seat.character.as_ref() == Some(id))
-    };
-    let players = desk.teams(TeamKind::Player).into_iter();
-    let teams = players.chain(desk.teams(TeamKind::Traveller));
-    let characters = teams.flat_map(|(_, characters)| characters);
-    characters
-        .filter(|character| character.on_script || in_play(&character.id))
-        .map(|character| (character.id, character.name))
-        .collect()
-}
-
-/// One of two or more words, or none.
-#[component]
-pub fn Either<T: Copy + PartialEq + Send + Sync + 'static>(
-    label: &'static str,
-    all: &'static [(T, &'static str)],
-    #[prop(into)] on: Signal<Option<T>>,
-    #[prop(into)] change: Callback<Option<T>>,
-) -> impl IntoView {
-    let word = move |(value, name): &(T, &'static str)| {
-        let value = *value;
-        let is_on = move || on.get() == Some(value);
-        view! {
+    let class = format!("part {class}");
+    match take_out {
+        Some((at, take_out)) => view! {
             <button
                 type="button"
-                aria-pressed=move || is_on().to_string()
-                on:click=move |_| change.run((!untrack(is_on)).then_some(value))
+                class=class
+                style:--look=color
+                title="Take it out"
+                on:click=move |_| take_out.run(at)
             >
-                {*name}
+                {picture}
+                <span>{move || text.get()}</span>
+                <span class="unseen">", take it out"</span>
             </button>
         }
+        .into_any(),
+        None => view! {
+            <span class=class style:--look=color>
+                {picture}
+                <span>{move || text.get()}</span>
+            </span>
+        }
+        .into_any(),
+    }
+}
+
+fn said(text: String) -> Signal<String> {
+    Signal::stored(text)
+}
+
+fn pictured(character: Character) -> AnyView {
+    let character = Signal::stored(Some((character, String::new())));
+    view! {
+        <span class="pictured">
+            <Picture character/>
+        </span>
+    }
+    .into_any()
+}
+
+/// A message that is ready, to press. Without a picture of its own it has that of
+/// the character it goes with.
+#[component]
+pub fn Card(
+    look: Look,
+    name: String,
+    #[prop(into)] character: Option<Character>,
+    press: impl Fn() + 'static,
+) -> impl IntoView {
+    let picture = match (look.picture, character) {
+        (Some(picture), _) => view! { <Small icon=Icon::Shown(picture)/> }.into_any(),
+        (None, Some(character)) if character.image.is_some() => pictured(character),
+        (None, _) => view! { <Small icon=Icon::Bubble/> }.into_any(),
     };
     view! {
-        <div class="chips" role="group" aria-label=label>
-            {all.iter().map(word).collect_view()}
-        </div>
+        <button type="button" class="prepared" style:--look=look.color on:click=move |_| press()>
+            {picture}
+            <span>{name}</span>
+        </button>
     }
 }

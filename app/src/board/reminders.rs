@@ -235,6 +235,8 @@ fn Placed(
             </button>
                 <Show when=move || changes.get()>
                     <span class="does">
+                        // Whether it counts is for storytellers to know.
+                        <Show when=move || !desk.link.is_copy>
                         <button
                             type="button"
                             aria-label=move || {
@@ -251,6 +253,7 @@ fn Placed(
                         >
                             <Small icon=Icon::Turn/>
                         </button>
+                        </Show>
                         <Show when=own>
                             <button
                                 type="button"

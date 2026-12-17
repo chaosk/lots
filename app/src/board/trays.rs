@@ -9,7 +9,6 @@ use lots_types::sessions::content::TeamKind;
 use super::chat;
 use super::desk::{Desk, Picking, Tab};
 use super::faces::Printed;
-use super::night;
 use super::seen::Kind;
 use super::slide::{Panel, Slides};
 
@@ -40,16 +39,8 @@ pub fn Trays() -> impl IntoView {
         }
     });
     let texts = Memo::new(move |_| chat::is_there(desk));
-    let letters = Memo::new(move |_| desk.sees_all() && night::is_there(desk));
-    Effect::new(move |_| {
-        if !letters.get() {
-            desk.letters.open.set(false);
-        }
-    });
     view! {
-        <Show when=move || {
-            bluffs.get() || mutators.get() || texts.get() || letters.get()
-        }>
+        <Show when=move || bluffs.get() || mutators.get() || texts.get()>
             <div class="trays" node_ref=all role="group" aria-label="This game">
                 <Show when=move || bluffs.get()>
                     <Tray name="Bluffs" open=sheets.bluffs>
@@ -64,9 +55,6 @@ pub fn Trays() -> impl IntoView {
                 <Show when=move || texts.get()>
                     <Texts/>
                 </Show>
-                <Show when=move || letters.get()>
-                    <Letters/>
-                </Show>
             </div>
         </Show>
     }
@@ -79,17 +67,6 @@ fn Texts() -> impl IntoView {
     view! {
         <Tray name="Text" open=desk.texts.open class="text" waiting key="T">
             <chat::TextPane/>
-        </Tray>
-    }
-}
-
-#[component]
-fn Letters() -> impl IntoView {
-    let desk: Desk = expect_context();
-    let waiting = night::waiting(desk);
-    view! {
-        <Tray name="Night messages" open=desk.letters.open class="text letters" waiting key="M">
-            <night::NightPane/>
         </Tray>
     }
 }

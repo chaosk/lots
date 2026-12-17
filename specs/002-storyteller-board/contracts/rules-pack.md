@@ -60,7 +60,8 @@ A character's `jinxes` hold rules for that character together with another one. 
 
 ## Night messages
 
-`messages` is a list of presets with `id`, `name` and `blocks`. A character can have its own list. Each block has one
+`messages` is a list of presets with `id`, `name`, `blocks` and, if you like, a `color` and a `picture`. A character
+can have its own list. A pack without any gets general ones. Each block has one
 field, such as `{ "text": "Pick a player" }` or `{ "characters": "bluffs" }`, and `null` leaves a gap for the
 storyteller. All of them are in
 [feature 004](../../004-night-communication/contracts/messages.md#presets-in-a-rules-pack-or-character).

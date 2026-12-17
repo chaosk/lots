@@ -38,8 +38,12 @@ test("leaving the session gives the seat up", async ({ page, address, guest }) =
 test("everyone hears when the storyteller is away, and when the session is deleted", async ({ page, address, guest }) => {
   const code = await sessionFor(page, address, SEATS);
   const [ada] = await sitDown(page, code, guest, ["Ada"], SEATS);
+  test.setTimeout(120_000);
   await page.goto("/");
-  await expect(ada.getByText(/this session closes in 1[45]:\d\d/)).toBeVisible();
+  // Someone who only reloads the page is back before anyone has to know.
+  await ada.waitForTimeout(5_000);
+  await expect(ada.getByText(/this session closes in/)).toHaveCount(0);
+  await expect(ada.getByText(/this session closes in 14:[23]\d/)).toBeVisible({ timeout: 40_000 });
   await page.getByRole("link", { name: `Reopen ${code}` }).click();
   await expect(ada.getByText(/this session closes in/)).toHaveCount(0);
   await page.goto("/");

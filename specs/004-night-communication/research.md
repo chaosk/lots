@@ -46,6 +46,6 @@ Decisions from features 001 to 003 still apply.
 
 ## Notifications
 
-- **Decision**: Only inside the LOTS page, without sound. The page
+- **Decision**: Only inside the LOTS page, without sound. A message opens by itself. The page
   title does not change, and no system notifications are used.
 - **Rationale**: Sound reaches the voice call, and titles and pop-ups show in shared screens and streams.

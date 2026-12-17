@@ -82,6 +82,8 @@ enum Request {
     },
     /// Something about the session may have changed in the database.
     Look,
+    /// Someone has another name or other pronouns.
+    Renamed(Uuid),
     Do {
         connection: u64,
         asked: Asked,
@@ -162,6 +164,13 @@ impl Sessions {
     /// Closes every connection to a session that was deleted, or has other files.
     pub fn stop(&self, session: Uuid, code: u16) {
         self.send(session, Request::Stop(code));
+    }
+
+    /// Shows someone's new name wherever they are.
+    pub fn renamed(&self, account: Uuid) {
+        for running in self.running().values() {
+            let _ = running.send(Request::Renamed(account));
+        }
     }
 
     /// Makes a session notice its new code.
@@ -328,7 +337,9 @@ impl Live<'_> {
             Some(session) => self.keep(session).await,
             None => Ok(()),
         };
-        self.learn_names().await;
+        if going.is_ok() {
+            going = self.learn_names().await;
+        }
         loop {
             if going.is_ok() {
                 going = self.settle().await;
@@ -619,6 +630,10 @@ impl Live<'_> {
                 Ok(())
             }
             Request::Look => self.check().await,
+            Request::Renamed(account) if self.saved.session.people.contains_key(&account) => {
+                self.learn_names().await
+            }
+            Request::Renamed(_) => Ok(()),
             Request::Stop(code) => Err(Stopped(code)),
         }
     }
@@ -679,11 +694,11 @@ impl Live<'_> {
             let why = Error::Internal("someone could not be let in".into());
             return (Err(why), Err(stopped));
         }
-        self.learn_names().await;
-        (Ok(()), Ok(()))
+        (Ok(()), self.learn_names().await)
     }
 
-    async fn learn_names(&mut self) {
+    /// What everyone is called now. Their seats follow.
+    async fn learn_names(&mut self) -> Going {
         let session = &self.saved.session;
         let people: Vec<Uuid> = session
             .people
@@ -694,11 +709,20 @@ impl Live<'_> {
         let names = async { store::names(&mut *self.web.db.get().await?, &people).await };
         match names.await {
             Ok((names, pronouns)) => {
-                self.around.names = names;
+                let before = std::mem::replace(&mut self.around.names, names);
                 self.around.pronouns = pronouns;
+                let renamed = before.into_iter().filter_map(|(who, old)| {
+                    let new = self.around.names.get(&who).filter(|new| **new != old)?;
+                    Some((who, old, new.clone()))
+                });
+                let renamed: Vec<_> = renamed.collect();
+                if let Some(session) = self.saved.session.rename(&renamed) {
+                    return self.keep(session).await;
+                }
             }
             Err(err) => tracing::warn!("people's names could not be read: {err}"),
         }
+        Ok(())
     }
 
     /// Sends everyone their view, if it changed.
@@ -778,8 +802,7 @@ impl Live<'_> {
                     }
                     Some((_, code)) => {
                         self.saved.code = code;
-                        self.learn_names().await;
-                        Ok(())
+                        self.learn_names().await
                     }
                 }
             }

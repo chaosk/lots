@@ -149,18 +149,21 @@ Items marked *(assumed)* were not stated and need confirming.
   no, an acknowledgement, numbers, players, characters and custom text.
 - Preset phrases cover needs such as asking for a choice, naming the evil team, listing
   characters not in play, and telling a player what they or someone else now is. They come from
-  the rules pack, so each game can have its own. Characters on the script can add more.
+  the rules pack, so each game can have its own. Characters on the script can add more. A pack without
+  any gets general ones.
 - Choosing a preset fills in the likely blocks. The storyteller can change, add or remove
   any of them before sending.
 - A message can go to several players. They are not told who else received it, and each
   replies separately.
-- The player is notified and can answer any message with any reply: an acknowledgement, yes,
+- The message opens by itself on the player's screen. They can answer any message with any reply: an acknowledgement, yes,
   no, players, characters or custom text. The app does not check that a reply fits the question.
 - Storytellers see whether a message was opened. Players can reopen one and send more replies.
 - Players can reopen the night's messages from a button until the night ends. Storytellers
   can look back at all messages and replies from the whole game.
 - Other players see no sign that someone was sent a message or replied.
-- Storytellers write in a tray beside the circle, and players read and reply in a dialog.
+- Storytellers wake a player from their token, in a window about that player. Marks on the tokens show
+  who was sent something, who understood, and whose answer is still to be read.
+- Only characters that may see the board can be sent a copy of it, which the storyteller can change first.
 - Messages can only be sent at night. Players cannot start one, only ask for a chat.
 - The night order is a guide for the storyteller. It does not open or fill in messages.
 - To show a player the board, the storyteller edits a copy first and then sends it. The

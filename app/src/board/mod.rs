@@ -8,6 +8,7 @@ mod characters;
 mod chat;
 mod circle;
 mod clock;
+mod compose;
 mod copy;
 mod day;
 mod desk;
@@ -136,6 +137,7 @@ fn Board(link: Link, kind: Kind) -> impl IntoView {
             class:night=desk.night()
             class:day=move || matches!(phase.get(), Phase::Day { .. })
             class:revealing=revealing
+            class:naming=move || desk.letters.writing.naming.get().is_some()
         >
             <Table/>
             <seat::Sheet/>
@@ -143,7 +145,7 @@ fn Board(link: Link, kind: Kind) -> impl IntoView {
             <dialogs::Doubt/>
             <reminders::Choosing/>
             <characters::ChangeCharacter/>
-            {desk.runs().then(|| view! { <night::Sure/> })}
+            {desk.sees_all().then(|| view! { <night::Waking/> })}
             {desk.plays().then(|| view! { <received::Reading/> })}
             <keys::Help/>
             <about::About/>

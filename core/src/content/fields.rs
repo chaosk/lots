@@ -73,6 +73,19 @@ impl<'a> Fields<'a> {
         }
     }
 
+    /// Such as `#2f6fb3`.
+    pub fn color(&self, field: &str, problems: &mut Problems) -> Option<String> {
+        let color = self.name(field, 7, problems)?;
+        if super::is_color(&color) {
+            return Some(color);
+        }
+        problems.add(
+            self.path(field),
+            "Write a colour as # and six digits, such as #2f6fb3.",
+        );
+        None
+    }
+
     pub fn id(&self, field: &str, problems: &mut Problems) -> Option<String> {
         let id = self.name(field, 50, problems)?;
         let plain = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || "_-".contains(c);

@@ -17,7 +17,7 @@ use super::link::{Link, State};
 use super::night::Letters;
 use super::pointer::{self, Pointing};
 use super::reminders::{Opened, Reminding};
-use super::seen::{Kind, You};
+use super::seen::{Kind, Seen, You};
 use super::sheets::Sheets;
 use crate::api;
 
@@ -116,9 +116,39 @@ impl Desk {
             ending: RwSignal::new(false),
             talking: RwSignal::new(false),
             token: RwSignal::new(0.0),
-            sheets: Sheets::new(texts.open, letters.open),
+            sheets: Sheets::new(texts.open),
             texts,
             letters,
+        }
+    }
+
+    /// The same for a copy of the board, which has nothing open and changes nothing
+    /// on the real one.
+    pub fn copy(self, board: Board, kind: Kind) -> Self {
+        let you = You {
+            kind,
+            own: None,
+            ..(*untrack(|| self.you())).clone()
+        };
+        let seen = Seen {
+            board: Arc::new(board),
+            you: Arc::new(you),
+        };
+        Self {
+            link: self.link.copy(seen),
+            kind,
+            pointing: Memo::new(|_| None),
+            swept: Memo::new(|_| None),
+            tab: RwSignal::new(None),
+            chosen: RwSignal::new(None),
+            picking: RwSignal::new(None),
+            cause: RwSignal::new(None),
+            opened: Opened::new(),
+            reminding: RwSignal::new(None),
+            changing: RwSignal::new(None),
+            talking: RwSignal::new(false),
+            token: RwSignal::new(0.0),
+            ..self
         }
     }
 
@@ -414,15 +444,6 @@ pub fn side_name(side: Side) -> &'static str {
     }
 }
 
-/// Reads a side from a form.
-pub fn side(value: &str) -> Option<Side> {
-    match value {
-        "good" => Some(Side::Good),
-        "evil" => Some(Side::Evil),
-        _ => None,
-    }
-}
-
 pub fn side_value(side: Option<Side>) -> &'static str {
     match side {
         None => "",
@@ -453,19 +474,4 @@ pub fn open_vote(board: &Board) -> Option<&Nomination> {
         .votes
         .iter()
         .find(|vote| vote.state == VoteState::Open)
-}
-
-/// The sides as options, with nothing chosen first.
-pub fn sides() -> Vec<(String, String)> {
-    let named = |side| {
-        (
-            side_value(Some(side)).to_string(),
-            side_name(side).to_string(),
-        )
-    };
-    vec![
-        (String::new(), "Not set".into()),
-        named(Side::Good),
-        named(Side::Evil),
-    ]
 }

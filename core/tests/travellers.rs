@@ -20,10 +20,10 @@ fn a_traveller_character_makes_a_seat_a_travellers() {
     // Before the deal, when no other character can be given.
     let mut table = Table::seated(5);
     table.tell(Command::AddEmptySeat);
-    let early = table.id("Seat 1");
+    let early = table.id("Seat 6");
     assert_eq!(table.board().players, 6);
     table.tell(give(early, Some("pedlar")));
-    let seat = table.seat("Seat 1");
+    let seat = table.seat("Seat 6");
     assert!(seat.traveller);
     assert_eq!(
         (seat.character.as_deref(), seat.dealt, seat.alignment),
@@ -32,7 +32,7 @@ fn a_traveller_character_makes_a_seat_a_travellers() {
     assert_eq!(table.board().players, 5, "travellers don't count");
     table.choose(4, 1);
     table.tell(Command::Deal);
-    assert_eq!(table.seat("Seat 1").character.as_deref(), Some("pedlar"));
+    assert_eq!(table.seat("Seat 6").character.as_deref(), Some("pedlar"));
 
     // And during the game, without touching anyone else.
     table.tell(Command::Advance);
@@ -50,10 +50,12 @@ fn a_traveller_character_makes_a_seat_a_travellers() {
         });
         assert_eq!(table.seat("Late").alignment, side);
     }
-    let mut after = table.board().seats;
-    assert!(after.remove(2).traveller);
-    assert_eq!(after, before);
+    assert!(table.board().seats[2].traveller);
     assert_eq!(table.board().players, 5);
+    // The empty seat is in the seventh place until the new one goes again.
+    assert_eq!(table.board().seats[6].name, "Seat 7");
+    table.tell(Command::RemoveSeat { seat: late });
+    assert_eq!(table.board().seats, before);
 }
 
 #[test]

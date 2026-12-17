@@ -219,7 +219,7 @@ Spectators see no characters. One can ask to see the board, and then watches the
 - **FR-004**: Storytellers MUST be able to change the session code, remove a person, and let them back in.
 - **FR-005**: A wrong, replaced or deleted code MUST give the same answer. A removal MUST be explained without giving anything else away.
 - **FR-006**: The system MUST limit how many games one account can have open to others, and how many people one game can hold.
-- **FR-041**: Sessions are temporary. The system MUST delete a session, with its game, notes, chat and link, once no storyteller has been connected for 15 minutes, whether or not others are still there. Leaving, closing the page and losing the connection count the same. A server restart MUST NOT reset a countdown that is already running. If a storyteller was connected until the restart, the countdown starts then. Either way, storytellers MUST get at least one minute after the restart to return. Everyone still connected MUST see how long is left.
+- **FR-041**: Sessions are temporary. The system MUST delete a session, with its game, notes, chat and link, once no storyteller has been connected for 15 minutes, whether or not others are still there. Leaving, closing the page and losing the connection count the same. A server restart MUST NOT reset a countdown that is already running. If a storyteller was connected until the restart, the countdown starts then. Either way, storytellers MUST get at least one minute after the restart to return. Everyone still connected MUST see how long is left, once storytellers have been gone for 30 seconds.
 - **FR-042**: When a session is deleted, everyone still in it MUST be taken out to a page that says why in plain words: the storyteller did not come back, or the storyteller closed the session. Someone removed from a session MUST be told that instead. The page MUST offer a way back to the front page.
 
 **Who sees what**
@@ -281,7 +281,7 @@ Spectators see no characters. One can ask to see the board, and then watches the
 - **FR-055**: Everyone MUST see that a message passes between two players, from which seat to which, but not what it says. Longer messages look larger and stay visible for longer. This is a public signal of the game.
 - **FR-056**: A player MUST be able to write to the storyteller, and a storyteller to any player. All storytellers share one conversation with each player, which the player sees under the storytellers' names with a crown. No other player receives it or any sign of it.
 - **FR-057**: FR-036's limits apply to all text: 5 minutes for everyone but storytellers, plain text, and limits on length and rate. A new game removes all of it.
-- **FR-058**: Below a name in the circle, everyone MUST see that person's pronouns if they gave any in their account, in smaller letters. Below that, an empty seat MUST say "Empty", and the seat of a player who isn't connected "Disconnected". A storyteller who isn't connected MUST have the same below their name.
+- **FR-058**: Below a name in the circle, everyone MUST see that person's pronouns if they gave any in their account, in smaller letters. A change of their name or pronouns in the account MUST show at once, unless a storyteller gave the seat another name. Below that, an empty seat MUST say "Empty", and the seat of a player who isn't connected "Disconnected". A storyteller who isn't connected MUST have the same below their name.
 
 **Board access for spectators**
 

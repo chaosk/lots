@@ -1,99 +1,74 @@
-//! Night messages on a storyteller's screen: a tray on the left to write them, and
-//! to look back at every message and reply of the game. Spectators with the board
-//! read the same, and write nothing.
+//! Night messages on a storyteller's screen. Each player has a window, which opens
+//! from their token, to write to them and to read what both sides said. The token
+//! shows how it stands. Spectators with the board read the same, and write nothing.
 
 use std::collections::BTreeMap;
 
-use leptos::html::{Div, Li, Textarea};
+use leptos::html::{Div, H2};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use leptos::web_sys::HtmlElement;
 use lots_types::sessions::command::Command;
-use lots_types::sessions::content::{Preset, Side};
 use lots_types::sessions::game::Phase;
-use lots_types::sessions::messages::{
-    Blank, Block, BoardCopy, Delivery, HIGHEST_NUMBER, LONGEST_TEXT, MOST_BLOCKS, Message,
-};
+use lots_types::sessions::messages::{Block, Delivery, Message};
 use lots_types::sessions::part::Part;
 use lots_types::sessions::view::{Board, Sitter};
 use uuid::Uuid;
+#[cfg(feature = "hydrate")]
+use wasm_bindgen::JsCast;
 
-use super::blocks::{Blocks, CharacterPicks, Chips, Either, PlayerChips, ids, names};
-use super::chat::Count;
-use super::copy::CopyEditor;
+use super::art::{Icon, Small};
+use super::blocks::Blocks;
+use super::compose::{Compose, Naming, PickCharacter, PrepareBoard, Step, Writing, send};
 use super::desk::{Desk, name, time};
 use super::dialogs::{Ask, listed};
-use super::fields::{Choose, Select, options, with_none};
-use super::link::{Link, Sending};
-use super::seen::Kind;
+use super::link::Link;
+use super::motion::last;
 use crate::{Person, api};
 
-/// What is being read and written. A message being written stays until it is sent.
+/// Where a browser remembers which replies its person has read, until it closes.
+const STORED: &str = "lots-replies";
+
+/// What is being read and written at night.
 #[derive(Clone, Copy)]
 pub struct Letters {
-    /// The tray of those who see the board.
-    pub open: RwSignal<bool>,
-    /// The dialog of a player.
-    pub reading: RwSignal<bool>,
-    writing: RwSignal<bool>,
-    to: RwSignal<Vec<Uuid>>,
-    /// Each with a number that stays the same wherever it moves.
-    blocks: RwSignal<Vec<(u32, Blank)>>,
-    numbers: StoredValue<u32>,
-    /// Whether someone has to look once more before it goes out.
-    unsure: RwSignal<bool>,
-    sending: Sending,
-    /// When the newest reply came that was seen.
-    read: RwSignal<i64>,
+    pub writing: Writing,
+    /// For each seat, when the newest reply came that was read.
+    read: RwSignal<BTreeMap<Uuid, i64>>,
     /// Those of earlier nights once they were asked for, and of which game.
     earlier: RwSignal<(u32, Vec<Message>)>,
 }
 
 impl Letters {
     pub fn new(link: Link) -> Self {
-        let (to, blocks) = (RwSignal::new(Vec::new()), RwSignal::new(Vec::new()));
-        let writing = RwSignal::new(false);
-        let sent = move || {
-            to.set(Vec::new());
-            blocks.set(Vec::new());
-            writing.set(false);
-        };
+        let stored = storage().and_then(|storage| storage.get_item(STORED).ok().flatten());
+        let read = stored.and_then(|stored| serde_json::from_str(&stored).ok());
         Self {
-            open: RwSignal::new(false),
-            reading: RwSignal::new(false),
-            writing,
-            to,
-            blocks,
-            numbers: StoredValue::new(0),
-            unsure: RwSignal::new(false),
-            sending: Sending::new(link, sent),
-            read: RwSignal::new(0),
+            writing: Writing::new(link),
+            read: RwSignal::new(read.unwrap_or_default()),
             earlier: RwSignal::new((0, Vec::new())),
         }
     }
 
-    /// Opens the tray to write to these. What was being written for others doesn't
-    /// go to them by accident.
-    fn write(self, desk: Desk, to: Vec<Uuid>) {
-        desk.chosen.set(None);
-        if self.to.get_untracked() != to {
-            self.blocks.set(Vec::new());
-            self.to.set(to);
+    fn has_read(self, seat: Uuid, at: i64) {
+        if self
+            .read
+            .with_untracked(|read| read.get(&seat) >= Some(&at))
+        {
+            return;
         }
-        self.writing.set(true);
-        if !self.open.get_untracked() {
-            desk.sheets.toggle(self.open);
-        }
-    }
-
-    fn add(self, more: impl IntoIterator<Item = Blank>) {
-        self.blocks.update(|blocks| {
-            for blank in more.into_iter().take(MOST_BLOCKS - blocks.len()) {
-                let number = self.numbers.get_value();
-                self.numbers.set_value(number + 1);
-                blocks.push((number, blank));
-            }
+        self.read.update(|read| {
+            read.insert(seat, at);
         });
+        let read = self.read.with_untracked(serde_json::to_string);
+        if let (Some(storage), Ok(read)) = (storage(), read) {
+            let _ = storage.set_item(STORED, &read);
+        }
     }
+}
+
+fn storage() -> Option<leptos::web_sys::Storage> {
+    window().session_storage().ok().flatten()
 }
 
 fn tonight(board: &Board) -> Option<u32> {
@@ -109,8 +84,9 @@ pub fn wrote_tonight(board: &Board) -> bool {
     night.is_some() && board.messages.iter().any(|one| Some(one.night) == night)
 }
 
-/// Whom a storyteller can write to now, around the circle.
-fn readers(board: &Board) -> Vec<(Uuid, String)> {
+/// Whom a storyteller can write to now, around the circle. At a table, people are
+/// told with cards.
+pub fn readers(board: &Board) -> Vec<(Uuid, String)> {
     let here = |seat: &Uuid| {
         let sitter = board.sitters.get(seat);
         sitter.is_some_and(|sitter| *sitter != Sitter::Nobody)
@@ -120,734 +96,430 @@ fn readers(board: &Board) -> Vec<(Uuid, String)> {
     seats.map(|seat| (seat.id, seat.name.clone())).collect()
 }
 
-/// Whether there is anything to read or anyone to write to. At a table, people
-/// are told with cards.
-pub fn is_there(desk: Desk) -> bool {
+/// How it stands with a player, on their token.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Standing {
+    /// They were told something. Whatever they answered has been read.
+    Sent,
+    Understood,
+    /// The same, and no storyteller here has looked yet.
+    JustUnderstood,
+    /// There is an answer to read.
+    Answered,
+}
+
+impl Standing {
+    pub fn words(self) -> &'static str {
+        match self {
+            Self::Sent => "night message sent",
+            Self::Understood => "understood the night message",
+            Self::JustUnderstood => "new answer: understood",
+            Self::Answered => "new answer",
+        }
+    }
+}
+
+pub fn standing(desk: Desk, seat: Uuid) -> Option<Standing> {
+    if !desk.sees_all() {
+        return None;
+    }
     let board = desk.board();
-    match desk.kind {
-        Kind::Player => !desk.you().messages.is_empty(),
-        Kind::Spectator => false,
-        Kind::Watcher => !board.messages.is_empty(),
-        Kind::Storyteller => !board.messages.is_empty() || !readers(&board).is_empty(),
-    }
-}
-
-/// What N does.
-pub fn toggle(desk: Desk) {
-    if desk.plays() {
-        desk.letters.reading.set(true);
-    } else {
-        desk.sheets.toggle(desk.letters.open);
-    }
-}
-
-/// How many replies came since this person last looked.
-pub fn waiting(desk: Desk) -> Memo<usize> {
-    let letters = desk.letters;
-    let times = desk.part(|board| {
-        let deliveries = board.messages.iter().flat_map(|one| &one.deliveries);
-        let replies = deliveries.flat_map(|delivery| &delivery.replies);
-        replies.map(|reply| reply.at).collect::<Vec<_>>()
+    let read = desk.letters.read.with(|read| read.get(&seat).copied());
+    let messages = board.messages.iter();
+    let here = messages.flat_map(|message| {
+        let here = message.deliveries.iter().filter(|one| one.seat == seat);
+        here.map(move |delivery| (message, delivery))
     });
-    Effect::new(move |_| {
-        let newest = times.with(|times| times.iter().copied().max());
-        if letters.open.get()
-            && !letters.writing.get()
-            && let Some(newest) = newest
-        {
-            letters.read.set(newest);
+    let tonight = tonight(&board);
+    let (mut sent, mut answered, mut new) = (None, None::<(i64, bool)>, false);
+    for (message, delivery) in here {
+        if Some(message.night) == tonight {
+            sent = sent.max(Some(message.at));
         }
-    });
-    Memo::new(move |_| {
-        let read = letters.read.get();
-        times.with(|times| times.iter().filter(|at| **at > read).count())
+        for reply in &delivery.replies {
+            let understood = reply.blocks == [Block::Understood];
+            if Some(reply.at) > read {
+                if !understood {
+                    return Some(Standing::Answered);
+                }
+                new = true;
+            }
+            if answered.is_none_or(|(at, _)| at <= reply.at) {
+                answered = Some((reply.at, understood));
+            }
+        }
+    }
+    // By day, only what nobody has read yet matters.
+    let sent = sent?;
+    Some(match answered {
+        _ if new => Standing::JustUnderstood,
+        Some((at, true)) if at >= sent => Standing::Understood,
+        _ => Standing::Sent,
     })
 }
 
-/// In a seat's details, at night.
+/// An eye over the token: closed once they were told something, and open when they
+/// have answered. A thumb says that they understood. It is golden until someone has
+/// looked, and pressing it opens the window.
 #[component]
-pub fn WriteAtNight(seat: Uuid) -> impl IntoView {
+pub fn Wakes(seat: Uuid) -> impl IntoView {
     let desk: Desk = expect_context();
-    let reads = desk.part(move |board| readers(board).iter().any(|(id, _)| *id == seat));
+    let standing = Memo::new(move |_| standing(desk, seat));
+    move || {
+        standing.get().map(|standing| {
+            let (class, icon) = match standing {
+                Standing::Sent => ("wakes", Icon::ClosedEye),
+                Standing::Understood => ("wakes", Icon::ThumbUp),
+                Standing::JustUnderstood => ("wakes answered", Icon::ThumbUp),
+                Standing::Answered => ("wakes answered", Icon::OpenEye),
+            };
+            let open = move |_| {
+                desk.chosen.set(None);
+                desk.letters.writing.open(seat);
+            };
+            view! {
+                <button
+                    type="button"
+                    class=class
+                    aria-label=move || format!("{}: night messages", desk.name(seat))
+                    on:click=open
+                >
+                    <Small icon/>
+                </button>
+            }
+        })
+    }
+}
+
+/// On a token while a player is being chosen: whether it can be, and whether it is.
+#[component]
+pub fn Nameable(seat: Uuid) -> impl IntoView {
+    let desk: Desk = expect_context();
+    let writing = desk.letters.writing;
+    let shown = Memo::new(move |_| {
+        let naming = writing.naming.get()?;
+        let reads = naming == Naming::Reader;
+        if reads && !writing.can_read(desk, seat) {
+            return None;
+        }
+        Some(reads && writing.readers().contains(&seat))
+    });
+    move || {
+        shown.get().map(|on| {
+            view! {
+                <span class="nameable" class:on=on>
+                    <Small icon=Icon::Person/>
+                </span>
+            }
+        })
+    }
+}
+
+/// Opens the player's own messages.
+pub fn read(desk: Desk) {
+    if let Some(own) = &desk.you().own {
+        desk.chosen.set(None);
+        desk.letters.writing.open(own.seat);
+    }
+}
+
+fn may_write(desk: Desk, board: &Board, seat: Uuid) -> bool {
+    desk.runs() && readers(board).iter().any(|(id, _)| *id == seat)
+}
+
+/// Whether there is anything to read, or someone to write to.
+fn has_window(desk: Desk, seat: Uuid) -> bool {
+    let board = desk.board();
+    let for_them = |message: &Message| message.deliveries.iter().any(|one| one.seat == seat);
+    may_write(desk, &board, seat)
+        || board.messages.iter().any(for_them)
+        || desk.letters.earlier.with(|(game, earlier)| {
+            // Until they are here, nobody knows whom they were for.
+            let known = *game == board.number && earlier.len() >= board.earlier_messages;
+            board.earlier_messages > 0 && (!known || earlier.iter().any(for_them))
+        })
+}
+
+/// In a seat's details, to open its window.
+#[component]
+pub fn Wake(seat: Uuid) -> impl IntoView {
+    let desk: Desk = expect_context();
+    let writes = desk.part(move |board| may_write(desk, board, seat));
+    let shown = Memo::new(move |_| desk.sees_all() && has_window(desk, seat));
+    let open = move |_| {
+        desk.chosen.set(None);
+        desk.letters.writing.open(seat);
+    };
     view! {
-        <Show when=move || reads.get()>
-            <button
-                type="button"
-                class="quiet"
-                on:click=move |_| desk.letters.write(desk, vec![seat])
-            >
-                "Night message"
+        <Show when=move || shown.get()>
+            <button type="button" class:quiet=move || !writes.get() on:click=open>
+                {move || if writes.get() { "Wake" } else { "Night messages" }}
             </button>
         </Show>
     }
 }
 
+/// The window of one player.
 #[component]
-pub fn NightPane() -> impl IntoView {
+pub fn Waking() -> impl IntoView {
     let desk: Desk = expect_context();
-    let letters = desk.letters;
-    let may_write = desk.part(move |board| desk.runs() && !readers(board).is_empty());
-    let writing = Memo::new(move |_| letters.writing.get() && may_write.get());
-    let new = waiting(desk);
-    view! {
-        <div class="chat">
-            <Show when=move || may_write.get()>
-                <div class="talks" role="group" aria-label="Night messages">
-                    <button
-                        type="button"
-                        aria-pressed=move || (!writing.get()).to_string()
-                        on:click=move |_| letters.writing.set(false)
-                    >
-                        <span>"Messages"</span>
-                        <Count count=new/>
-                    </button>
-                    <button
-                        type="button"
-                        aria-pressed=move || writing.get().to_string()
-                        on:click=move |_| letters.writing.set(true)
-                    >
-                        "Write one"
-                    </button>
-                </div>
-            </Show>
-            <Show when=move || writing.get() fallback=move || view! { <Back may_write/> }>
-                <Write/>
-            </Show>
-        </div>
-    }
-}
-
-/// Every message of the game. The newest is first.
-#[component]
-fn Back(may_write: Memo<bool>) -> impl IntoView {
-    let desk: Desk = expect_context();
-    let letters = desk.letters;
-    let newest = desk.part(|board| board.messages.clone());
-    let number = desk.part(|board| board.number);
-    let earlier = Memo::new(move |_| {
-        letters.earlier.with(|(game, earlier)| {
-            let here = earlier.iter().filter(|_| *game == number.get());
-            here.cloned().collect::<Vec<_>>()
-        })
-    });
-    let more = desk.part(|board| board.earlier_messages);
-    let more = Memo::new(move |_| more.get().saturating_sub(earlier.with(Vec::len)));
-    let failed = RwSignal::new(None::<String>);
-    let load = move |_| {
-        let (id, number) = (desk.link.id(), number.get_untracked());
-        spawn_local(async move {
-            match api::earlier_messages(id).await {
-                Ok(all) => drop(letters.earlier.try_set((number, all))),
-                Err(problem) => drop(failed.try_set(Some(problem.message))),
-            }
-        });
-    };
-    let whose = RwSignal::new(None::<Uuid>);
-    let everyone = Memo::new(move |_| {
-        let mut people = BTreeMap::new();
-        for all in [earlier, newest] {
-            all.with(|all| {
-                for one in all.iter().flat_map(|message| &message.deliveries) {
-                    people.insert(one.person, one.name.clone());
-                }
-            });
-        }
-        people.into_iter().collect::<Vec<_>>()
-    });
-    let nights = move || {
-        let mut nights = BTreeMap::<u32, Vec<Uuid>>::new();
-        let whose = whose.get();
-        for all in [earlier, newest] {
-            all.with(|all| {
-                for message in all {
-                    let mut deliveries = message.deliveries.iter();
-                    if whose.is_none_or(|whose| deliveries.any(|one| one.person == whose)) {
-                        nights.entry(message.night).or_default().push(message.id);
-                    }
-                }
-            });
-        }
-        nights.into_iter().rev().collect::<Vec<_>>()
-    };
-    let find = move |id: Uuid| {
-        Memo::new(move |_| {
-            [newest, earlier].into_iter().find_map(|all| {
-                all.with(|all| all.iter().find(|message| message.id == id).cloned())
-            })
-        })
-    };
-    view! {
-        <Show when=move || everyone.with(|all| all.len() > 1)>
-            <Select
-                label="Whose messages"
-                value=Signal::derive(move || {
-                    whose.get().map(|whose| whose.to_string()).unwrap_or_default()
-                })
-                change=move |value: String| whose.set(value.parse().ok())
-                options=Signal::derive(move || with_none("With everyone", options(everyone.get())))
-            />
-        </Show>
-        <div class="said" role="region" aria-label="Messages" tabindex="0">
-            <For each=nights key=|(night, _)| *night let((night, _))>
-                <h2>{format!("Night {night}")}</h2>
-                <For
-                    each=move || {
-                        let here = nights().into_iter().find(|(other, _)| *other == night);
-                        let here = here.map(|(_, here)| here).unwrap_or_default();
-                        here.into_iter().rev().collect::<Vec<_>>()
-                    }
-                    key=|id| *id
-                    let(id)
-                >
-                    <Letter message=find(id) may_write/>
-                </For>
-            </For>
-            <Show when=move || newest.with(Vec::is_empty)>
-                <p class="note">
-                    {if desk.runs() {
-                        "Nothing was sent yet. Only whoever you write to reads it, and they can \
-                         answer until the night ends."
-                    } else {
-                        "Nothing was sent yet."
-                    }}
-                </p>
-            </Show>
-            <Show when=move || { more.get() > 0 }>
-                <button type="button" class="quiet" on:click=load>
-                    "Earlier nights"
-                </button>
-            </Show>
-            <p class="trouble" role="alert">{move || failed.get()}</p>
-        </div>
-    }
-}
-
-/// One message, with whom it went to and what they did with it.
-#[component]
-fn Letter(message: Memo<Option<Message>>, may_write: Memo<bool>) -> impl IntoView {
-    let desk: Desk = expect_context();
-    let Person(person) = expect_context();
-    let first = message.get_untracked()?;
-    let to: Vec<String> = first
-        .deliveries
-        .iter()
-        .map(|one| one.name.clone())
-        .collect();
-    let to = listed(&to);
-    let alone = first.deliveries.len() == 1;
-    let by_me = person.with_untracked(|me| me.as_ref().map(|me| me.id)) == Some(first.sender_id);
-    let sender = (!by_me && !first.sender.is_empty()).then(|| format!(" from {}", first.sender));
-    let deliveries = move || {
-        let deliveries = message.get().map(|message| message.deliveries);
-        let deliveries = deliveries.unwrap_or_default().into_iter();
-        deliveries
-            .map(|delivery| went(desk, delivery, alone))
-            .collect_view()
-    };
-    let seats: Vec<Uuid> = first.deliveries.iter().map(|one| one.seat).collect();
-    let again = move |_| {
-        let board = untrack(|| desk.board());
-        let readers = readers(&board);
-        let mut seats = seats.clone();
-        seats.retain(|seat| readers.iter().any(|(id, _)| id == seat));
-        desk.letters.write(desk, seats);
-    };
-    let again = StoredValue::new(again);
-    Some(view! {
-        <article>
-            <header>
-                <strong>{format!("To {to}")}</strong>
-                <small>{time(first.at)} {sender}</small>
-            </header>
-            <Blocks blocks=first.blocks/>
-            <ul class="went">{deliveries}</ul>
-            <Show when=move || may_write.get()>
-                <button
-                    type="button"
-                    class="link"
-                    on:click=move |event| again.with_value(|again| again(event))
-                >
-                    "Write again"
-                </button>
-            </Show>
-        </article>
-    })
-}
-
-fn went(desk: Desk, delivery: Delivery, alone: bool) -> impl IntoView + use<> {
-    let opened = match delivery.opened_at {
-        Some(at) => format!("Opened {}", time(at)),
-        None => "Not opened".into(),
-    };
-    let (person, seat) = (delivery.person, delivery.seat);
-    // Whoever has the seat now knows nothing of this.
-    let gone = move || {
-        let board = desk.board();
-        let managing = board.managing.as_ref()?;
-        let mut people = managing.people.iter();
-        let there = people.any(|one| one.id == person && one.part == Part::Player { seat });
-        (!there).then_some(" · left their seat")
-    };
-    let replies = delivery.replies.into_iter().map(|reply| {
-        view! {
-            <div class="reply">
-                <small>{format!("{} replied {}", delivery.name, time(reply.at))}</small>
-                <Blocks blocks=reply.blocks/>
-            </div>
-        }
-    });
-    let replies = replies.collect_view();
-    view! {
-        <li>
-            {(!alone).then(|| view! { <strong>{delivery.name.clone()}</strong> " " })}
-            <span class="note">{opened} {gone}</span>
-            {replies}
-        </li>
-    }
-}
-
-/// What is there so far, without what is still empty.
-fn finished(letters: Letters) -> Vec<Block> {
-    letters.blocks.with(|blocks| {
-        let blocks = blocks.iter();
-        blocks.filter_map(|(_, blank)| blank.finish()).collect()
-    })
-}
-
-/// What would be sent, or what is missing.
-fn ready(desk: Desk) -> Result<Command, &'static str> {
-    let letters = desk.letters;
-    let readers = readers(&desk.board());
-    let mut seats = letters.to.get();
-    seats.retain(|seat| readers.iter().any(|(id, _)| id == seat));
-    let blocks = finished(letters);
-    let all = letters.blocks.with(Vec::len);
-    if seats.is_empty() {
-        Err("Choose who gets it.")
-    } else if all == 0 {
-        Err("Choose a preset, or add something.")
-    } else if blocks.len() < all {
-        Err("Fill in what is empty, or take it out.")
-    } else {
-        Ok(Command::SendMessage { seats, blocks })
-    }
-}
-
-const COPY: &str = "Copy of the board";
-
-/// Something to add to a message, and how it starts out.
-type Adds = (&'static str, fn(Desk) -> Blank);
-
-const KINDS: [Adds; 8] = [
-    ("Text", |_| Blank::Text(String::new())),
-    ("Characters", |_| Blank::Characters(Vec::new())),
-    ("Players", |_| Blank::Players(Vec::new())),
-    ("Number", |_| Blank::Number(None)),
-    ("Yes or no", |_| Blank::YesNo(None)),
-    ("Good or evil", |_| Blank::Side(None)),
-    ("Understood", |_| Blank::Understood),
-    (COPY, |desk| {
-        let board = desk.board();
-        Blank::Board(BoardCopy::of(&board.seats, &board.mutators))
-    }),
-];
-
-#[component]
-fn Write() -> impl IntoView {
-    let desk: Desk = expect_context();
-    let letters = desk.letters;
-    let people = desk.part(readers);
-    let choose = move |on: Vec<String>| letters.to.set(ids(&on));
-    let ready = Memo::new(move |_| ready(desk));
-    let preview = Memo::new(move |_| finished(letters));
-    let count = Memo::new(move |_| letters.blocks.with(Vec::len));
-    let has_copy = Memo::new(move |_| {
-        letters.blocks.with(|blocks| {
-            let mut blocks = blocks.iter();
-            blocks.any(|(_, blank)| matches!(blank, Blank::Board(_)))
-        })
-    });
-    let send = move |_| {
-        let Ok(command) = ready.get_untracked() else {
-            return;
-        };
-        // A copy of the board can say too much at a glance.
-        if has_copy.get_untracked() {
-            letters.unsure.set(true);
-        } else {
-            letters.sending.send(command);
-        }
-    };
-    let full = Memo::new(move |_| count.get() >= MOST_BLOCKS);
-    let addable = move || {
-        let kinds = KINDS.iter().enumerate();
-        let kinds = kinds.filter(|(_, (name, _))| *name != COPY || !has_copy.get());
-        kinds
-            .map(|(at, (name, _))| (at.to_string(), name.to_string()))
-            .collect::<Vec<_>>()
-    };
-    let add = move |at: String| {
-        let kind = at.parse().ok().and_then(|at: usize| KINDS.get(at));
-        if let Some((_, blank)) = kind {
-            letters.add([untrack(|| blank(desk))]);
-        }
-    };
-    // Whoever opens this wants to write, and on a phone it may be out of view.
-    let pane = NodeRef::<Div>::new();
+    let writing = desk.letters.writing;
+    let about = last(move || writing.about.get());
+    // Choosing a player goes with the night, and so does someone's seat.
     Effect::new(move |_| {
-        if let Some(pane) = pane.get() {
-            request_animation_frame(move || drop(pane.focus()));
+        let board = desk.board();
+        if writing.naming.get().is_some() && tonight(&board).is_none() {
+            writing.back();
+        }
+        let about = writing.about.get();
+        if about.is_some_and(|about| !board.seats.iter().any(|seat| seat.id == about)) {
+            writing.close();
         }
     });
     view! {
-        <div
-            class="writing"
-            node_ref=pane
-            role="region"
-            aria-label="Write a night message"
-            tabindex="0"
+        <Ask
+            open=Signal::derive(move || writing.shows())
+            close=move |()| writing.close()
+            label="Night messages"
         >
-            <Chips
-                label="To"
-                all=Signal::derive(move || options(people.get()))
-                on=Signal::derive(move || names(&letters.to.get()))
-                change=choose
-            />
-            <Presets>
-                <fieldset disabled=full>
-                    <Choose
-                        prompt="Add…"
-                        label="Add"
-                        options=Signal::derive(addable)
-                        choose=add
-                    />
-                </fieldset>
-            </Presets>
-            <ol>
-                <For
-                    each=move || {
-                        letters.blocks.with(|all| all.iter().map(|(number, _)| *number).collect::<Vec<_>>())
-                    }
-                    key=|number| *number
-                    let(number)
-                >
-                    <Piece number/>
-                </For>
-            </ol>
-            <Show when=move || preview.with(|blocks| !blocks.is_empty())>
-                <h2>"They will see"</h2>
-                <div class="preview">{move || view! { <Blocks blocks=preview.get()/> }}</div>
-            </Show>
-        </div>
-        <div class="send">
-            <p class="note" role="status">{move || ready.get().err()}</p>
-            <button
-                type="button"
-                disabled=move || {
-                    ready.with(Result::is_err) || letters.sending.is_waiting() || !desk.live()
-                }
-                on:click=send
-            >
-                "Send"
-            </button>
-        </div>
+            {move || about.get().map(|seat| view! { <Window seat/> })}
+        </Ask>
     }
 }
 
-/// Messages that the rules pack has ready. Those of the reader's own character are
-/// beside the rest. `children` is what else a message can start with.
 #[component]
-fn Presets(children: Children) -> impl IntoView {
+fn Window(seat: Uuid) -> impl IntoView {
     let desk: Desk = expect_context();
-    let letters = desk.letters;
-    let fill = move |preset: &Preset| {
+    let writing = desk.letters.writing;
+    let writes = desk.part(move |board| may_write(desk, board, seat));
+    load_earlier(desk);
+    let lines = Memo::new(move |_| lines(desk, seat));
+    // Having it on the screen is reading it.
+    Effect::new(move |_| {
+        let newest = lines.with(|lines| {
+            let replies = lines.iter().filter(|line| line.received);
+            replies.map(|line| line.at).max()
+        });
+        if let Some(newest) = newest.filter(|_| writing.shows()) {
+            desk.letters.has_read(seat, newest);
+        }
+    });
+    let names = move || {
+        let board = desk.board();
+        let readers = writing.readers().into_iter();
+        listed(&readers.map(|seat| name(&board, seat)).collect::<Vec<_>>())
+    };
+    let more = move |_| writing.naming.set(Some(Naming::Reader));
+    let send = Callback::new(move |blocks: Vec<Block>| {
         let board = untrack(|| desk.board());
-        let to = letters.to.get_untracked();
-        letters.add(preset.fill(&desk.content(), &board.seats, &board.bluffs, &to));
-    };
-    let theirs = desk.part(|board| {
-        let seats = board.seats.iter();
-        let characters = seats.filter_map(|seat| Some((seat.id, seat.character.clone()?)));
-        characters.collect::<BTreeMap<_, _>>()
+        let here = readers(&board);
+        let mut seats = untrack(|| writing.readers());
+        seats.retain(|seat| here.iter().any(|(id, _)| id == seat));
+        send(desk, Command::SendMessage { seats, blocks });
     });
-    let of_characters = move |of_readers: bool| {
-        let content = desk.content();
-        let to = letters.to.get();
-        let theirs = theirs.get();
-        let readers: Vec<&String> = to.iter().filter_map(|seat| theirs.get(seat)).collect();
-        let in_play = |id: &String| theirs.values().any(|other| other == id);
-        let characters = content.characters.iter();
-        let characters = characters.filter(|one| {
-            (one.on_script || in_play(&one.id)) && readers.contains(&&one.id) == of_readers
-        });
-        let presets = characters.flat_map(|character| {
-            let presets = character.messages.iter();
-            presets.map(|preset| {
-                (
-                    format!("{}: {}", character.name, preset.name),
-                    preset.clone(),
-                )
-            })
-        });
-        presets.collect::<Vec<_>>()
-    };
-    let own = Memo::new(move |_| of_characters(true));
-    let others = Memo::new(move |_| {
-        let content = desk.content();
-        let general = content.messages.iter();
-        let general = general.map(|preset| (preset.name.clone(), preset.clone()));
-        general.chain(of_characters(false)).collect::<Vec<_>>()
-    });
-    let listed = move || {
-        let others = others.get().into_iter().enumerate();
-        others
-            .map(|(at, (name, _))| (at.to_string(), name))
-            .collect::<Vec<_>>()
-    };
-    let choose = move |at: String| {
-        let others = others.get_untracked();
-        let chosen = at.parse().ok().and_then(|at: usize| others.get(at));
-        if let Some((_, preset)) = chosen {
-            fill(preset);
-        }
-    };
-    let button = move |(name, preset): (String, Preset)| {
-        view! {
-            <button type="button" on:click=move |_| fill(&preset)>
-                {name}
-            </button>
-        }
-    };
-    view! {
-        <Show when=move || own.with(|own| !own.is_empty())>
-            <div class="chips" role="group" aria-label="Presets of their character">
-                {move || own.get().into_iter().map(button).collect_view()}
+    move || match writing.step.get() {
+        Step::Character if writes.get() => view! { <PickCharacter/> }.into_any(),
+        Step::Board if writes.get() => view! { <PrepareBoard/> }.into_any(),
+        _ => view! {
+            <div class="wake">
+                <header>
+                    <Title>
+                        {move || writes.get().then_some("Wake ")}
+                        <strong>{names}</strong>
+                        {move || (!writes.get()).then_some(": night messages")}
+                    </Title>
+                    <Show when=move || writes.get()>
+                        <button
+                            type="button"
+                            class="quiet"
+                            aria-label="Send it to someone else too"
+                            title="Send it to someone else too"
+                            on:click=more
+                        >
+                            <Small icon=Icon::AddPerson/>
+                        </button>
+                    </Show>
+                    <Leave/>
+                </header>
+                <Lines lines/>
+                <Show when=move || writes.get()>
+                    <Compose send/>
+                </Show>
+                <p class="trouble" role="alert">{move || desk.link.refused.get()}</p>
             </div>
-        </Show>
-        <div class="starts">
-            <Show when=move || others.with(|others| !others.is_empty())>
-                <Choose prompt="Presets…" label="Presets" options=Signal::derive(listed) choose/>
-            </Show>
-            {children()}
-        </div>
+        }
+        .into_any(),
     }
 }
 
-/// One block while it is being written.
+/// The keyboard starts here, so that nothing is pressed by accident.
 #[component]
-fn Piece(number: u32) -> impl IntoView {
-    let desk: Desk = expect_context();
-    let blocks = desk.letters.blocks;
-    let blank = Memo::new(move |_| {
-        blocks.with(|all| {
-            let own = all.iter().find(|(other, _)| *other == number);
-            own.map(|(_, blank)| blank.clone())
-        })
+pub fn Title(children: Children) -> impl IntoView {
+    let title = NodeRef::<H2>::new();
+    Effect::new(move |_| {
+        if let Some(title) = title.get() {
+            request_animation_frame(move || drop(title.focus()));
+        }
     });
-    let change = move |to: Blank| {
-        blocks.update(|all| {
-            if let Some((_, blank)) = all.iter_mut().find(|(other, _)| *other == number) {
-                *blank = to;
+    view! { <h2 node_ref=title tabindex="-1">{children()}</h2> }
+}
+
+#[component]
+pub fn Leave() -> impl IntoView {
+    let desk: Desk = expect_context();
+    view! {
+        <button
+            type="button"
+            class="quiet leave"
+            aria-label="Close"
+            title="Close"
+            on:click=move |_| desk.letters.writing.close()
+        >
+            <Small icon=Icon::Remove/>
+        </button>
+    }
+}
+
+/// Asks for the messages of earlier nights, unless they are here.
+fn load_earlier(desk: Desk) {
+    let earlier = desk.letters.earlier;
+    let wanted = desk.part(|board| (board.number, board.earlier_messages));
+    Effect::new(move |_| {
+        let (number, count) = wanted.get();
+        let here = earlier.with_untracked(|(game, all)| *game == number && all.len() >= count);
+        if here || count == 0 {
+            return;
+        }
+        let id = desk.link.id();
+        spawn_local(async move {
+            // Without them, tonight's are still there.
+            if let Ok(all) = api::earlier_messages(id).await {
+                let _ = earlier.try_set((number, all));
             }
         });
-    };
-    let place = move || blocks.with(|all| all.iter().position(|(other, _)| *other == number));
-    let is_last = move || place().is_none_or(|at| at + 1 == blocks.with(Vec::len));
-    let shift = move |by: usize| {
-        if let Some(at) = untrack(place) {
-            blocks.update(|all| all.swap(at - 1 + by, at + by));
+    });
+}
+
+/// Something that one side said, as whoever looks at it sees it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Line {
+    pub id: (Uuid, usize),
+    pub at: i64,
+    pub night: Option<u32>,
+    pub received: bool,
+    pub blocks: Vec<Block>,
+    /// When, and what else there is to know.
+    pub notes: Vec<String>,
+}
+
+/// Everything to and from whoever had this seat, in order.
+fn lines(desk: Desk, seat: Uuid) -> Vec<Line> {
+    let board = desk.board();
+    let Person(person) = expect_context();
+    let me = person.with(|me| me.as_ref().map(|me| me.id));
+    let mut lines = Vec::new();
+    let mut add = |message: &Message| {
+        for delivery in message.deliveries.iter().filter(|one| one.seat == seat) {
+            let mut notes = vec![time(message.at)];
+            if Some(message.sender_id) != me && !message.sender.is_empty() {
+                notes.push(format!("by {}", message.sender));
+            }
+            notes.extend(gone(&board, delivery));
+            let others = message.deliveries.iter().filter(|one| one.seat != seat);
+            let others: Vec<String> = others.map(|one| one.name.clone()).collect();
+            if !others.is_empty() {
+                notes.push(format!("also to {}", listed(&others)));
+            }
+            if delivery.opened_at.is_none() {
+                notes.push("not seen yet".into());
+            }
+            lines.push(Line {
+                id: (delivery.id, 0),
+                at: message.at,
+                night: Some(message.night),
+                received: false,
+                blocks: message.blocks.clone(),
+                notes,
+            });
+            for (at, reply) in delivery.replies.iter().enumerate() {
+                lines.push(Line {
+                    id: (delivery.id, at + 1),
+                    at: reply.at,
+                    night: Some(message.night),
+                    received: true,
+                    blocks: reply.blocks.clone(),
+                    notes: vec![time(reply.at)],
+                });
+            }
         }
     };
-    let remove = move |_| blocks.update(|all| all.retain(|(other, _)| *other != number));
-    let (title, field) = edit(blank, Callback::new(change))?;
-    let piece = NodeRef::<Li>::new();
+    desk.letters.earlier.with(|(game, earlier)| {
+        let here = earlier.iter().filter(|_| *game == board.number);
+        // What was the newest night when they came may be an earlier one now.
+        let newest = |one: &Message| board.messages.iter().any(|other| other.id == one.id);
+        here.filter(|one| !newest(one)).for_each(&mut add);
+    });
+    board.messages.iter().for_each(&mut add);
+    lines.sort_by_key(|line| (line.night, line.at));
+    lines
+}
+
+/// Whoever has the seat now knows nothing of what someone else was told there.
+fn gone(board: &Board, delivery: &Delivery) -> Option<String> {
+    let mut people = board.managing.as_ref()?.people.iter();
+    let seat = delivery.seat;
+    let there = people.any(|one| one.id == delivery.person && one.part == Part::Player { seat });
+    (!there).then(|| format!("to {}, who has left the seat", delivery.name))
+}
+
+/// What was said, with the newest in view, from its start if it is a long one.
+#[component]
+pub fn Lines(lines: Memo<Vec<Line>>) -> impl IntoView {
+    let all = NodeRef::<Div>::new();
     Effect::new(move |_| {
-        if let Some(piece) = piece.get() {
-            request_animation_frame(move || piece.scroll_into_view_with_bool(false));
+        lines.track();
+        if let Some(all) = all.get() {
+            request_animation_frame(move || {
+                let newest = all.last_element_child();
+                let newest = newest.and_then(|line| line.dyn_into::<HtmlElement>().ok());
+                if let Some(newest) = newest {
+                    all.set_scroll_top(newest.offset_top());
+                }
+            });
         }
     });
-    Some(view! {
-        <li node_ref=piece>
-            <header>
-                <strong>{title}</strong>
-                <button
-                    type="button"
-                    class="quiet"
-                    aria-label=format!("Move up: {title}")
-                    disabled=move || place() == Some(0)
-                    on:click=move |_| shift(0)
-                >
-                    "↑"
-                </button>
-                <button
-                    type="button"
-                    class="quiet"
-                    aria-label=format!("Move down: {title}")
-                    disabled=is_last
-                    on:click=move |_| shift(1)
-                >
-                    "↓"
-                </button>
-                <button
-                    type="button"
-                    class="quiet"
-                    aria-label=format!("Take out: {title}")
-                    on:click=remove
-                >
-                    "×"
-                </button>
-            </header>
-            {field}
-        </li>
-    })
-}
-
-/// What a block is called, and how to fill it in. What it is never changes.
-fn edit(blank: Memo<Option<Blank>>, change: Callback<Blank>) -> Option<(&'static str, AnyView)> {
-    Some(match blank.get_untracked()? {
-        Blank::Text(text) => {
-            let field = NodeRef::<Textarea>::new();
-            // It is one line, however long.
-            let typed = move |_| {
-                if let Some(field) = field.get_untracked() {
-                    change.run(Blank::Text(field.value().replace(['\n', '\r', '\t'], " ")));
-                }
+    let drawn = move || {
+        let lines = lines.get();
+        // Their names are only needed where there is more than one.
+        let many = lines.iter().any(|line| line.night != lines[0].night);
+        let mut before = None;
+        let lines = lines.into_iter().map(|line| {
+            let night = line.night.filter(|_| many && line.night != before);
+            before = line.night;
+            let (icon, which) = if line.received {
+                (Icon::Received, "Received")
+            } else {
+                (Icon::Sent, "Sent")
             };
-            // Someone who adds an empty one wants to write in it.
-            let is_new = text.is_empty();
-            Effect::new(move |_| {
-                if let Some(field) = field.get().filter(|_| is_new) {
-                    let _ = field.focus();
-                }
-            });
-            let view = view! {
-                <textarea
-                    node_ref=field
-                    rows="1"
-                    aria-label="Text"
-                    maxlength=LONGEST_TEXT.to_string()
-                    on:input=typed
-                >
-                    {text}
-                </textarea>
-            };
-            ("Text", view.into_any())
-        }
-        Blank::Side(_) => {
-            let on = Signal::derive(move || match blank.get() {
-                Some(Blank::Side(side)) => side,
-                _ => None,
-            });
-            let view = view! {
-                <Either
-                    label="Good or evil"
-                    all=&[(Side::Good, "Good"), (Side::Evil, "Evil")]
-                    on
-                    change=move |side| change.run(Blank::Side(side))
-                />
-            };
-            ("Good or evil", view.into_any())
-        }
-        Blank::YesNo(_) => {
-            let on = Signal::derive(move || match blank.get() {
-                Some(Blank::YesNo(yes)) => yes,
-                _ => None,
-            });
-            let view = view! {
-                <Either
-                    label="Yes or no"
-                    all=&[(true, "Yes"), (false, "No")]
-                    on
-                    change=move |yes| change.run(Blank::YesNo(yes))
-                />
-            };
-            ("Yes or no", view.into_any())
-        }
-        Blank::Understood => ("Understood", ().into_any()),
-        Blank::Number(number) => {
-            let typed = move |event| {
-                let number = event_target_value(&event).parse().ok();
-                let number = number.filter(|number| *number <= HIGHEST_NUMBER);
-                change.run(Blank::Number(number));
-            };
-            let view = view! {
-                <input
-                    type="number"
-                    min="0"
-                    max=HIGHEST_NUMBER.to_string()
-                    aria-label="Number"
-                    value=number.map(|number| number.to_string())
-                    on:input=typed
-                />
-            };
-            ("Number", view.into_any())
-        }
-        Blank::Players(_) => {
-            let chosen = Signal::derive(move || match blank.get() {
-                Some(Blank::Players(seats)) => seats,
-                _ => Vec::new(),
-            });
-            let view = view! {
-                <PlayerChips chosen change=move |seats| change.run(Blank::Players(seats))/>
-            };
-            ("Players", view.into_any())
-        }
-        Blank::Characters(_) => {
-            let chosen = Signal::derive(move || match blank.get() {
-                Some(Blank::Characters(characters)) => characters,
-                _ => Vec::new(),
-            });
-            let view = view! {
-                <CharacterPicks chosen change=move |ids| change.run(Blank::Characters(ids))/>
-            };
-            ("Characters", view.into_any())
-        }
-        Blank::Board(_) => {
-            let board = Signal::derive(move || match blank.get() {
-                Some(Blank::Board(board)) => board,
-                _ => BoardCopy::default(),
-            });
-            let view = view! {
-                <CopyEditor board change=move |board| change.run(Blank::Board(board))/>
-            };
-            ("Copy of the board", view.into_any())
-        }
-    })
-}
-
-/// A copy of the board is looked at once more before it goes out.
-#[component]
-pub fn Sure() -> impl IntoView {
-    let desk: Desk = expect_context();
-    let letters = desk.letters;
-    let unsure = letters.unsure;
-    let to = move || {
-        let board = desk.board();
-        let to = letters.to.get();
-        listed(
-            &to.iter()
-                .map(|seat| name(&board, *seat))
-                .collect::<Vec<_>>(),
-        )
-    };
-    let send = move |_| {
-        unsure.set(false);
-        if let Ok(command) = untrack(|| ready(desk)) {
-            letters.sending.send(command);
-        }
+            view! {
+                {night.map(|night| view! { <h3>{format!("Night {night}")}</h3> })}
+                <article class="line-of" class:received=line.received>
+                    <header>
+                        <Small icon/>
+                        <strong>{which}</strong>
+                        <small>{line.notes.join(" · ")}</small>
+                    </header>
+                    <Blocks blocks=line.blocks/>
+                </article>
+            }
+        });
+        lines.collect_view()
     };
     view! {
-        <Ask open=unsure close=move |()| unsure.set(false) label="Send a copy of the board">
-            <div class="received">
-                <h2>{move || format!("Send this to {}?", to())}</h2>
-                {move || view! { <Blocks blocks=finished(letters)/> }}
-                <div class="actions">
-                    <button type="button" on:click=send>"Send it"</button>
-                    <button type="button" class="quiet" on:click=move |_| unsure.set(false)>
-                        "Go back"
-                    </button>
-                </div>
+        <Show when=move || lines.with(|lines| !lines.is_empty())>
+            <div class="lines" node_ref=all role="log" aria-label="Messages" tabindex="0">
+                {drawn}
             </div>
-        </Ask>
+        </Show>
     }
 }

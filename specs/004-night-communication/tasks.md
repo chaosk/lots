@@ -60,6 +60,17 @@ Tests come first, as the constitution asks. `[P]` tasks touch different files an
 - [X] T028 Run `scripts/check`
 - [ ] T029 Go through the quickstart by hand, with a real group
 
+## Phase 7: A window for each player
+
+The owner's changes of 2026-12-17. They replace parts of T009 to T011, T015, T019, T020 and T023.
+
+- [X] T030 Add phrases with a color and picture, general presets, and values that are asked for, in `core/src/messages.rs` and `core/src/content/presets.rs`, with tests in `core/tests/`
+- [X] T031 [US1] Write to a player in a window opened with "Wake" (FR-021), and choose players on the circle, in `app/src/board/compose.rs` and `night.rs`
+- [X] T032 [US2] Open messages by themselves (FR-004) in `app/src/board/received.rs`, and mark the tokens (FR-007) in `app/src/board/night.rs`
+- [X] T033 [US6] Offer a board copy only for characters that see the board (FR-019), in `core/src/content/character.rs` and `app/src/board/compose.rs`
+- [X] T035 [US6] Change a copy on a circle like the board's, in `app/src/board/copy.rs`
+- [X] T034 Test all of it in `e2e/tests/messages.spec.ts` and `session-accessibility.spec.ts`
+
 ## Order
 
 Phase 1, then 2. Phases 3 to 5 need only phase 2. Phase 2 alone replaces another app for night information.

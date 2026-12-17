@@ -19,6 +19,7 @@ use crate::content::{Content, Side};
 use crate::session::Around;
 
 pub use live_vote::{PACE_MS, Pointer, Run};
+pub use seats::MOST_MARKERS;
 
 /// The most people a circle holds.
 pub const MOST_SEATS: usize = 20;
@@ -314,6 +315,7 @@ impl Game {
             warnings: Vec::new(),
         };
         table.carry_out(command)?;
+        table.number_seats();
         table.follow_the_open_vote();
         let Table {
             game, mut warnings, ..

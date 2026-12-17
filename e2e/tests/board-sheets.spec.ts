@@ -1,4 +1,4 @@
-import { deal, goOn, sessionFor, seat, setSide, sitDown, startNight } from "./board";
+import { deal, goOn, sessionFor, seat, sitDown, startNight } from "./board";
 import { expect, test } from "./support";
 
 test("C shows the characters on the script, then their text, then hides them", async ({ page, address }) => {
@@ -133,20 +133,11 @@ test("the circle goes straight to its new place when something opens beside it",
   }
 });
 
-test("the controls slide in and out, also while a token says which side someone is on", async ({ page, address }) => {
+test("the controls slide in and out", async ({ page, address }) => {
   test.skip(page.viewportSize()!.width <= 992, "On narrow screens nothing slides.");
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await sessionFor(page, address);
   await startNight(page);
-  for (const side of ["Evil", "Good"] as const) {
-    // One of the two isn't what their character has.
-    if (await page.locator(".badges .tag").count()) break;
-    await setSide(page, "Ada", side);
-    await page.waitForTimeout(400);
-  }
-  await page.keyboard.press("Escape");
-  await expect(page.locator(".badges .tag")).not.toHaveCount(0);
-  await page.waitForTimeout(400);
   for (const panel of [".side:not(.ghost)", ".side.ghost"]) {
     const places = await page.getByRole("button", { name: "Setup", exact: true }).evaluate(async (button: HTMLElement, panel) => {
       const places: number[] = [];

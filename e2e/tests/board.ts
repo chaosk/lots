@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { chooseName, signIn } from "./support";
 
 const example = (file: string) =>
@@ -164,7 +164,10 @@ export async function setCharacter(page: Page, name: string, character: string |
   await page.getByRole("button", { name: /^(Change character|Choose a character|Change the character)$/ }).click();
   const dialog = page.getByRole("dialog", { name: "Choose a character" });
   if (character === null) await dialog.getByRole("button", { name: /^(No character|Not known)$/ }).click();
-  else await dialog.getByRole("button", { name: new RegExp(`^${character}( In play)?$`) }).click();
+  else {
+    await dialog.getByRole("searchbox").fill(character);
+    await dialog.getByRole("button", { name: new RegExp(`^${character}( In play)?$`) }).click();
+  }
   await expect(dialog).toBeHidden();
 }
 
@@ -199,10 +202,10 @@ export async function addReminder(page: Page, name: string, says: string | RegEx
 }
 
 /** Shows what can be done with a placed reminder token: by pointing at it, or by tapping it. */
-export async function reminder(page: Page, label: string) {
-  const token = page.getByRole("button", { name: label, exact: true });
+export async function reminder(page: Page, label: string, within: Page | Locator = page) {
+  const token = within.getByRole("button", { name: label, exact: true });
   const fingers = await page.evaluate(() => matchMedia("(hover: none)").matches);
-  const item = page.getByRole("listitem").filter({ has: token });
+  const item = within.getByRole("listitem").filter({ has: page.getByRole("button", { name: label, exact: true }) });
   // What can be done with it comes up on top of it.
   if (!fingers) {
     // Others may lie on it until the stack opens, and then it is further on.
@@ -246,4 +249,9 @@ export async function vote(page: Page, who: string, whom: string, voters: Page[]
   await runVote(page, voters);
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page.getByRole("button", { name: "Reset" })).toHaveCount(0);
+}
+
+export async function startTimer(page: Page, length: string) {
+  await page.getByRole("button", { name: "Timer", exact: true }).click();
+  await page.getByRole("list", { name: "Start a timer" }).getByRole("button", { name: length, exact: true }).click();
 }

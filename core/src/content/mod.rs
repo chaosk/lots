@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 pub use pack::Pack;
-pub use presets::Preset;
+pub use presets::{Filled, Gap, Preset};
 
 pub const PACK_BYTES: usize = 2 * 1024 * 1024;
 pub const SCRIPT_BYTES: usize = 512 * 1024;
@@ -60,6 +60,13 @@ pub struct About {
     pub name: String,
     pub author: Option<String>,
     pub version: Option<String>,
+}
+
+/// Whether this is `#rrggbb`, so safe to use in a style.
+pub fn is_color(color: &str) -> bool {
+    color.strip_prefix('#').is_some_and(|digits| {
+        digits.len() == 6 && digits.bytes().all(|digit| digit.is_ascii_hexdigit())
+    })
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -164,6 +171,9 @@ pub struct Character {
     /// they played as. The final reveal shows it.
     #[serde(default)]
     pub replaces_with: Option<String>,
+    /// The storyteller shows its player a copy of the board.
+    #[serde(default)]
+    pub sees_board: bool,
     /// Several players can have it.
     pub repeats: bool,
     /// While it is in play, several players can have the same character of these
@@ -218,6 +228,16 @@ impl Content {
     pub fn is_none(&self) -> bool {
         // Every pack has a name.
         self.pack.name.is_empty()
+    }
+
+    /// The messages that any storyteller can start from: the pack's, or the usual
+    /// ones if it has none.
+    pub fn starts(&self) -> Vec<Preset> {
+        if self.messages.is_empty() {
+            presets::usual(&self.teams, &self.setup)
+        } else {
+            self.messages.clone()
+        }
     }
 
     pub fn character(&self, id: &str) -> Option<&Character> {

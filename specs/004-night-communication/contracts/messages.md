@@ -38,7 +38,7 @@ seats, which can be acknowledged as in feature 002.
 ```json
 {
   "messages": [
-    { "id": "spare-jobs", "name": "Spare jobs",
+    { "id": "spare-jobs", "name": "Spare jobs", "color": "#1f5f8f", "picture": "nobody",
       "blocks": [{ "text": "Nobody aboard has these jobs" }, { "characters": "bluffs" }] },
     { "id": "pick-two", "name": "Pick two", "blocks": [{ "text": "Point out two people" }] }
   ]
@@ -55,9 +55,15 @@ seats, which can be acknowledged as in feature 002.
 | `characters` | List of character IDs | `bluffs`, `recipient` |
 | `players` | - | `good`, `evil`, or `{ "team": "…" }` with a team's ID |
 
-- `null` gives an empty block for the storyteller to fill in.
-- `recipient` stays empty when several players are chosen.
+- `color` and `picture` are optional. The picture is one of `spark`, `fork`, `nobody`, `horns`, `pair`, `face`,
+  `eye` and `target`, which LOTS draws itself. The player sees both on the first text of the message. A character's
+  preset without a color has its team's.
+- A preset's text is sent as a phrase, which only storytellers can send.
+- `null` asks for the value when the preset is pressed: a player on the circle, a character from a grid, or text. For
+  a side, yes or no, and a number, the buttons that fit are pointed out.
+- Each player and character becomes a block of its own, so that it can be taken out alone.
+- `recipient` asks, like `null`, when several players are chosen.
 - `players` leaves out the recipient, if there is only one.
-- Empty blocks must be filled in or removed before sending.
+- A pack without `messages` gets general ones, which use the names and colors of its evil teams.
 - IDs must be unique within the pack or character, and characters must exist. Mistakes refuse the file, as in
-  feature 002. At most 50 presets per pack and 10 per character.
+  feature 002. At most 50 presets per pack and 10 per character, with at most 12 blocks each.

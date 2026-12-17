@@ -97,7 +97,7 @@ pub fn Lid(seat: Uuid) -> impl IntoView {
         };
         // Only what happens at night needs a reason, and only once.
         let at_night = untrack(|| matches!(desk.board().phase, Phase::Night { .. }));
-        let died = at_night && matches!(command, Command::MarkDeath { .. });
+        let died = at_night && !desk.link.is_copy && matches!(command, Command::MarkDeath { .. });
         desk.cause.set(died.then_some(seat));
         if died {
             desk.chosen.set(None);

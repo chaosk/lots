@@ -3,6 +3,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use leptos::prelude::*;
+use lots_types::sessions::messages::Picture;
 
 /// A raised hand, for votes and for asking for attention.
 #[component]
@@ -77,12 +78,29 @@ pub fn Eye() -> impl IntoView {
     }
 }
 
-/// What a small round button does.
-#[derive(Clone, Copy, PartialEq, Eq)]
+/// What a button does, or what a part of a message says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Icon {
     Turn,
     Remove,
     Edit,
+    ThumbUp,
+    ThumbDown,
+    Yes,
+    No,
+    Person,
+    AddPerson,
+    Mask,
+    Bubble,
+    Ring,
+    Bin,
+    Sent,
+    Received,
+    OpenEye,
+    ClosedEye,
+    Star,
+    Down,
+    Shown(Picture),
 }
 
 #[component]
@@ -91,10 +109,83 @@ pub fn Small(icon: Icon) -> impl IntoView {
         Icon::Turn => "M5 9a7.5 7.5 0 1 1-.6 5M5 3.5V9h5.5",
         Icon::Remove => "M6 6l12 12M18 6L6 18",
         Icon::Edit => "M4.5 19.5l1-4.5L16 4.5l3.5 3.5L9 18.5zM13.5 7l3.5 3.5",
+        Icon::ThumbUp | Icon::ThumbDown => {
+            "M7.5 11v9h-4v-9zM7.5 11l4-7.6a2 2 0 0 1 2.5 2.3l-.8 3.9h5.4a1.9 1.9 0 0 1 1.9 2.3l-1.4 6.5a2 2 0 0 1-2 1.6H7.5"
+        }
+        Icon::Yes => "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM7.8 12.3l2.9 2.9 5.5-5.7",
+        Icon::No => "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM9 9l6 6M15 9l-6 6",
+        Icon::Person => "M16 7.5a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM4.5 20.5a7.5 7.5 0 0 1 15 0z",
+        Icon::AddPerson => {
+            "M13 8a3.8 3.8 0 1 1-7.6 0 3.8 3.8 0 0 1 7.6 0zM2.5 20a6.7 6.7 0 0 1 13.4 0zM19 7v6M16 10h6"
+        }
+        Icon::Mask => {
+            "M4.5 5c5 1.6 10 1.6 15 0v6.5c0 4.8-3.4 8-7.5 9.3-4.1-1.3-7.5-4.5-7.5-9.3zM8 10.5h2.5M13.5 10.5H16M9 15c2 1.3 4 1.3 6 0"
+        }
+        Icon::Bubble => {
+            "M12 4c5 0 9 3.1 9 7.2s-4 7.2-9 7.2c-1 0-1.9-.1-2.8-.3L5 20.5l.7-3.7c-1.7-1.3-2.7-3.3-2.7-5.6C3 7.1 7 4 12 4zM8 11.2h.01M12 11.2h.01M16 11.2h.01"
+        }
+        Icon::Ring => {
+            "M12 3.5h.01M18 6h.01M20.5 12h.01M18 18h.01M12 20.5h.01M6 18h.01M3.5 12h.01M6 6h.01M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0z"
+        }
+        Icon::Bin => "M4.5 7h15M9.5 7V4h5v3M6.5 7l.9 13h9.2l.9-13M10.3 11v5M13.7 11v5",
+        Icon::Sent => "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM8 12h8M12.5 8.5L16 12l-3.5 3.5",
+        Icon::Received => "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM16 12H8M11.5 8.5L8 12l3.5 3.5",
+        Icon::OpenEye | Icon::Shown(Picture::Eye) => {
+            "M2.5 12C5 8 8.2 6 12 6s7 2 9.5 6c-2.5 4-5.7 6-9.5 6s-7-2-9.5-6zM14.8 12a2.8 2.8 0 1 1-5.6 0 2.8 2.8 0 0 1 5.6 0z"
+        }
+        Icon::ClosedEye => {
+            "M2.5 12C5 8 8.2 6 12 6s7 2 9.5 6c-2.5 4-5.7 6-9.5 6s-7-2-9.5-6zM14.8 12a2.8 2.8 0 1 1-5.6 0 2.8 2.8 0 0 1 5.6 0zM5 20L19 4"
+        }
+        Icon::Down => "M6 9.5l6 6 6-6",
+        Icon::Star => "M12 3l2.7 5.7 6.2.8-4.5 4.3 1.1 6.2L12 17l-5.5 3 1.1-6.2L3.1 9.5l6.2-.8z",
+        Icon::Shown(Picture::Spark) => {
+            "M12 2.5l2.3 7.2 7.2 2.3-7.2 2.3L12 21.5l-2.3-7.2L2.5 12l7.2-2.3z"
+        }
+        Icon::Shown(Picture::Fork) => {
+            "M12 21v-6c0-4.5-6-4-6-10M12 15c0-4.5 6-4 6-10M3.5 7.5L6 5l2.5 2.5M15.5 7.5L18 5l2.5 2.5"
+        }
+        Icon::Shown(Picture::Nobody) => {
+            "M16 7.5a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM4.5 20.5a7.5 7.5 0 0 1 15 0zM4 4l16 16"
+        }
+        Icon::Shown(Picture::Horns) => {
+            "M18.5 14a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0zM6.8 9.8C5 8.5 4 6 4.5 3 5.5 5.5 7.5 7 10 7.8M17.2 9.8C19 8.5 20 6 19.5 3c-1 2.5-3 4-5.5 4.8M9 12.8l1.8.9M15 12.8l-1.8.9M10 17c1.3.8 2.7.8 4 0"
+        }
+        Icon::Shown(Picture::Pair) => {
+            "M10.5 8.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM2 18.5a5.5 5.5 0 0 1 11 0zM19.5 8.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM15.5 13.2a5.5 5.5 0 0 1 6.5 5.3h-5.5"
+        }
+        Icon::Shown(Picture::Face) => {
+            "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM9 9.5v.8M15 9.5v.8M8 14.5c2.3 2.5 5.7 2.5 8 0"
+        }
+        Icon::Shown(Picture::Target) => {
+            "M19.5 12a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0zM14.5 12a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM12 2v4.5M12 17.5V22M2 12h4.5M17.5 12H22"
+        }
     };
+    // The same hand, the other way up.
+    let turned = (icon == Icon::ThumbDown).then_some("matrix(1 0 0 -1 0 24)");
     view! {
         <svg class="line" viewBox="0 0 24 24" aria-hidden="true">
-            <path d=line/>
+            <path d=line transform=turned/>
+        </svg>
+    }
+}
+
+/// The side of a die, up to five, or the number itself.
+#[component]
+pub fn Die(number: u32) -> impl IntoView {
+    let dots: &[(u32, u32)] = match number {
+        1 => &[(12, 12)],
+        2 => &[(8, 8), (16, 16)],
+        3 => &[(8, 8), (12, 12), (16, 16)],
+        4 => &[(8, 8), (16, 8), (8, 16), (16, 16)],
+        5 => &[(8, 8), (16, 8), (12, 12), (8, 16), (16, 16)],
+        _ => &[],
+    };
+    let dots = dots.iter();
+    let dots = dots.map(|(x, y)| view! { <circle cx=x.to_string() cy=y.to_string() r="1.3"/> });
+    view! {
+        <svg class="line" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3.5" y="3.5" width="17" height="17" rx="3"/>
+            {dots.collect_view()}
         </svg>
     }
 }

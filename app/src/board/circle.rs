@@ -194,10 +194,16 @@ pub fn Circle(
                 .and_then(|place| layout.with(|layout| layout.places.get(place).copied()))
                 .unwrap_or_default()
         });
+        // What `spot` comes from has to be read before it. The other way round, a
+        // change that leaves `spot` as it was would go unnoticed.
+        let from_centre = move || {
+            let centre = layout.with(|layout| layout.centre);
+            (spot.get(), centre)
+        };
         // Towards the middle, where a seat's markers have space.
         let inward = move |part: fn(Point) -> f64| {
             move || {
-                let (at, centre) = (spot.get(), layout.with(|layout| layout.centre));
+                let (at, centre) = from_centre();
                 let away = (centre.x - at.x).hypot(centre.y - at.y).max(1.0);
                 let towards = Point {
                     x: (centre.x - at.x) / away,
@@ -209,7 +215,7 @@ pub fn Circle(
         // The same, as an angle from pointing right, since CSS atan2() got some
         // corners of the circle the wrong way round.
         let angle = move || {
-            let (at, centre) = (spot.get(), layout.with(|layout| layout.centre));
+            let (at, centre) = from_centre();
             format!(
                 "{:.1}deg",
                 (centre.y - at.y).atan2(centre.x - at.x).to_degrees()
@@ -219,11 +225,11 @@ pub fn Circle(
         // so that it doesn't cover the seat's reminder tokens. It hangs down
         // from seats at the top and stands up from those at the bottom.
         let outside = move || {
-            let (at, centre) = (spot.get(), layout.with(|layout| layout.centre));
+            let (at, centre) = from_centre();
             if at.x <= centre.x + 1.0 { "-1" } else { "1" }
         };
         let align = move || {
-            let (at, centre) = (spot.get(), layout.with(|layout| layout.centre));
+            let (at, centre) = from_centre();
             let height = (centre.y - at.y) / at.distance(centre).max(1.0);
             if height > 0.35 {
                 "0"

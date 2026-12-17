@@ -16,6 +16,8 @@ const NEVER_DEALT: &str = "bag-disabled";
 /// The trait of characters that take another one's place in the final reveal. The
 /// marker that does it is the first of its `remindersGlobal`.
 const REPLACES: (&str, &str) = ("reveal", "replace-character");
+/// The trait of characters whose player is shown the board at night.
+const SEES_BOARD: (&str, &str) = ("signal", "grimoire");
 /// The trait of characters that several players can have.
 const REPEATS: &str = "bag-duplicate";
 /// The traits that let several players have the same character of one side.
@@ -112,6 +114,7 @@ pub fn read(id: String, from: &Fields, teams: &[Team], problems: &mut Problems) 
         }
     };
     let (mut chooses_assignments, mut never_dealt, mut repeats) = (false, false, false);
+    let mut sees_board = false;
     let mut lets_repeat = Vec::new();
     let mut replaces_with = None;
     for (at, special) in from.list("special", 20, problems).iter().enumerate() {
@@ -126,6 +129,11 @@ pub fn read(id: String, from: &Fields, teams: &[Team], problems: &mut Problems) 
             Some(name) if name == REPEATS => repeats = true,
             Some(name) if (kind.as_deref(), name.as_str()) == (Some(REPLACES.0), REPLACES.1) => {
                 replaces_with.clone_from(&first_global);
+            }
+            Some(name)
+                if (kind.as_deref(), name.as_str()) == (Some(SEES_BOARD.0), SEES_BOARD.1) =>
+            {
+                sees_board = true;
             }
             Some(name) => match LETS_REPEAT
                 .iter()
@@ -153,6 +161,7 @@ pub fn read(id: String, from: &Fields, teams: &[Team], problems: &mut Problems) 
             changes_setup,
             never_dealt,
             replaces_with,
+            sees_board,
             repeats,
             lets_repeat,
             on_script: true,

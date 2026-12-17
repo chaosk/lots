@@ -36,5 +36,6 @@ pub async fn update(
         .returning(Account::as_returning())
         .get_result(&mut conn)
         .await?;
+    web.sessions.renamed(account.id);
     Ok(Json(store::me(&mut conn, account).await?))
 }

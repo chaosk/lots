@@ -9,7 +9,7 @@ Extends the [session](../003-remote-sessions/data-model.md). IDs are random.
 | id | Seen only on the board |
 | night | Its number |
 | sender | Account ID and display name at the time |
-| blocks | 1 to 12 |
+| blocks | 1 to 30 |
 | sent at | |
 | deliveries | One for each recipient |
 
@@ -20,12 +20,13 @@ Extends the [session](../003-remote-sessions/data-model.md). IDs are random.
 | id | The only ID its recipient sees |
 | account ID, seat ID, name | Who received it, and where they sat |
 | opened at | Optional. The first time only |
-| replies | In order, at most 20. Each has 1 to 12 blocks and a time |
+| replies | In order, at most 20. Each has 1 to 30 blocks and a time |
 
 ### Blocks
 
 | Block | Value | In a message | In a reply |
 |---|---|---|---|
+| Phrase | 1 to 500 characters of a preset, with an optional color and picture | Yes | No |
 | Side | Good or evil | Yes | No |
 | Yes or no | Yes or no | Yes | Yes |
 | Acknowledgement | None | Yes | Yes |
@@ -38,7 +39,7 @@ Extends the [session](../003-remote-sessions/data-model.md). IDs are random.
 ### Board copy
 
 A list of seats in circle order. Each has a name and, if shown, a character, side, living or dead, final
-vote and reminder tokens. Mutators are listed if shown. It has no IDs from the board. A part left out is simply
+vote and reminder tokens. A seat has at most 30 reminder tokens, as on the board. Mutators are listed if shown. It has no IDs from the board. A part left out is simply
 absent, and the player sees a plain seat.
 
 ## Life of a message

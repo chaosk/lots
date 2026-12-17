@@ -194,13 +194,14 @@ impl Table<'_, '_> {
         // what they were shown.
         found.traveller = traveller;
         found.character = character.map(str::to_string);
-        if turns {
+        if turns || character.is_some() {
+            // Whoever becomes an evil character is evil, until the storyteller
+            // says otherwise.
             found.alignment = side;
         }
         if !traveller && !dealt {
             // Someone who joined late: this is the character they start with.
             found.dealt.clone_from(&found.character);
-            found.alignment = found.alignment.or(side);
         }
         if turns && traveller {
             self.game.assigned.remove(&seat);

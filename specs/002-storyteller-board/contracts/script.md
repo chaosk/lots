@@ -40,6 +40,7 @@ Text limits match the rules pack schema and are at least as generous as the docu
 | `distribute-roles`, on a mutator | Allows chosen assignments |
 | `bag-disabled` | The character is never assigned. The storyteller gives it to a player once the first night has begun |
 | `replace-character`, of type `reveal` | Whoever has the character's first `remindersGlobal` token really is this character. The final reveal shows them as it, with the one they played as below. A token that is upside down doesn't count |
+| `grimoire`, of type `signal` | The storyteller can send whoever has the character a copy of the board at night ([feature 004](../../004-night-communication/spec.md), FR-019) |
 | `bag-duplicate` | Several players can have the character |
 | `good-duplicate`, `evil-duplicate` | While the character is chosen, or the mutator is in play, several players can have the same good or evil character |
 

@@ -3,11 +3,11 @@
 use leptos::html::Input;
 use leptos::prelude::*;
 use lots_types::sessions::command::Command;
-use lots_types::sessions::content::{Character, TeamKind};
+use lots_types::sessions::content::{Character, Side, TeamKind};
 use lots_types::sessions::game::Phase;
 use uuid::Uuid;
 
-use super::desk::{Desk, find};
+use super::desk::{Desk, find, side_name};
 use super::dialogs::Ask;
 use super::faces::Printed;
 use super::motion::last;
@@ -29,66 +29,138 @@ pub fn ChangeCharacter() -> impl IntoView {
     }
 }
 
+/// Which characters are listed while nothing is searched for.
+#[derive(Clone, Copy, PartialEq)]
+enum Listed {
+    /// Those of the script, and whoever else is in play.
+    Available,
+    Travellers,
+}
+
 #[component]
 fn Characters(seat: Uuid) -> impl IntoView {
     let desk: Desk = expect_context();
     let board = untrack(|| desk.board());
-    let now = find(&board, seat).and_then(|seat| seat.character.clone());
+    let found = find(&board, seat);
+    let now = found.and_then(|seat| seat.character.clone());
     let here: Vec<String> = board
         .seats
         .iter()
         .filter_map(|seat| seat.character.clone())
         .collect();
     let own = untrack(|| desk.own_seat().get() == Some(seat));
-    let traveller = find(&board, seat).is_some_and(|seat| seat.traveller);
+    let traveller = found.is_some_and(|seat| seat.traveller);
     // Until they are assigned, players only get theirs by assigning them.
-    let dealt = find(&board, seat).is_some_and(|seat| seat.dealt.is_some());
+    let dealt = found.is_some_and(|seat| seat.dealt.is_some());
     let waiting = desk.runs() && board.phase == Phase::Setup && !dealt;
-    let mut teams = if waiting {
-        Vec::new()
-    } else {
-        desk.teams(TeamKind::Player)
+    let mut teams = Vec::new();
+    if !waiting {
+        teams.extend(desk.teams(TeamKind::Player));
+    }
+    if desk.runs() {
+        teams.extend(desk.teams(TeamKind::Traveller));
+    }
+    let available = {
+        let (now, here) = (now.clone(), here.clone());
+        // Players don't know who else is in play.
+        move |one: &Character| {
+            one.on_script
+                || now.as_ref() == Some(&one.id)
+                || (desk.runs() && here.contains(&one.id))
+        }
     };
     if !desk.runs() {
         for (_, characters) in &mut teams {
-            characters.retain(|one| one.on_script || now.as_ref() == Some(&one.id));
+            characters.retain(&available);
         }
-    } else {
-        teams.extend(desk.teams(TeamKind::Traveller));
     }
     teams.retain(|(_, characters)| !characters.is_empty());
+    let tab_of = move |one: &Character| {
+        if available(one) {
+            return Some(Listed::Available);
+        }
+        let kind = desk.content().kind_of(&one.id);
+        (kind == Some(TeamKind::Traveller)).then_some(Listed::Travellers)
+    };
+
+    // Without one, it is the usual one of whichever character is chosen.
+    let side = RwSignal::new(None::<Side>);
     let send = move |character: Option<String>| {
         desk.changing.set(None);
-        desk.send(if desk.runs() {
-            Command::SetCharacter { seat, character }
+        let content = desk.content();
+        let usual = character.as_ref().and_then(|id| content.side_of(id));
+        let chosen = side.get_untracked();
+        if desk.runs() {
+            let nobody = character.is_none();
+            // This gives them its usual alignment as well.
+            desk.send(Command::SetCharacter { seat, character });
+            if chosen.is_some() && (nobody || chosen != usual) {
+                let alignment = chosen;
+                desk.send(Command::SetAlignment { seat, alignment });
+            }
         } else if own {
-            Command::SetOwnCharacter { character }
+            let nobody = character.is_none();
+            desk.send(Command::SetOwnCharacter { character });
+            if chosen.is_some() || !nobody {
+                let alignment = chosen.or(usual);
+                desk.send(Command::SetOwnAlignment { alignment });
+            }
         } else {
-            let board = untrack(|| desk.board());
-            let alignment = find(&board, seat).and_then(|seat| seat.alignment);
-            Command::Suspect {
+            let alignment = chosen.or(usual);
+            desk.send(Command::Suspect {
                 seat,
                 character,
                 alignment,
-            }
+            });
+        }
+    };
+    let turn = move |_| {
+        side.update(|side| {
+            *side = match side {
+                None => Some(Side::Good),
+                Some(Side::Good) => Some(Side::Evil),
+                Some(Side::Evil) => None,
+            };
         });
     };
+
     let search = RwSignal::new(String::new());
+    let wanted = Memo::new(move |_| search.with(|text| text.trim().to_lowercase()));
+    let listed = RwSignal::new(Listed::Available);
     let field = NodeRef::<Input>::new();
     Effect::new(move |_| {
         if let Some(field) = field.get().filter(|_| super::has_keyboard()) {
             let _ = field.focus();
         }
     });
+
+    let all = teams.iter().flat_map(|(_, characters)| characters);
+    let all = all.map(|one| (one.name.to_lowercase(), tab_of(one)));
+    let all = StoredValue::new(all.collect::<Vec<_>>());
+    let shows = move |name: &str, tab: Option<Listed>| {
+        let listed = listed.get();
+        // Searching finds every character, whichever are listed.
+        wanted.with(|wanted| match wanted.as_str() {
+            "" => tab == Some(listed),
+            wanted => name.contains(wanted),
+        })
+    };
+    let nothing = Memo::new(move |_| {
+        wanted.track();
+        listed.track();
+        !all.with_value(|all| all.iter().any(|(name, tab)| shows(name, *tab)))
+    });
+
     let is = now.clone();
     let tile = move |character: Character| {
         let pressed = is.as_ref() == Some(&character.id);
         // Players can't know.
         let here = desk.runs() && !pressed && here.contains(&character.id);
+        let tab = tab_of(&character);
         let id = character.id.clone();
-        let wanted = character.name.to_lowercase();
+        let name = character.name.to_lowercase();
         let about = character.ability.clone();
-        let hidden = move || !wanted.contains(&search.get().trim().to_lowercase());
+        let hidden = move || !shows(&name, tab);
         view! {
             <li hidden=hidden>
                 <button
@@ -106,16 +178,16 @@ fn Characters(seat: Uuid) -> impl IntoView {
             </li>
         }
     };
-    let team = |(team, characters): (String, Vec<Character>)| {
+    let team = |(name, characters): (String, Vec<Character>)| {
         let content = desk.content();
-        let color = characters.first().and_then(|one| content.team(&one.team));
-        let color = color.map(|team| team.color.clone());
+        let team = characters.first().and_then(|one| content.team(&one.team));
+        let color = team.map(|team| team.color.clone());
+        let either = team.is_some_and(|team| team.kind == TeamKind::Traveller);
         let tiles = characters.into_iter().map(&tile).collect_view();
         view! {
-            <section class="team" style:--team=color>
-                <h3>{team}</h3>
-                <ul class="tiles">{tiles}</ul>
-            </section>
+            <ul class="tiles" class:either=either aria-label=name style:--team=color>
+                {tiles}
+            </ul>
         }
     };
     let none = if desk.runs() {
@@ -124,21 +196,46 @@ fn Characters(seat: Uuid) -> impl IntoView {
         "Not known"
     };
     // What they were assigned can't go before the game starts.
-    let may_clear = now.is_some() && (!waiting || traveller);
+    let may_clear = !waiting || (traveller && now.is_some());
+    let nobody = now.is_none();
+    let tab = move |which: Listed, name: &'static str| {
+        let pressed = move || wanted.with(String::is_empty) && listed.get() == which;
+        let press = move |_| {
+            search.set(String::new());
+            listed.set(which);
+        };
+        view! {
+            <button type="button" aria-pressed=move || pressed().to_string() on:click=press>
+                {name}
+            </button>
+        }
+    };
     view! {
-        <div class="chooser">
-            <h2>
-                {move || {
-                    let name = desk.name(seat);
-                    if desk.runs() {
-                        format!("{name}'s character")
-                    } else if own {
-                        "Your character".into()
-                    } else {
-                        format!("What do you think {name} is?")
-                    }
-                }}
-            </h2>
+        <div class="chooser cast">
+            <header>
+                <h2>
+                    {move || if side.get() == Some(Side::Evil) { "Select an " } else { "Select a " }}
+                    <button
+                        type="button"
+                        class="side"
+                        class:good=move || side.get() == Some(Side::Good)
+                        class:evil=move || side.get() == Some(Side::Evil)
+                        title="Alignment. Regular is the usual one of the character."
+                        on:click=turn
+                    >
+                        {move || side.get().map_or("regular", side_name)}
+                    </button> " character for "
+                    <strong>{move || if own { "yourself".into() } else { desk.name(seat) }}</strong>
+                </h2>
+                <input
+                    node_ref=field
+                    type="search"
+                    aria-label="Search characters"
+                    placeholder="Search"
+                    prop:value=search
+                    on:input=move |event| search.set(event_target_value(&event))
+                />
+            </header>
             {waiting
                 .then(|| {
                     view! {
@@ -148,24 +245,41 @@ fn Characters(seat: Uuid) -> impl IntoView {
                         </p>
                     }
                 })}
-            <div class="row">
-                <input
-                    node_ref=field
-                    type="search"
-                    aria-label="Search characters"
-                    placeholder="Search"
-                    on:input=move |event| search.set(event_target_value(&event))
-                />
+            <div class="everyone">
+                <p class="note" role="status">
+                    {move || nothing.get().then_some("Nobody to choose from here.")}
+                </p>
+                {teams.into_iter().map(team).collect_view()}
                 {may_clear
                     .then(|| {
                         view! {
-                            <button type="button" class="quiet" on:click=move |_| send(None)>
-                                {none}
-                            </button>
+                            <ul class="tiles" hidden=move || !wanted.with(String::is_empty)>
+                                <li>
+                                    <button
+                                        type="button"
+                                        class="tile"
+                                        aria-label=none
+                                        title=none
+                                        aria-pressed=nobody.to_string()
+                                        on:click=move |_| send(None)
+                                    >
+                                        <span class="disc"></span>
+                                    </button>
+                                </li>
+                            </ul>
                         }
                     })}
             </div>
-            <div class="all-teams">{teams.into_iter().map(team).collect_view()}</div>
+            {desk
+                .runs()
+                .then(|| {
+                    view! {
+                        <div class="switch" role="group" aria-label="Which characters">
+                            {tab(Listed::Available, "Available Characters")}
+                            {tab(Listed::Travellers, "Other Travellers")}
+                        </div>
+                    }
+                })}
         </div>
     }
 }

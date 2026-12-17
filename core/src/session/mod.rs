@@ -18,6 +18,10 @@ use crate::part::Part;
 
 pub use screens::{Note, Screen, Suspicion};
 
+/// How long a session stays without a storyteller, and how long that is nothing to
+/// speak of. Someone who reloads the page is back at once.
+pub const ALONE_MS: i64 = 15 * 60_000;
+pub const BRIEFLY_MS: i64 = 30_000;
 /// How long a player can be away before someone else may take the seat.
 pub const SEAT_KEPT_MS: i64 = 3 * 60_000;
 
@@ -205,6 +209,20 @@ impl Session {
             game,
             ..self.clone()
         })
+    }
+
+    /// Gives people's seats their new names, each from its old one. A seat that a
+    /// storyteller has named differently stays as it is.
+    pub fn rename(&self, names: &[(Uuid, String, String)]) -> Option<Self> {
+        let mut session = self.clone();
+        for (who, old, new) in names {
+            if let Some(Part::Player { seat }) = self.part_of(*who)
+                && self.game.seat(seat).is_some_and(|seat| seat.name == *old)
+            {
+                session.game.name_seat(seat, new);
+            }
+        }
+        (session.game != self.game).then_some(session)
     }
 
     /// Stops a running vote where it is, when nobody is there to run it.

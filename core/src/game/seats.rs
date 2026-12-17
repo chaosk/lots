@@ -6,7 +6,7 @@ use super::{Change, Marker, Outcome, Phase, Seat, Table};
 use crate::command::{Rejection, Says};
 use crate::content::Content;
 
-const MOST_MARKERS: usize = 30;
+pub const MOST_MARKERS: usize = 30;
 const TEXT_LONGEST: usize = 100;
 
 impl Says {

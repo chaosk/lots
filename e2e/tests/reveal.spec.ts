@@ -43,7 +43,7 @@ test("everyone watches the reveal, and plays again", async ({ page, address, gue
   }
   await expect(seat(ada, "Hal")).toHaveAttribute("aria-label", `Hal, ${hals}, empty, reminder tokens: Odd`);
   await seat(ada, "Hal").click();
-  await expect(ada.getByRole("region", { name: "Hal", exact: true })).toBeVisible();
+  await expect(seat(ada, "Hal")).toHaveAttribute("aria-pressed", "true");
   await expect(ada.getByLabel("Character", { exact: true })).toHaveCount(0);
   await expect(wes.getByRole("button", { name: "Ask to see the board" })).toHaveCount(0);
 

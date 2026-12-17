@@ -1,4 +1,4 @@
-import { circle, goOn, markDead, nominate, openVote, popover, runVote, sessionFor, seat, setCharacter, setSide, showTab, sitDown, startDay, startNight, vote } from "./board";
+import { circle, goOn, markDead, nominate, openVote, popover, runVote, sessionFor, seat, setCharacter, setSide, showTab, sitDown, startDay, startNight, startTimer, vote } from "./board";
 import { expect, expectAccessible, test } from "./support";
 
 const SEATS = ["Seat 1", "Seat 2", "Cy", "Dee", "Eli", "Fen", "Gus", "Hal"];
@@ -28,6 +28,8 @@ test("votes are counted, and listed in the vote history", async ({ page, address
   await runVote(page, [ada, bo]);
   await expect(page.getByRole("status").filter({ hasText: "2 votes" })).toBeVisible();
   await page.getByRole("button", { name: "Close", exact: true }).click();
+  // Tokens can't be pressed until it is closed for everyone.
+  await expect(page.getByRole("heading", { name: "Ada nominated Bo" })).toHaveCount(0);
   // The app only counts. Nothing happens to anyone.
   await expect(page.locator(".seat.marked")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "8/8 alive" })).toBeVisible();
@@ -77,9 +79,9 @@ test("a traveller is exiled by everyone, at no cost", async ({ page, address, gu
   // A traveller comes in while the circle is arranged.
   await page.keyboard.press("1");
   await page.getByRole("button", { name: "Add a seat" }).click();
-  await seat(page, "Seat 1").click();
-  await setCharacter(page, "Seat 1", "Drifter");
-  await setSide(page, "Seat 1", "Evil");
+  await seat(page, "Seat 9").click();
+  await setCharacter(page, "Seat 9", "Drifter");
+  await setSide(page, "Seat 9", "Evil");
   await page.getByRole("textbox", { name: "Name" }).fill("Tess");
   await page.getByRole("button", { name: "Rename" }).click();
   await page.getByRole("combobox", { name: "Sit after" }).selectOption({ label: "Bo" });
@@ -127,24 +129,24 @@ test("a traveller's character makes a seat a traveller's, before and after assig
   await showTab(page, "Characters");
   await expect(page.getByText("0 of 9 characters chosen.")).toBeVisible();
   await page.keyboard.press("Escape");
-  await seat(page, "Seat 1").click();
+  await seat(page, "Seat 9").click();
   await page.getByRole("button", { name: "Choose a character" }).click();
   const dialog = page.getByRole("dialog", { name: "Choose a character" });
   await expect(dialog.getByText(/Players get their characters when you assign them/)).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Cook" })).toHaveCount(0);
   await dialog.getByRole("button", { name: "Drifter" }).click();
-  await expect(seat(page, "Seat 1")).toHaveAttribute("aria-label", /^Seat 1, Drifter/);
+  await expect(seat(page, "Seat 9")).toHaveAttribute("aria-label", /^Seat 9, Drifter/);
   await page.keyboard.press("Escape");
   await expect(page.getByText("0 of 8 characters chosen.")).toBeVisible();
 
   // A mistake is put right the same way.
-  await setCharacter(page, "Seat 1", null);
-  await expect(seat(page, "Seat 1")).not.toHaveAttribute("aria-label", /Drifter/);
-  await setCharacter(page, "Seat 1", "Drifter");
+  await setCharacter(page, "Seat 9", null);
+  await expect(seat(page, "Seat 9")).not.toHaveAttribute("aria-label", /Drifter/);
+  await setCharacter(page, "Seat 9", "Drifter");
   await page.keyboard.press("Escape");
 
   await startNight(page);
-  await expect(seat(page, "Seat 1")).toHaveAttribute("aria-label", /^Seat 1, Drifter/);
+  await expect(seat(page, "Seat 9")).toHaveAttribute("aria-label", /^Seat 9, Drifter/);
   await setCharacter(page, "Ada", "Drifter");
   await expect(seat(page, "Ada")).toHaveAttribute("aria-label", /^Ada, Drifter/);
   await setCharacter(page, "Ada", "Cook");
@@ -154,10 +156,10 @@ test("a traveller's character makes a seat a traveller's, before and after assig
 test("the timer counts down, pauses and changes nothing at zero", async ({ page, address }) => {
   await page.clock.install();
   await sessionFor(page, address, ["Ada", "Bo"]);
-  await page.getByLabel("Start a timer").selectOption({ label: "3 s" });
+  await startTimer(page, "3 s");
   await expect(page.getByRole("timer")).toHaveText("0:03");
   await page.getByRole("button", { name: "Stop" }).click();
-  await page.getByLabel("Start a timer").selectOption({ label: "2 min" });
+  await startTimer(page, "2 min");
   const left = page.getByRole("timer");
   await expect(left).toHaveText(/^(2:00|1:5\d)$/);
   await page.getByRole("button", { name: "+1 min" }).click();
@@ -173,7 +175,7 @@ test("the timer counts down, pauses and changes nothing at zero", async ({ page,
   await expect(left).toHaveText("0:00");
   await expect(page.getByRole("heading", { name: "Between games" })).toBeVisible();
   await page.getByRole("button", { name: "Stop", exact: true }).click();
-  await expect(page.getByLabel("Start a timer")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Timer", exact: true })).toBeVisible();
 });
 
 test("characters and sides are corrected apart, and mutators come and go", async ({ page, address }) => {
@@ -182,7 +184,7 @@ test("characters and sides are corrected apart, and mutators come and go", async
   await setCharacter(page, "Ada", "Smuggler");
   await expect(seat(page, "Ada")).toHaveAttribute("aria-label", /^Ada, Smuggler/);
   await setSide(page, "Ada", "Good");
-  await expect(seat(page, "Ada").getByText("Good", { exact: true })).toBeVisible();
+  await expect(seat(page, "Ada")).toHaveAttribute("aria-label", /^Ada, Smuggler, good/);
   await page.keyboard.press("Escape");
 
   await showTab(page, "Mutators");
@@ -212,4 +214,44 @@ test("characters and sides are corrected apart, and mutators come and go", async
   await page.getByRole("button", { name: /^Spring Tide / }).click();
   await expect(sheet).toHaveCount(0);
   await expect(tab).toHaveCount(0);
+});
+
+test("a character is chosen with its usual side, or with another", async ({ page, address }) => {
+  await sessionFor(page, address, SEATS);
+  await startNight(page);
+  const dialog = page.getByRole("dialog", { name: "Choose a character" });
+  const side = (name: string) => dialog.getByRole("button", { name, exact: true });
+  const open = async () => {
+    await page.getByRole("button", { name: "Change character" }).click();
+    await expect(dialog.getByRole("heading")).toHaveText("Select a regular character for Cy");
+  };
+  const pick = async (character: string) => {
+    await dialog.getByRole("button", { name: new RegExp(`^${character}( In play)?$`) }).click();
+    await expect(dialog).toBeHidden();
+  };
+  const pressed = (name: string) => page.getByRole("group", { name: "Alignment" }).getByRole("button", { name, exact: true });
+
+  await seat(page, "Cy").click();
+  await open();
+  await pick("Smuggler");
+  await expect(pressed("Evil")).toHaveAttribute("aria-pressed", "true");
+  // An evil player who becomes a good character is good.
+  await open();
+  await pick("Cook");
+  await expect(pressed("Good")).toHaveAttribute("aria-pressed", "true");
+  await open();
+  await side("regular").click();
+  await side("Good").click();
+  await expect(dialog.getByRole("heading")).toHaveText("Select an Evil character for Cy");
+  await pick("Cook");
+  await expect(pressed("Evil")).toHaveAttribute("aria-pressed", "true");
+  await expect(seat(page, "Cy")).toHaveAttribute("aria-label", /^Cy, Cook, evil/);
+  // The empty token is last, and stands for nobody.
+  await open();
+  await expect(dialog.locator(".tile:visible").last()).toHaveAccessibleName("No character");
+  await dialog.getByRole("searchbox").fill("nobody by this name");
+  await expect(dialog.getByText("Nobody to choose from here.")).toBeVisible();
+  await side("Available Characters").click();
+  await side("No character").click();
+  await expect(seat(page, "Cy")).not.toHaveAttribute("aria-label", /Cook/);
 });

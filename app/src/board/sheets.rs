@@ -77,20 +77,17 @@ pub struct Sheets {
     pub bluffs: RwSignal<bool>,
     pub mutators: RwSignal<bool>,
     texts: RwSignal<bool>,
-    night: RwSignal<bool>,
 }
 
 impl Sheets {
-    /// Besides those here, there are trays for what people write and for what
-    /// storytellers send at night.
-    pub fn new(texts: RwSignal<bool>, night: RwSignal<bool>) -> Self {
+    /// Besides those here, there is a tray for what people write.
+    pub fn new(texts: RwSignal<bool>) -> Self {
         Self {
             right: RwSignal::new(None),
             wide: RwSignal::new(false),
             bluffs: RwSignal::new(false),
             mutators: RwSignal::new(false),
             texts,
-            night,
         }
     }
 
@@ -128,12 +125,6 @@ impl Sheets {
         if !open {
             return;
         }
-        // These two are too large to be open together.
-        if tray == self.texts {
-            self.night.set(false);
-        } else if tray == self.night {
-            self.texts.set(false);
-        }
         if !has_space_for_both() {
             self.right.set(None);
         }
@@ -152,7 +143,7 @@ impl Sheets {
     /// one of the others closes the messages.
     pub fn make_space(self, controls: Memo<bool>, hide_controls: impl Fn() + 'static) {
         Effect::new(move |before: Option<bool>| {
-            let writing = self.texts.get() || self.night.get();
+            let writing = self.texts.get();
             let (controls, sheet) = (controls.get(), self.right.get().is_some());
             let most = match width() {
                 ..992.0 | 1600.0.. => 3,
@@ -164,7 +155,6 @@ impl Sheets {
                     hide_controls();
                 } else {
                     self.texts.set(false);
-                    self.night.set(false);
                 }
             }
             writing

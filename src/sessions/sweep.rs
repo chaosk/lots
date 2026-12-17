@@ -6,6 +6,7 @@ use chrono::{DateTime, TimeDelta, Utc};
 use diesel::prelude::*;
 use diesel_async::RunQueryDsl;
 use lots_types::sessions::closed;
+use lots_types::sessions::session::ALONE_MS;
 use uuid::Uuid;
 
 use super::store;
@@ -13,7 +14,7 @@ use crate::error::Result;
 use crate::schema::sessions;
 use crate::serve::Web;
 
-pub const KEPT_FOR: TimeDelta = TimeDelta::minutes(15);
+pub const KEPT_FOR: TimeDelta = TimeDelta::milliseconds(ALONE_MS);
 /// After starting, how long the server waits for storytellers to return.
 const GRACE: TimeDelta = TimeDelta::minutes(1);
 const LOOK_EVERY: Duration = Duration::from_secs(10);

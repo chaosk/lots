@@ -165,18 +165,7 @@ fn teams(file: &Fields, problems: &mut Problems) -> Vec<Team> {
     for team in each(file, "teams", 20, problems) {
         let id = new_id(&team, &mut taken, problems);
         let name = team.name("name", 60, problems);
-        let color = team.name("color", 7, problems).filter(|color| {
-            let good = color.strip_prefix('#').is_some_and(|digits| {
-                digits.len() == 6 && digits.bytes().all(|digit| digit.is_ascii_hexdigit())
-            });
-            if !good {
-                problems.add(
-                    team.path("color"),
-                    "Write a colour as # and six digits, such as #2f6fb3.",
-                );
-            }
-            good
-        });
+        let color = team.color("color", problems);
         let kind = match team.get("kind").and_then(Value::as_str) {
             Some("player") => Some(TeamKind::Player),
             Some("traveller") => Some(TeamKind::Traveller),

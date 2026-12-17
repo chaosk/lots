@@ -133,6 +133,8 @@
     {
       "id": "you-are",
       "name": "You are",
+      "color": "#5d3a8e",
+      "picture": "face",
       "blocks": [
         {
           "text": "You are"
@@ -145,6 +147,8 @@
     {
       "id": "from-now-on",
       "name": "From now on",
+      "color": "#5d3a8e",
+      "picture": "face",
       "blocks": [
         {
           "text": "From now on you are"
@@ -160,6 +164,8 @@
     {
       "id": "spare-jobs",
       "name": "Spare jobs",
+      "color": "#1f5f8f",
+      "picture": "nobody",
       "blocks": [
         {
           "text": "Nobody aboard has these jobs"
@@ -172,6 +178,8 @@
     {
       "id": "other-wreckers",
       "name": "The other Wreckers",
+      "color": "#8a2f2f",
+      "picture": "pair",
       "blocks": [
         {
           "text": "These are Wreckers too"
@@ -186,6 +194,8 @@
     {
       "id": "pick-one",
       "name": "Pick a player",
+      "color": "#7a4a21",
+      "picture": "target",
       "blocks": [
         {
           "text": "Pick a player"
@@ -195,6 +205,8 @@
     {
       "id": "use-it",
       "name": "Use it tonight?",
+      "color": "#7a4a21",
+      "picture": "spark",
       "blocks": [
         {
           "text": "Do you want to use your ability tonight?"
@@ -459,7 +471,14 @@
       "id": "smuggler",
       "name": "Smuggler",
       "team": "wrecker",
-      "ability": "Once per game, swap the characters of two players at night.",
+      "ability": "Each night, see the storyteller's board. Once per game, swap the characters of two players.",
+      "special": [
+        {
+          "type": "signal",
+          "name": "grimoire",
+          "time": "night"
+        }
+      ],
       "otherNight": 14,
       "otherNightReminder": "Ask whether the Smuggler wants to move cargo.",
       "reminders": [

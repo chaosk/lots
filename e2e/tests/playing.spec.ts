@@ -1,7 +1,7 @@
 // What each person sees while a game is played. FR-007 to FR-012, FR-021,
 // FR-026 and FR-047 of specs/003-remote-sessions.
 import type { Locator } from "@playwright/test";
-import { choose, deal, markDead, popover, sessionFor, seat, setCharacter, showTab, sitDown } from "./board";
+import { choose, deal, markDead, popover, sessionFor, seat, setCharacter, showTab, sitDown, startTimer } from "./board";
 import { expect, test } from "./support";
 
 const SEATS = ["Seat 1", "Seat 2", "Cy", "Dee", "Eli", "Fen", "Gus", "Hal"];
@@ -55,7 +55,7 @@ test("everyone has the characters, the timer and the circle, and no night order"
   await expect(ada.getByRole("region", { name: /night/i })).toHaveCount(0);
   await expect(ada.getByRole("button", { name: /night/i })).toHaveCount(0);
 
-  await page.getByRole("combobox", { name: "Start a timer" }).selectOption({ label: "2 min" });
+  await startTimer(page, "2 min");
   await expect(ada.getByRole("timer")).toHaveText(/^1:5\d$|^2:00$/);
   await expect(ada.getByRole("button", { name: "Pause" })).toHaveCount(0);
   await page.getByRole("button", { name: "Stop", exact: true }).click();

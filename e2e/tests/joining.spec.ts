@@ -1,6 +1,6 @@
 // Getting into someone's session, sitting down, and being kept out.
 // FR-001 to FR-006, FR-022, FR-038 of specs/003-remote-sessions.
-import { EIGHT, popover, sessionFor, seat } from "./board";
+import { EIGHT, sessionFor, seat } from "./board";
 import { expect, linkSentTo, test } from "./support";
 
 test("people come in by link or code, and sit down", async ({ page, address, guest }) => {
@@ -27,7 +27,7 @@ test("people come in by link or code, and sit down", async ({ page, address, gue
 
   // A seat that is taken says who has it, and can't be had.
   await seat(dee, "Cy").click();
-  await expect(popover(dee, "Cy")).toBeVisible();
+  await expect(seat(dee, "Cy")).toHaveAttribute("aria-pressed", "true");
   await dee.keyboard.press("Escape");
   await seat(dee, "Seat 1").click();
   await expect(seat(cy, "Dee")).toBeVisible();

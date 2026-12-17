@@ -17,7 +17,7 @@ fn clean_name(name: &str) -> Result<String, Rejection> {
     }
 }
 
-/// What a seat is called until it has someone's name.
+/// What a seat is called until it has someone's name: by its place in the circle.
 fn numbered(number: usize) -> String {
     format!("Seat {number}")
 }
@@ -48,9 +48,7 @@ impl Table<'_, '_> {
     }
 
     pub(super) fn add_empty_seat(&mut self) -> Outcome {
-        let taken = |name: &String| self.game.seats.iter().any(|seat| seat.name == *name);
-        let name = (1..=MOST_SEATS + 1).map(numbered).find(|name| !taken(name));
-        self.add_seat(&name.unwrap_or_default(), None)
+        self.add_seat(&numbered(self.game.seats.len() + 1), None)
     }
 
     fn place(&self, seat: Uuid) -> Result<usize, Rejection> {
@@ -64,22 +62,16 @@ impl Table<'_, '_> {
     pub(super) fn remove_seat(&mut self, seat: Uuid) -> Outcome {
         let at = self.place(seat)?;
         let seat = self.game.seats.remove(at);
-        let number = number(&seat.name).unwrap_or(at + 1);
         self.forget(seat);
-        self.close_gap(number);
         Ok(())
     }
 
-    /// Numbers the seats without a name on from one that is gone, unless another
-    /// one has its number.
-    fn close_gap(&mut self, gone: usize) {
-        let seats = &mut self.game.seats;
-        if seats.iter().any(|seat| number(&seat.name) == Some(gone)) {
-            return;
-        }
-        for seat in seats {
-            if let Some(number) = number(&seat.name).filter(|number| *number > gone) {
-                seat.name = numbered(number - 1);
+    /// A number belongs to a place. Whatever moves there gets it, unless it has
+    /// someone's name.
+    pub(super) fn number_seats(&mut self) {
+        for (at, seat) in self.game.seats.iter_mut().enumerate() {
+            if !seat.is_named() {
+                seat.name = numbered(at + 1);
             }
         }
     }

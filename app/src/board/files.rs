@@ -102,7 +102,9 @@ pub fn FilesPanel() -> impl IntoView {
         });
     };
     let files = move || {
-        let (pack, script) = (pack.get()?, script.get()?.id);
+        // In this order, as the pack comes from the script. See `from_centre`.
+        let script = script.get()?.id;
+        let pack = pack.get()?;
         Some(Files { pack, script })
     };
     let begun = desk.part(|board| !matches!(board.phase, Phase::Setup | Phase::Ended));

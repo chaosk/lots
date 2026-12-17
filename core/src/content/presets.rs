@@ -1,7 +1,7 @@
 //! Messages that a rules pack or a character has ready, with gaps that the board
 //! or a storyteller fills in.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -10,12 +10,17 @@ use uuid::Uuid;
 use super::fields::{self, Fields, Problems, check_whole};
 use super::{Content, Side, Team};
 use crate::game::Seat;
-use crate::messages::{Blank, HIGHEST_NUMBER, LONGEST_TEXT, MOST_BLOCKS};
+use crate::messages::{Block, HIGHEST_NUMBER, LONGEST_TEXT, Look, Picture};
+
+/// How many blocks a preset can have.
+const MOST: usize = 12;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Preset {
     pub id: String,
     pub name: String,
+    #[serde(default)]
+    pub look: Look,
     pub blocks: Vec<Ready>,
 }
 
@@ -83,7 +88,15 @@ pub(super) fn read(
             );
         }
         let name = preset.name("name", 60, problems);
-        let list = preset.list("blocks", MOST_BLOCKS, problems);
+        let look = Look {
+            color: preset
+                .get("color")
+                .and_then(|_| preset.color("color", problems)),
+            picture: preset
+                .get("picture")
+                .and_then(|picture| read_picture(picture, &preset, problems)),
+        };
+        let list = preset.list("blocks", MOST, problems);
         if list.is_empty() && preset.get("blocks").is_none_or(|blocks| blocks.is_array()) {
             let path = preset.path("blocks");
             if !problems.0.iter().any(|problem| problem.path == path) {
@@ -100,10 +113,26 @@ pub(super) fn read(
             })
             .collect();
         if let (Some(id), Some(name)) = (id, name) {
-            presets.push(Preset { id, name, blocks });
+            presets.push(Preset {
+                id,
+                name,
+                look,
+                blocks,
+            });
         }
     }
     presets
+}
+
+fn read_picture(picture: &Value, preset: &Fields, problems: &mut Problems) -> Option<Picture> {
+    let read = serde_json::from_value(picture.clone()).ok();
+    if read.is_none() {
+        problems.add(
+            preset.path("picture"),
+            "This must be spark, fork, nobody, horns, pair, face, eye or target.",
+        );
+    }
+    read
 }
 
 /// A block has one field, which says what it is. `null` leaves a gap.
@@ -205,15 +234,117 @@ pub(super) fn check_mentions(
     }
 }
 
+/// What is offered when a rules pack has no messages of its own. The teams' names
+/// are all that it says about a game.
+pub(super) fn usual(teams: &[Team], setup: &BTreeMap<u32, BTreeMap<String, u32>>) -> Vec<Preset> {
+    let one = |id: &str, name: &str, color: &str, picture, more: Vec<Ready>| {
+        let mut blocks = vec![Ready::Text(name.into())];
+        blocks.extend(more);
+        Preset {
+            id: id.into(),
+            name: name.into(),
+            look: Look {
+                color: Some(color.into()),
+                picture: Some(picture),
+            },
+            blocks,
+        }
+    };
+    let (brown, blue, purple, green) = ("#7a4a21", "#1f5f8f", "#5d3a8e", "#2e6b3a");
+    let mut all = vec![
+        one(
+            "ability",
+            "Do you want to use your ability?",
+            brown,
+            Picture::Spark,
+            vec![],
+        ),
+        one("choose", "Make a choice", brown, Picture::Fork, vec![]),
+        one(
+            "nobody",
+            "These characters are bluffs",
+            blue,
+            Picture::Nobody,
+            vec![Ready::Characters(Some(CharactersFrom::Bluffs))],
+        ),
+    ];
+    let evil = teams
+        .iter()
+        .filter(|team| team.kind == super::TeamKind::Player && team.side == Some(Side::Evil));
+    all.extend(evil.map(|team| {
+        let picture = if team.sees_bluffs {
+            Picture::Horns
+        } else {
+            Picture::Pair
+        };
+        let players = Ready::Players(Some(PlayersFrom::Team(team.id.clone())));
+        // Some teams have one player in every game.
+        let most = setup.values().filter_map(|teams| teams.get(&team.id)).max();
+        let name = if most == Some(&1) {
+            let one = team.name.strip_suffix('s').unwrap_or(&team.name);
+            format!("This is the {one}")
+        } else {
+            format!("These are your {}", team.name)
+        };
+        one(&team.id, &name, &team.color, picture, vec![players])
+    }));
+    all.extend([
+        one(
+            "you-are",
+            "You are",
+            purple,
+            Picture::Face,
+            vec![
+                Ready::Side(Some(SideFrom::Recipient)),
+                Ready::Characters(Some(CharactersFrom::Recipient)),
+            ],
+        ),
+        one(
+            "about",
+            "This player is",
+            purple,
+            Picture::Eye,
+            vec![Ready::Players(None), Ready::Characters(None)],
+        ),
+        one(
+            "chosen-by",
+            "This character selected you",
+            green,
+            Picture::Target,
+            vec![Ready::Characters(None)],
+        ),
+    ]);
+    all
+}
+
+/// A piece of a preset for a certain player.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Filled {
+    Ready(Block),
+    /// The storyteller still has to say what.
+    Ask(Gap),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gap {
+    Text,
+    Side,
+    YesNo,
+    Number,
+    Player,
+    Character,
+}
+
 impl Preset {
-    /// The blocks with what the board knows, for a message to these seats.
+    /// The blocks with what the board knows, for a message to these seats. Each
+    /// names one player or character, so that it can be taken out on its own.
     pub fn fill(
         &self,
         content: &Content,
         seats: &[Seat],
         bluffs: &[String],
         to: &[Uuid],
-    ) -> Vec<Blank> {
+    ) -> Vec<Filled> {
         let side_of = |seat: &Seat| {
             let usual = seat.character.as_ref();
             seat.alignment
@@ -236,39 +367,55 @@ impl Preset {
             let others = seats
                 .iter()
                 .filter(|seat| recipient.is_none_or(|own| own.id != seat.id));
-            others.filter(fits).map(|seat| seat.id).collect()
+            let seats = others.filter(fits).map(|seat| seat.id);
+            seats
+                .map(|seat| Filled::Ready(Block::Players { seats: vec![seat] }))
+                .collect()
         };
-        let characters = |from: &CharactersFrom| match from {
-            CharactersFrom::Fixed(ids) => ids
-                .iter()
-                .filter(|id| content.character(id).is_some())
-                .cloned()
-                .collect(),
-            CharactersFrom::Bluffs => bluffs.to_vec(),
-            CharactersFrom::Recipient => recipient
-                .and_then(|seat| seat.character.clone())
-                .into_iter()
-                .collect(),
+        let characters = |ids: &[String]| {
+            let ids = ids.iter().filter(|id| content.character(id).is_some());
+            ids.map(|id| {
+                Filled::Ready(Block::Characters {
+                    characters: vec![id.clone()],
+                })
+            })
+            .collect()
         };
-        self.blocks
-            .iter()
-            .map(|ready| match ready {
-                Ready::Text(text) => Blank::Text(text.clone()),
-                Ready::Side(from) => Blank::Side(match from {
+        let or = |block: Option<Block>, gap| vec![block.map_or(Filled::Ask(gap), Filled::Ready)];
+        let mut look = Some(self.look.clone());
+        let pieces = self.blocks.iter().map(|ready| match ready {
+            Ready::Text(text) if text.is_empty() => or(None, Gap::Text),
+            Ready::Text(text) => or(
+                Some(Block::Phrase {
+                    text: text.clone(),
+                    // Only the first stands for the whole.
+                    look: look.take().unwrap_or_default(),
+                }),
+                Gap::Text,
+            ),
+            Ready::Side(from) => {
+                let side = match from {
                     Some(SideFrom::Fixed(side)) => Some(*side),
                     Some(SideFrom::Recipient) => recipient.and_then(side_of),
                     None => None,
-                }),
-                Ready::YesNo(yes) => Blank::YesNo(*yes),
-                Ready::Understood => Blank::Understood,
-                Ready::Number(number) => Blank::Number(*number),
-                Ready::Players(from) => {
-                    Blank::Players(from.as_ref().map(players).unwrap_or_default())
+                };
+                or(side.map(|side| Block::Side { side }), Gap::Side)
+            }
+            Ready::YesNo(yes) => or(yes.map(|yes| Block::YesNo { yes }), Gap::YesNo),
+            Ready::Understood => or(Some(Block::Understood), Gap::YesNo),
+            Ready::Number(number) => or(number.map(|number| Block::Number { number }), Gap::Number),
+            Ready::Players(Some(from)) => players(from),
+            Ready::Players(None) => or(None, Gap::Player),
+            Ready::Characters(Some(CharactersFrom::Fixed(ids))) => characters(ids),
+            Ready::Characters(Some(CharactersFrom::Bluffs)) => characters(bluffs),
+            Ready::Characters(Some(CharactersFrom::Recipient)) => {
+                match recipient.and_then(|seat| seat.character.clone()) {
+                    Some(own) => characters(&[own]),
+                    None => or(None, Gap::Character),
                 }
-                Ready::Characters(from) => {
-                    Blank::Characters(from.as_ref().map(characters).unwrap_or_default())
-                }
-            })
-            .collect()
+            }
+            Ready::Characters(None) => or(None, Gap::Character),
+        });
+        pieces.flatten().collect()
     }
 }

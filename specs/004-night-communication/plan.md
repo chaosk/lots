@@ -70,8 +70,9 @@ core/src/
 └── view/                 # Messages in the player and board views
 src/sessions/mod.rs       # The request for earlier nights
 app/src/board/
-├── blocks.rs             # What a message looks like, for the preview and the player
-├── night.rs              # The storyteller's tray: writing and looking back
+├── blocks.rs             # What a message looks like, while it is written and for the player
+├── compose.rs            # Putting a message together: parts, presets and choices
+├── night.rs              # A player's window for the storytellers, and the marks on tokens
 ├── received.rs           # A player's messages and replies
 └── copy.rs               # A copy of the board: what it looks like, and changing it
 content/example/          # Original example presets
@@ -83,11 +84,11 @@ e2e/tests/messages.spec.ts
 
 ## How It Works
 
-1. The storyteller picks players, then a preset or single blocks. The browser fills in presets and shows
-   the preview with the same component that the player will see.
+1. The storyteller wakes a player from their token, then presses presets and single blocks. The browser fills
+   in presets, asks for what they need, and draws the parts with the same component as for the player.
 2. The session's task checks that it is night, that each seat has a person and that the blocks are valid.
    It creates one delivery per person and saves.
-3. Recipients' views now contain the delivery, so their browsers show a notification. Other views are
+3. Recipients' views now contain the delivery, so their browsers open it. Other views are
    the same as before, so nothing is sent.
 4. Opening and replying are commands too. They change only that person's view and the board.
 5. When the night ends, player views no longer include its messages. The board shows those of the newest
@@ -118,7 +119,7 @@ After step 2, storytellers no longer need another app for night information.
 | Risk | Response |
 |---|---|
 | Writing messages is too slow during a real night | Time it against SC-001 in a rehearsal, and put the likely presets first |
-| Players miss silent notifications | Make them large and lasting, and show storytellers what is unopened |
+| Players miss silent notifications | Open messages by themselves, and show storytellers what is unopened |
 | Players give themselves away by typing or clicking in the call | Replies work by tapping. The app cannot prevent the rest |
 | The board copy editor grows as large as the board | Allow only changing and removing, not moving or adding seats |
 

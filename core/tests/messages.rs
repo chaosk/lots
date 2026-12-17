@@ -5,7 +5,7 @@ mod support;
 
 use lots_core::command::{Command, Refusal, Rejection, Warning};
 use lots_core::content::Side;
-use lots_core::messages::{Block, BoardCopy, CopiedSeat, Received};
+use lots_core::messages::{Block, BoardCopy, CopiedSeat, Look, Received};
 use lots_core::session::Session;
 use lots_core::view::View;
 use support::{TELLER, Table, custom, label};
@@ -145,6 +145,10 @@ fn replies_can_be_anything_and_change() {
     for block in [
         Block::Number { number: 1 },
         Block::Side { side: Side::Good },
+        Block::Phrase {
+            text: "You are".into(),
+            look: Look::default(),
+        },
         Block::Board {
             board: BoardCopy::default(),
         },
@@ -238,7 +242,14 @@ fn messages_have_limits() {
     let someone = Uuid::from_u128(77);
     let bad = [
         vec![],
-        vec![Block::Understood; 13],
+        vec![Block::Understood; 31],
+        vec![Block::Phrase {
+            text: "Hello".into(),
+            look: Look {
+                color: Some("red; x".into()),
+                picture: None,
+            },
+        }],
         vec![text("")],
         vec![text("  ")],
         vec![text(&long)],
@@ -433,7 +444,7 @@ fn a_copy_of_the_board_stays_as_it_was_sent() {
         seat(&|seat| seat.name = "x".repeat(41)),
         seat(&|seat| seat.character = Some("nobody".into())),
         seat(&|seat| seat.markers = vec![custom(""); 1]),
-        seat(&|seat| seat.markers = vec![custom("Hm"); 21]),
+        seat(&|seat| seat.markers = vec![custom("Hm"); 31]),
     ] {
         let board = BoardCopy {
             seats,

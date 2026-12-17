@@ -260,3 +260,42 @@ async fn everyone_sees_the_pronouns_of_who_sits_in_a_seat() {
     })
     .await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_name_is_there_at_once_unless_a_storyteller_chose_another() {
+    let app = TestApp::start().await;
+    let (ada, bo, cy) = (
+        app.signed_in("Ada").await,
+        app.signed_in("Bo").await,
+        app.signed_in("Cy").await,
+    );
+    let code = ada.start_session().await;
+    let mut board = ada.open(&code).await;
+    board.seat_players(2).await;
+    let (mut there, mut also) = (bo.open(&code).await, cy.open(&code).await);
+    let (first, second) = (there.sit("P1").await, also.sit("P2").await);
+    let name = "Cyrus the Younger".to_string();
+    board.tell(Command::RenameSeat { seat: second, name }).await;
+
+    for (one, name) in [(&bo, "Bob"), (&cy, "Cyd")] {
+        let body = json!({ "displayName": name, "pronouns": "she/her" });
+        assert_eq!(one.patch("/api/me", &body).await.status(), 200);
+    }
+    board
+        .sees(|view| match view {
+            View::Storyteller(board) => {
+                board.seats[0].name == "Bob"
+                    && board.seats[1].name == "Cyrus the Younger"
+                    && [first, second]
+                        .iter()
+                        .all(|seat| board.pronouns.contains_key(seat))
+            }
+            _ => false,
+        })
+        .await;
+    also.sees(|view| match view {
+        View::Player(view) => view.public.seats[0].name == "Bob",
+        _ => false,
+    })
+    .await;
+}

@@ -1,4 +1,4 @@
-import { addReminder, circle, EIGHT, openVote, popover, runVote, sessionFor, seat, showTab, startDay, startNight } from "./board";
+import { addReminder, circle, EIGHT, openVote, runVote, sessionFor, seat, showTab, startDay, startNight } from "./board";
 import { test as crashing } from "./server";
 import { expect, test } from "./support";
 
@@ -38,8 +38,8 @@ test("a second window follows the first", async ({ page, address, context }) => 
   await second.goto(`/sessions/${code}`);
   await expect(seat(second, "Cy")).toBeVisible();
   await page.getByRole("button", { name: "Add a seat" }).click();
-  await expect(seat(second, "Seat 1")).toBeVisible();
-  expect(await circle(second)).toEqual(["Ada", "Bo", "Cy", "Seat 1"]);
+  await expect(seat(second, "Seat 4")).toBeVisible();
+  expect(await circle(second)).toEqual(["Ada", "Bo", "Cy", "Seat 4"]);
 });
 
 test("signing out elsewhere closes the board", async ({ page, address, context }) => {
@@ -119,9 +119,9 @@ test("the end is revealed one by one, and can be called off", async ({ page, add
   await expect(page.getByRole("region", { name: "The circle" })).toContainText("Good");
   await expect(page.getByText("has won")).toBeVisible();
   await expect(page.getByRole("button", { name: /^(End game|Votes|Go to day)$/ })).toHaveText(["Votes"]);
-  await expect(page.getByLabel("Start a timer")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Timer", exact: true })).toHaveCount(0);
   await seat(page, "Bo").click();
-  await expect(popover(page, "Bo")).toBeVisible();
+  await expect(seat(page, "Bo")).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("button", { name: /^Mark dead/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Change character" })).toHaveCount(0);
   await page.keyboard.press("Escape");

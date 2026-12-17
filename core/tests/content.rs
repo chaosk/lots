@@ -448,7 +448,12 @@ fn characters_say_how_they_are_set_up() {
     file["characters"][1]["setup"] = json!(false);
     file["characters"][1]["special"] = json!([{ "type": "selection", "name": "bag-disabled" }]);
     file["characters"][2]["special"] = json!([{ "type": "selection", "name": "bag-duplicate" }]);
+    file["characters"][3]["special"] =
+        json!([{ "type": "signal", "name": "grimoire", "time": "night" }]);
     let content = Pack::read(&file.to_string()).unwrap().contents();
+    let seeing = content.characters.iter().filter(|one| one.sees_board);
+    let seeing: Vec<&str> = seeing.map(|one| one.id.as_str()).collect();
+    assert_eq!(seeing, ["pedlar"]);
     let flags = |id: &str| {
         let character = content.character(id).unwrap();
         (

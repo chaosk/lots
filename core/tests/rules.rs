@@ -166,7 +166,15 @@ fn play(luck: u64, moves: Vec<Move>, mut check: impl FnMut(&Table, &Game, &Comma
 }
 
 fn attached(game: &Game) -> Vec<String> {
-    let mut seats: Vec<String> = game.seats.iter().map(|seat| format!("{seat:?}")).collect();
+    let seats = game.seats.iter().map(|seat| {
+        let mut seat = seat.clone();
+        if !seat.is_named() {
+            // The number belongs to the place.
+            seat.name.clear();
+        }
+        format!("{seat:?}")
+    });
+    let mut seats: Vec<String> = seats.collect();
     seats.sort();
     seats
 }

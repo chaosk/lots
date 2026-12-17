@@ -19,7 +19,7 @@ const STORED: &str = "lots-shortcuts";
 /// A key, what it does, and who has it.
 type Key = (&'static str, &'static str, fn(Desk) -> bool);
 
-const KEYS: [Key; 14] = [
+const KEYS: [Key; 13] = [
     (
         "1",
         "Arrange the circle. Again to hide the controls",
@@ -58,9 +58,6 @@ const KEYS: [Key; 14] = [
     ),
     ("T", "Text messages. Again to hide them", |_| true),
     ("N", "Go to night, or to day", Desk::runs),
-    ("M", "Night messages. Again to hide them", |desk| {
-        desk.sees_all() || desk.plays()
-    }),
     ("G", "End the game, once it is under way", Desk::runs),
     ("L", "The session: its code, and leaving it", |_| true),
     ("/", "This list", |_| true),
@@ -154,7 +151,6 @@ fn press(desk: Desk, event: &KeyboardEvent) {
                 untrack(|| super::turn(desk));
             }
         }
-        "m" if untrack(|| super::night::is_there(desk)) => super::night::toggle(desk),
         "g" if runs && !matches!(board.phase, Phase::Setup | Phase::Ended) && !voting(&board) => {
             desk.ending.set(true);
         }

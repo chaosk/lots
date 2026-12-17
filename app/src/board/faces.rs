@@ -2,7 +2,7 @@
 
 use leptos::prelude::*;
 use leptos::web_sys::{Element, HtmlElement};
-use lots_types::sessions::command::{Command, Says};
+use lots_types::sessions::command::Command;
 use lots_types::sessions::content::{Character, Side, TeamKind};
 use lots_types::sessions::game::{Change, Seat};
 use lots_types::sessions::view::{Board, Sitter};
@@ -12,11 +12,13 @@ use wasm_bindgen::JsCast;
 use super::art::{Cloth, Curved, Eye, Eyes, Flower, Leaf, PointingHand, RaisedHand, Skull};
 use super::chat::TalkTo;
 use super::circle::Circle;
+use super::compose::NameSomeone;
 use super::day::{Idle, OpenVote};
 use super::desk::{Desk, open_vote, phase_name, revealing, side_name, time, voting};
 use super::geometry::Landing;
 use super::lid::{FinalVote, Lid, Shroud};
 use super::motion::last;
+use super::night::{self, Nameable, Wakes};
 use super::reminders::{Cause, Stack, words};
 use super::reveal;
 use super::seat::{Popover, TakeAway};
@@ -44,6 +46,12 @@ pub fn Seats() -> impl IntoView {
     let shown = move |id: Uuid| reveal::shown(&desk.board(), id);
     let watched = reveal::Watched::new(desk);
     let pick = move |id: Uuid| {
+        // Choosing someone for a night message comes before everything else.
+        let writing = desk.letters.writing;
+        if writing.naming.get_untracked().is_some() {
+            writing.named(desk, id);
+            return;
+        }
         if let Some(shown) = untrack(|| shown(id)) {
             if desk.runs() && !shown {
                 desk.send(Command::RevealSeat { seat: id });
@@ -145,6 +153,7 @@ pub fn Seats() -> impl IntoView {
                 {desk.runs().then(|| view! { <Lid seat=id/> <TakeAway seat=id/> <Cause seat=id/> })}
                 <FinalVote seat=id/>
                 <Stack seat=id/>
+                <Wakes seat=id/>
                 <TalkTo seat=id/>
             </Show>
         }
@@ -227,7 +236,9 @@ fn dismiss(desk: Desk) {
         let target = event.target();
         let target = target.and_then(|target| target.dyn_into::<Element>().ok());
         let inside = |target: Element| {
-            let found = target.closest(".popover, .token, .lid, .reminders, .talk-to, dialog");
+            // A copy of the board is in a dialog itself.
+            let found = target
+                .closest(".popover, .token, .lid, .reminders, .talk-to, dialog:not(:has(.copied))");
             found.ok().flatten().is_some()
         };
         if open && !target.is_some_and(inside) {
@@ -299,6 +310,7 @@ fn describe(desk: Desk, id: Uuid) -> String {
     if board.hands.contains(&id) {
         said.push("hand up".into());
     }
+    said.extend(night::standing(desk, id).map(|standing| standing.words().into()));
     if !seat.markers.is_empty() {
         said.push(format!("reminder tokens: {}", says_of(seat)));
     }
@@ -337,13 +349,12 @@ fn is_guess(desk: Desk, seat: &Seat) -> bool {
 }
 
 /// Worth a word only when the character alone would suggest otherwise.
-/// How a seat's token looks: its character, with the picture for its side, the
-/// colour of its team, and the side that colours its ring.
+/// How a seat's token looks: its character, with the picture for its side, and the
+/// colour of its team.
 #[derive(Clone, PartialEq)]
 struct Looks {
     character: lots_types::sessions::content::Character,
     color: String,
-    side: Option<Side>,
 }
 
 /// What the leaves around a token say about its character.
@@ -435,7 +446,6 @@ fn looks(desk: Desk, seat: &Seat) -> Option<Looks> {
     Some(Looks {
         character,
         color: team.map(|team| team.color.clone()).unwrap_or_default(),
-        side,
     })
 }
 
@@ -471,12 +481,6 @@ fn Face(id: Uuid) -> impl IntoView {
     let looks = Memo::new(move |_| looks(desk, &seat.get()?));
     let character = Memo::new(move |_| looks.get().map(|looks| (looks.character, looks.color)));
     let color = move || character.get().map(|(_, color)| color);
-    let side = move || {
-        looks.get()?.side.map(|side| match side {
-            Side::Good => "var(--good)",
-            Side::Evil => "var(--evil)",
-        })
-    };
     let title = move || match (character.get(), seat.get()) {
         (Some((character, _)), _) => character.name,
         (None, Some(seat)) if seat.traveller => "Traveller".into(),
@@ -494,21 +498,13 @@ fn Face(id: Uuid) -> impl IntoView {
         });
         side != Some(Side::Evil)
     };
-    let badges = move || {
-        let Some(seat) = seat.get().filter(|_| shown.get() != Some(false)) else {
-            return Vec::new();
-        };
-        let mut badges = Vec::new();
-        badges.extend(unusual_side(desk, &seat).map(|side| ("allegiance", side_name(side))));
-        badges
-    };
     view! {
         <Show when=move || shown.get() == Some(true)>
             <span class="flare" class:good=good class:evil=move || !good()></span>
         </Show>
         <span class="flip">
             <span class="front">
-                <span class="disc" class:sided=move || side().is_some() style:--team=color style:--side=side>
+                <span class="disc" style:--team=color>
                     <Design character title=Signal::derive(title)/>
                 </span>
                 <Shroud seat=id announced=Signal::derive(move || shown.get().is_some())/>
@@ -520,6 +516,7 @@ fn Face(id: Uuid) -> impl IntoView {
             </span>
             <Back id/>
         </span>
+        <Nameable seat=id/>
         <Show when=move || aimed.get()>
             <span class="points" aria-hidden="true">
                 <PointingHand/>
@@ -542,16 +539,6 @@ fn Face(id: Uuid) -> impl IntoView {
                 <Skull/>
             </span>
         </Show>
-        <span class="badges">
-            {move || {
-                badges()
-                    .into_iter()
-                    .map(|(class, text)| {
-                        view! { <span class=format!("tag {class}")>{text}</span> }
-                    })
-                    .collect_view()
-            }}
-        </span>
         <Show when=move || hand.get()>
             <span class="hand-up">
                 <RaisedHand/>
@@ -734,28 +721,6 @@ pub fn Picture(#[prop(into)] character: Signal<Option<(Character, String)>>) -> 
     }
 }
 
-/// A marker, with whose it is.
-#[component]
-pub fn Pin(says: Says) -> impl IntoView {
-    let desk: Desk = expect_context();
-    let (text, character) = match says {
-        Says::Character { character, label } => (label, Some(character)),
-        Says::Custom { text } => (text, None),
-    };
-    let color = character.as_ref().and_then(|character| {
-        let content = desk.content();
-        content.team_of(character).map(|team| team.color.clone())
-    });
-    let whose = character.map(|character| desk.character_name(&character));
-    let own = whose.is_none();
-    view! {
-        <span class="pin" class:own=own style:--team=color>
-            <strong>{text}</strong>
-            {whose.map(|whose| view! { <small>{whose}</small> })}
-        </span>
-    }
-}
-
 /// The middle of the circle: an open vote, or how many sit in it while that is
 /// being changed.
 #[component]
@@ -764,11 +729,16 @@ fn Middle() -> impl IntoView {
     // The vote itself, so that nothing is drawn again while it is counted.
     let vote = desk.part(|board| open_vote(board).map(|vote| vote.id));
     let arranging = Memo::new(move |_| desk.arranges());
+    let naming = Memo::new(move |_| desk.letters.writing.naming.get().is_some());
     let revealing = desk.part(revealing);
+    if desk.link.is_copy {
+        return ().into_any();
+    }
     view! {
         <Show when=move || !revealing.get() fallback=|| view! { <reveal::Finale/> }>
-            <div class="state" class:voting=move || vote.get().is_some()>
+            <div class="state" class:voting=move || vote.get().is_some() || naming.get()>
                 {move || match (vote.get(), arranging.get()) {
+                    _ if naming.get() => view! { <NameSomeone/> }.into_any(),
                     (Some(id), _) => view! { <OpenVote id/> }.into_any(),
                     (None, true) => view! { <Size/> }.into_any(),
                     (None, false) => view! { <Idle/> }.into_any(),
@@ -776,6 +746,7 @@ fn Middle() -> impl IntoView {
             </div>
         </Show>
     }
+    .into_any()
 }
 
 /// How many there are, while that can be changed.

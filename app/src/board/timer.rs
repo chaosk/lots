@@ -1,11 +1,15 @@
 //! The countdown. Reaching zero changes nothing.
 
+use leptos::ev;
 use leptos::prelude::*;
+use leptos::web_sys::Element;
 use lots_types::sessions::command::Command;
 use lots_types::sessions::game;
 
+use wasm_bindgen::JsCast;
+
+use super::art::{Icon, Small};
 use super::desk::Desk;
-use super::fields::Choose;
 
 #[component]
 pub fn Timer() -> impl IntoView {
@@ -21,17 +25,6 @@ pub fn Timer() -> impl IntoView {
         };
         (left + 999).div_euclid(1000).max(0)
     });
-    let start = move |seconds: String| {
-        if let Ok(seconds) = seconds.parse() {
-            desk.send(Command::StartTimer { seconds });
-        }
-    };
-    let lengths = || {
-        let minutes = [1, 2, 3, 4, 5, 6, 8, 15].map(|minutes| (minutes * 60, minutes, "min"));
-        let all = [(3, 3, "s")].into_iter().chain(minutes);
-        all.map(|(seconds, count, unit)| (seconds.to_string(), format!("{count} {unit}")))
-            .collect::<Vec<_>>()
-    };
     // Everyone sees it, and only storytellers change it.
     let time = move || {
         view! {
@@ -87,14 +80,65 @@ pub fn Timer() -> impl IntoView {
                     }
                 }
             >
-                <Choose
-                    prompt="Timer"
-                    label="Start a timer"
-                    options=Signal::derive(lengths)
-                    choose=start
-                />
+                <Lengths/>
             </Show>
         </div>
     }
     .into_any()
+}
+
+/// How long it can run, in a list that opens from a button.
+#[component]
+fn Lengths() -> impl IntoView {
+    let desk: Desk = expect_context();
+    let open = RwSignal::new(false);
+    let beside = window_event_listener(ev::pointerdown, move |event| {
+        let target = event.target();
+        let target = target.and_then(|target| target.dyn_into::<Element>().ok());
+        let inside = target.and_then(|target| target.closest(".lengths").ok().flatten());
+        if inside.is_none() {
+            open.set(false);
+        }
+    });
+    on_cleanup(move || beside.remove());
+    let minutes = [1, 2, 3, 4, 5, 6, 8, 15].map(|minutes| (minutes * 60, minutes, "min"));
+    let all = [(3, 3, "s")].into_iter().chain(minutes);
+    let all = all.collect::<Vec<(u32, u32, &str)>>();
+    let length = move |(seconds, count, unit): (u32, u32, &'static str)| {
+        let start = move |_| {
+            open.set(false);
+            desk.send(Command::StartTimer { seconds });
+        };
+        view! {
+            <li>
+                <button type="button" on:click=start>
+                    {format!("{count} {unit}")}
+                </button>
+            </li>
+        }
+    };
+    let escaped = move |event: ev::KeyboardEvent| {
+        if event.key() == "Escape" && open.get_untracked() {
+            event.stop_propagation();
+            open.set(false);
+        }
+    };
+    view! {
+        <div class="lengths" on:keydown=escaped>
+            <button
+                type="button"
+                class="quiet"
+                aria-expanded=move || open.get().to_string()
+                on:click=move |_| open.update(|open| *open = !*open)
+            >
+                "Timer"
+                <Small icon=Icon::Down/>
+            </button>
+            <Show when=move || open.get()>
+                <ul aria-label="Start a timer">
+                    {all.iter().copied().map(length).collect_view()}
+                </ul>
+            </Show>
+        </div>
+    }
 }

@@ -5,15 +5,14 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::command::{Rejection, Says};
-use crate::content::{Content, Side};
+use crate::content::{Content, Side, is_color};
 use crate::game::{Game, Seat};
 
-pub const MOST_BLOCKS: usize = 12;
+pub const MOST_BLOCKS: usize = 30;
 pub const LONGEST_TEXT: usize = 500;
 pub const HIGHEST_NUMBER: u32 = 99;
 /// How many players, characters or seats one block can name.
 const MOST_NAMED: usize = 20;
-const MOST_MARKERS: usize = 20;
 const LONGEST_NAME: usize = 40;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -21,6 +20,12 @@ const LONGEST_NAME: usize = 40;
 pub enum Block {
     Text {
         text: String,
+    },
+    /// Text that was prepared, which what follows belongs to.
+    Phrase {
+        text: String,
+        #[serde(default)]
+        look: Look,
     },
     Side {
         side: Side,
@@ -42,6 +47,30 @@ pub enum Block {
     Board {
         board: BoardCopy,
     },
+}
+
+/// How something that was prepared looks, so that it is recognised at a glance.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Look {
+    /// `#rrggbb`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<Picture>,
+}
+
+/// LOTS draws these itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Picture {
+    Spark,
+    Fork,
+    Nobody,
+    Horns,
+    Pair,
+    Face,
+    Eye,
+    Target,
 }
 
 /// The circle as a storyteller chose to show it. It says only what is in it, and
@@ -119,40 +148,6 @@ impl From<&Delivery> for Received {
     }
 }
 
-/// A block that a storyteller may still have to fill in.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Blank {
-    Text(String),
-    Side(Option<Side>),
-    YesNo(Option<bool>),
-    Understood,
-    Number(Option<u32>),
-    Players(Vec<Uuid>),
-    Characters(Vec<String>),
-    Board(BoardCopy),
-}
-
-impl Blank {
-    /// What can be sent, or nothing while there is a gap.
-    pub fn finish(&self) -> Option<Block> {
-        Some(match self.clone() {
-            Self::Text(text) => {
-                let text = text.trim().to_string();
-                (!text.is_empty()).then_some(Block::Text { text })?
-            }
-            Self::Side(side) => Block::Side { side: side? },
-            Self::YesNo(yes) => Block::YesNo { yes: yes? },
-            Self::Understood => Block::Understood,
-            Self::Number(number) => Block::Number { number: number? },
-            Self::Players(seats) => (!seats.is_empty()).then_some(Block::Players { seats })?,
-            Self::Characters(characters) => {
-                (!characters.is_empty()).then_some(Block::Characters { characters })?
-            }
-            Self::Board(board) => Block::Board { board },
-        })
-    }
-}
-
 impl BoardCopy {
     /// The board as it is now.
     pub fn of(seats: &[Seat], mutators: &[String]) -> Self {
@@ -179,7 +174,7 @@ impl BoardCopy {
         let seat = |seat: &CopiedSeat| {
             (1..=LONGEST_NAME).contains(&seat.name.chars().count())
                 && seat.character.iter().all(known)
-                && seat.markers.len() <= MOST_MARKERS
+                && seat.markers.len() <= crate::game::MOST_MARKERS
                 && seat
                     .markers
                     .iter()
@@ -208,11 +203,15 @@ pub(crate) fn check(
 ) -> Result<(), Rejection> {
     let some = |count: usize| (1..=MOST_NAMED).contains(&count);
     let teller = writer == Writer::Storyteller;
+    let is_text = |text: &str| {
+        !text.trim().is_empty()
+            && text.chars().count() <= LONGEST_TEXT
+            && !text.chars().any(char::is_control)
+    };
     let is_good = |block: &Block| match block {
-        Block::Text { text } => {
-            !text.trim().is_empty()
-                && text.chars().count() <= LONGEST_TEXT
-                && !text.chars().any(char::is_control)
+        Block::Text { text } => is_text(text),
+        Block::Phrase { text, look } => {
+            teller && is_text(text) && look.color.as_deref().is_none_or(is_color)
         }
         Block::YesNo { .. } | Block::Understood => true,
         Block::Players { seats } => {

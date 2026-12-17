@@ -39,18 +39,27 @@ fn seats_are_added_renamed_and_removed() {
 }
 
 #[test]
-fn empty_seats_get_the_first_free_number() {
+fn a_number_belongs_to_a_place() {
     let mut table = Table::seated(1);
     for _ in 0..3 {
         table.tell(Command::AddEmptySeat);
     }
-    assert_eq!(table.names(), ["P1", "Seat 1", "Seat 2", "Seat 3"]);
-    let seat = table.id("Seat 2");
+    assert_eq!(table.names(), ["P1", "Seat 2", "Seat 3", "Seat 4"]);
+    let seat = table.id("Seat 3");
     table.tell(Command::RemoveSeat { seat });
     // The others close the gap.
-    assert_eq!(table.names(), ["P1", "Seat 1", "Seat 2"]);
+    assert_eq!(table.names(), ["P1", "Seat 2", "Seat 3"]);
     table.tell(Command::AddEmptySeat);
-    assert_eq!(table.names(), ["P1", "Seat 1", "Seat 2", "Seat 3"]);
+    assert_eq!(table.names(), ["P1", "Seat 2", "Seat 3", "Seat 4"]);
+    // What is in a seat moves, and the numbers stay.
+    let (first, last) = (table.id("P1"), table.id("Seat 4"));
+    table.tell(Command::MoveSeat { seat: first, to: 2 });
+    assert_eq!(table.names(), ["Seat 1", "Seat 2", "P1", "Seat 4"]);
+    table.tell(Command::SwapSeats {
+        seats: [first, last],
+    });
+    assert_eq!(table.names(), ["Seat 1", "Seat 2", "Seat 3", "P1"]);
+    assert_eq!(table.id("Seat 3"), last);
     // Someone took the second seat, and then it goes.
     let mut table = Table::seated(0);
     for _ in 0..4 {
@@ -63,12 +72,11 @@ fn empty_seats_get_the_first_free_number() {
     });
     table.tell(Command::RemoveSeat { seat });
     assert_eq!(table.names(), ["Seat 1", "Seat 2", "Seat 3"]);
-    // Without a gap, nothing changes.
     let mut table = Table::seated(3);
     table.tell(Command::AddEmptySeat);
     let seat = table.id("P1");
     table.tell(Command::RemoveSeat { seat });
-    assert_eq!(table.names(), ["P2", "P3", "Seat 1"]);
+    assert_eq!(table.names(), ["P2", "P3", "Seat 3"]);
     let mut full = Table::seated(20);
     assert_eq!(full.rejected(Command::AddEmptySeat), Rejection::CircleFull);
 }
@@ -160,7 +168,7 @@ fn shuffling_leaves_numbered_seats_where_they_are() {
         }
         table.tell(Command::ShuffleSeats);
         let names = table.names();
-        assert_eq!((&*names[1], &*names[4]), ("Seat 1", "Seat 2"));
+        assert_eq!((&*names[1], &*names[4]), ("Seat 2", "Seat 5"));
         orders.insert(names);
     }
     assert!(orders.len() > 3, "{orders:?}");
@@ -571,4 +579,26 @@ fn only_people_in_the_game_can_do_or_see_anything() {
         Err(Refusal::Rejected(Rejection::NotAllowed))
     );
     assert!(table.ask(TELLER, &Command::Deal, &[]).is_ok());
+}
+
+#[test]
+fn a_new_character_brings_its_usual_side() {
+    let mut table = Table::by_day(8);
+    let seat = table.id("P3");
+    let evil = Some(Side::Evil);
+    table.set_character("P3", "crow-a");
+    let usual = table.seat("P3").alignment;
+    assert!(usual.is_some());
+    let other = if usual == evil {
+        Side::Good
+    } else {
+        Side::Evil
+    };
+    table.tell(Command::SetAlignment {
+        seat,
+        alignment: Some(other),
+    });
+    assert_eq!(table.seat("P3").alignment, Some(other));
+    table.set_character("P3", "crow-a");
+    assert_eq!(table.seat("P3").alignment, usual);
 }

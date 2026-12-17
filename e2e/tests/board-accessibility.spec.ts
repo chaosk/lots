@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { addPlayers, addReminder, choose, circle, createSession, deal, EIGHT, member, nominate, sessionFor, seat, showTab } from "./board";
+import { addPlayers, addReminder, choose, circle, createSession, deal, EIGHT, member, nominate, sessionFor, seat, showTab, startTimer } from "./board";
 import { expect, expectAccessible, tabTo, test } from "./support";
 
 const SIZES = [
@@ -79,7 +79,7 @@ test.describe("at every size", () => {
     await choose(page, "Ada");
     await check(page);
     await seat(page, "Bo").click();
-    await page.getByLabel("Start a timer").selectOption({ label: "2 min" });
+    await startTimer(page, "2 min");
     await page.getByRole("button", { name: "Start", exact: true }).click();
     await check(page);
     await page.getByRole("button", { name: "Close", exact: true }).click();

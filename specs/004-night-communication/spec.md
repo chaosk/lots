@@ -14,7 +14,7 @@ The behaviour comes from the owner's description in [remote-play-notes.md](../..
 
 ### User Story 1 - Tell a player something at night (Priority: P1)
 
-The storyteller builds a message from blocks and sends it to a player, who is notified and reads it.
+The storyteller opens a player's window from their token, builds a message from blocks and sends it. The player has it on the screen at once.
 
 **Why this priority**: Without it, storytellers need another app to pass on what players learn at night.
 
@@ -22,12 +22,13 @@ The storyteller builds a message from blocks and sends it to a player, who is no
 
 **Acceptance Scenarios**:
 
-1. **Given** it is night, **When** the storyteller writes to a player, **Then** they can combine these blocks in any order: text, which a preset can fill in, good or evil, yes or no, an acknowledgement, a number, players and characters.
-2. **Given** a message being written, **When** the storyteller adds, changes, moves or removes a block, **Then** a preview shows exactly what the player will see.
-3. **Given** a message is sent, **When** it reaches the player, **Then** they are notified and can read it.
+1. **Given** it is night, **When** the storyteller writes to a player, **Then** they can combine these blocks in any order: a phrase from a preset, their own text, good or evil, yes or no, an acknowledgement, a number, players and characters.
+2. **Given** a message being written, **When** the storyteller presses a button, **Then** its part is added at the end. Pressing a part in the message takes it out, and the bin takes out all of them. Parts look as they will for the player.
+3. **Given** a message is sent, **When** it reaches the player, **Then** it is on their screen at once, with the ways to answer.
 4. **Given** a message is sent, **When** other players and spectators look at their screens, **Then** nothing has been sent to them and nothing has changed.
 5. **Given** a message names a character or side, **When** the player reads it, **Then** nothing changes on their own screen or on the board.
 6. **Given** it is not night, **When** the storyteller looks for a way to write to a player, **Then** sending is not available.
+7. **Given** a part that is a player, **When** the storyteller adds it, **Then** they press that player's token on the circle itself. A character is chosen from a grid by team.
 
 ---
 
@@ -44,7 +45,7 @@ The player answers a message, for example by choosing players.
 1. **Given** a message, **When** the player replies, **Then** they can use an acknowledgement, yes or no, players, characters or their own text, alone or together.
 2. **Given** a question that asks for one kind of answer, **When** the player replies with another, **Then** the reply is sent, with no check that it fits.
 3. **Given** a player has replied, **When** they change their mind before the night ends, **Then** they can send another reply, and storytellers see both in order.
-4. **Given** a reply is sent, **When** it arrives, **Then** all storytellers are notified and see who sent it and which message it answers.
+4. **Given** a reply is sent, **When** it arrives, **Then** the player's token shows it to all storytellers: a thumb for an acknowledgement alone, or an open yellow eye for anything else until it has been read.
 5. **Given** a reply is sent, **When** others look at their screens, **Then** no player or spectator has received any sign of it.
 6. **Given** a player has received no messages, **When** they look for a way to write to the storyteller, **Then** there is none.
 
@@ -60,11 +61,11 @@ The storyteller picks a preset that fills in the likely blocks, then adjusts it.
 
 **Acceptance Scenarios**:
 
-1. **Given** a rules pack with presets, **When** the storyteller starts a message, **Then** they can choose one, and its blocks are filled in.
+1. **Given** a rules pack with presets, **When** the storyteller starts a message, **Then** they can press one, and its blocks are added. What it leaves open is asked for, one after the other.
 2. **Given** a character on the script with its own presets, **When** the storyteller starts a message, **Then** those are offered too, marked with the character.
 3. **Given** a preset for characters not in play, **When** it is chosen, **Then** the recorded bluffs are filled in. One for the player's character fills in the character on the board.
 4. **Given** a preset is filled in, **When** the storyteller changes, adds or removes any block, **Then** nothing stops them.
-5. **Given** a rules pack without presets, **When** the storyteller writes a message, **Then** all blocks are available.
+5. **Given** a rules pack without presets, **When** the storyteller writes a message, **Then** there are general ones that fit any game: using an ability, making a choice, characters that nobody has, who is on each evil team, what the player is, what another player is, and which character chose them.
 6. **Given** the night order, **When** the storyteller opens it, **Then** no message is opened, filled in or sent.
 
 ---
@@ -81,7 +82,7 @@ The storyteller sends one message to several players at once.
 
 1. **Given** a message, **When** the storyteller picks several players, **Then** each receives it as if it were sent only to them.
 2. **Given** several recipients, **When** they reply, **Then** each reply is separate, and no recipient learns of another's.
-3. **Given** a message to several players, **When** the storyteller looks at it, **Then** they see every recipient and reply together.
+3. **Given** a message to several players, **When** the storyteller looks at it, **Then** they see in each recipient's window who else got it, and that recipient's replies.
 
 ---
 
@@ -97,7 +98,7 @@ Players can reopen the night's messages. Storytellers can look back at the whole
 
 1. **Given** a player closed a message, **When** they press the night messages button, **Then** they see all of that night's messages to them and their own replies.
 2. **Given** the night ends, **When** a player looks for its messages, **Then** they are gone from their screen, whether read or not, and can no longer be answered.
-3. **Given** any phase, **When** a storyteller opens the history, **Then** they see every message and reply of the game, by night and by player.
+3. **Given** any phase, **When** a storyteller opens a player's window, **Then** they see every message to them and their replies in this game, by night.
 4. **Given** several storytellers, **When** one sends a message, **Then** the others see it and who sent it.
 5. **Given** messages that someone hasn't opened, **When** the storyteller is about to end the night, **Then** the app says whose they are and lets them continue.
 
@@ -105,7 +106,7 @@ Players can reopen the night's messages. Storytellers can look back at the whole
 
 ### User Story 6 - Show a copy of the board (Priority: P3)
 
-The storyteller edits a copy of the board and sends it to a player.
+The storyteller edits a copy of the board and sends it to a player whose character may see it.
 
 **Why this priority**: Few characters need it, and the storyteller can describe the board in words instead.
 
@@ -113,11 +114,12 @@ The storyteller edits a copy of the board and sends it to a player.
 
 **Acceptance Scenarios**:
 
-1. **Given** it is night, **When** the storyteller starts a board copy, **Then** it begins as the board stands now, and changes to it never affect the board.
-2. **Given** a copy, **When** the storyteller edits it, **Then** they can change or remove any character or side and remove any reminder token, for one seat, and remove each of these for all seats at once.
-3. **Given** a copy is ready, **When** the storyteller sends it, **Then** they first see exactly what the player will see, and must confirm.
+1. **Given** it is night and the player's character is marked as one that sees the board, **When** the storyteller starts a board copy, **Then** it begins as the board stands now, and changes to it never affect the board.
+2. **Given** a copy, **When** the storyteller edits it, **Then** it is the same circle as on the board, with the same ways to change a character, a side, life and death and the reminder tokens.
+3. **Given** a copy is ready, **When** the storyteller adds it to the message, **Then** they have seen exactly what the player will see. Nothing is sent until they send the message.
 4. **Given** a copy was sent, **When** the board changes, **Then** the copy does not.
 5. **Given** something was removed from a copy, **When** the player receives it, **Then** nothing in it shows what was removed or that anything was.
+6. **Given** a player whose character isn't marked, **When** the storyteller writes to them, **Then** there is no way to add a copy, and they can't be added to a message that has one.
 
 ### Edge Cases
 
@@ -142,23 +144,23 @@ The storyteller edits a copy of the board and sends it to a player.
 **Messages**
 
 - **FR-001**: Storytellers MUST be able to send a message to one or more seated players at night, and only at night.
-- **FR-002**: A message MUST be made of blocks in any order: text, good or evil, yes or no, acknowledgement, number, players, characters, or a board copy.
-- **FR-003**: Storytellers MUST see exactly what the recipient will see before sending.
-- **FR-004**: Recipients MUST be notified in the middle of the circle, for as long as a message is unopened. The notification MUST be silent.
+- **FR-002**: A message MUST be made of blocks in any order: a phrase from a preset, own text, good or evil, yes or no, acknowledgement, number, players, characters, or a board copy.
+- **FR-003**: Storytellers MUST see exactly what the recipient will see before sending. Pressing a part MUST take it out. What isn't sent yet MUST stay with the player it is for until it is sent or thrown away.
+- **FR-004**: A message MUST open by itself on the recipient's screen, and one that comes while they are away as soon as they return. That counts as opening it. It MUST be silent.
 - **FR-005**: A message MUST only give information. It MUST NOT change the board, the player's own screen or the night order. A message with bluffs does not fill in the player's list for them ([003](../003-remote-sessions/spec.md), FR-048): the player does.
 - **FR-006**: Recipients MUST NOT be told that a message had other recipients, or who sent it if there are several storytellers.
-- **FR-007**: Storytellers MUST see whether each recipient has opened a message.
+- **FR-007**: Storytellers MUST see whether each recipient has opened a message. During the night, the token of everyone who was sent one MUST have a mark: a crossed-out purple eye, a thumb once they have only acknowledged it, or an open eye for any other answer. The thumb and the open eye are gold until the storyteller has read the answer. Pressing the mark opens the player's window, which reads it, for that storyteller. The token's name MUST say the same in words.
 
 **Replies**
 
-- **FR-008**: Recipients MUST be able to reply to any message until the night ends, more than once, with an acknowledgement, yes or no, players, characters and own text.
+- **FR-008**: Recipients MUST be able to reply to any message until the night ends, more than once, with an acknowledgement, yes or no, players, characters and own text. An acknowledgement alone MUST take one press.
 - **FR-009**: The system MUST NOT judge whether a reply fits the message, or act on it.
 - **FR-010**: Players MUST NOT be able to start one with a night message. They can write text to the storyteller (feature 003), and asking for a chat belongs to feature 005.
 
 **Presets**
 
-- **FR-011**: A rules pack MUST be able to define presets, each with a name and the blocks it fills in. A character MUST be able to define its own in the same way.
-- **FR-012**: A preset MUST be able to ask for values from the board: the recorded bluffs, the recipient's character or side, or the players of a side or team. The storyteller sees and can change these before sending.
+- **FR-011**: A rules pack MUST be able to define presets, each with a name and the blocks it fills in. A character MUST be able to define its own in the same way. A preset can have a colour and one of the pictures that LOTS draws. If a pack has none of its own, LOTS MUST offer general ones, with the names that the pack gives its evil teams.
+- **FR-012**: A preset MUST be able to ask for values from the board: the recorded bluffs, the recipient's character or side, or the players of a side or team. Anything else that it needs, such as a player and then a character, MUST be asked for in order. The storyteller sees and can change all of it before sending.
 - **FR-013**: LOTS MUST NOT contain presets from other publishers. The example rules pack MUST have a few original ones.
 
 **Who sees what**
@@ -171,13 +173,13 @@ The storyteller edits a copy of the board and sends it to a player.
 
 **Where it is**
 
-- **FR-021**: Writing and looking back MUST be in a tray on the left of the circle, like text (feature 003), which M also opens and closes. Its edge MUST show how many replies are new. At night, a player's details MUST have a button that opens it to write to them. Text and night messages are not open at once, because both need the space.
+- **FR-021**: Each player MUST have a window of their own, with what was said and the message being written. At night, "Wake" in the details of a player's token opens it, and so does the mark of FR-007. More recipients can be added at its top. While a player is chosen on the circle, the window MUST make way for it. Outside the night, and for spectators with access to the board, it only shows what was said.
 - **FR-022**: Once a message was sent in a night, the phase button MUST NOT take the night back any more ([002](../002-storyteller-board/spec.md), FR-074).
 
 **Board copy**
 
-- **FR-019**: Storytellers MUST be able to make a copy of the board, change or remove anything in it, and send it as part of a message.
-- **FR-020**: A sent copy MUST NOT change when the board does. It MUST contain nothing that was removed, and no sign of it.
+- **FR-019**: For a player whose character is marked as seeing the board (the special `grimoire` signal, see [scripts](../002-storyteller-board/contracts/script.md)), storytellers MUST be able to make a copy of the board, change it the way the board is changed, and send it as part of a message. It is the last of the ready messages, marked with a star. It MUST NOT be offered for anyone else, or for several players unless all of them are marked.
+- **FR-020**: A sent copy MUST NOT change when the board does. It MUST contain nothing that was removed, and no sign of it. The player has only what was sent, never access to the board.
 
 ### Who can do what
 
@@ -193,7 +195,7 @@ The storyteller edits a copy of the board and sends it to a player.
 ### Key Entities
 
 - **Message**: Blocks, its night, its sender, its recipients, when it was sent, and when each recipient opened it.
-- **Block**: One piece of a message: text, a side, yes or no, an acknowledgement, a number, players, characters or a board copy.
+- **Block**: One piece of a message: a phrase, text, a side, yes or no, an acknowledgement, a number, players, characters or a board copy.
 - **Reply**: Blocks from one recipient, in answer to one message.
 - **Preset**: A named starting point for a message, from a rules pack or a character.
 - **Board copy**: A fixed picture of the circle as the storyteller chose to show it.
@@ -217,5 +219,6 @@ The storyteller edits a copy of the board and sends it to a player.
 - Storytellers see each other's sent messages, but not what another is still writing.
 - Presets are an optional addition to the rules pack format. Packs without them keep working.
 - Presets for replies come with traits (007).
-- A message has at most 12 blocks, and a text block at most 500 characters. A game has at most 500 messages.
-- On 2026-12-17 the plan was changed to fit what was built since: text in a tray (003), and a preset phrase being plain text. Sound for new messages is left out until someone asks for it. The owner has not reviewed these changes.
+- A message has at most 30 blocks, a preset at most 12, and a text block at most 500 characters. A game has at most 500 messages.
+- On 2026-12-17 the plan was changed to fit what was built since: text in a tray (003), and a preset phrase being plain text. Sound for new messages is left out until someone asks for it. 
+- On 2026-12-17 the owner replaced the tray with a window for each player, opened with "Wake", and asked for general presets, marks on the tokens, messages that open by themselves, and board copies only for characters that may see the board.
