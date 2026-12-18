@@ -1,6 +1,6 @@
 # Quickstart: Checking Voice and Video
 
-These steps describe the finished feature. Nothing is built yet. Start LOTS with its voice server and a session with a
+Start LOTS with its voice server (`scripts/dev`, with the voice settings of `.env.example`) and a session with a
 storyteller (S), four players (P1 to P4) and a spectator (W), as in the
 [remote sessions quickstart](../003-remote-sessions/quickstart.md). Use headphones or separate rooms.
 
@@ -20,5 +20,8 @@ storyteller (S), four players (P1 to P4) and a spectator (W), as in the
 13. **Open the session on P1's phone.** Sound moves there when it is used, without an echo.
 14. **Stop the voice server** during a vote. The vote goes on and the session says that voice is missing. Start it: sound
     returns by itself.
+
+`e2e/tests/voice/` does most of this with made-up microphones and a real voice server:
+`npx playwright test --project=voice` in `e2e/`.
 
 Expected behaviour is defined in [spec.md](spec.md) and [data-model.md](data-model.md).

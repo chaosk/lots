@@ -1757,6 +1757,7 @@ dependencies = [
  "diesel_migrations",
  "dotenvy",
  "futures-util",
+ "hmac",
  "ipnet",
  "lettre",
  "lots-core",

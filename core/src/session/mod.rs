@@ -12,9 +12,10 @@ use uuid::Uuid;
 
 use crate::command::{Command, Refusal, Rejection, Warning};
 use crate::content::Content;
-use crate::game::{Game, Given};
+use crate::game::{Game, Given, Phase};
 use crate::messages::Message;
 use crate::part::Part;
+use crate::talk::Talks;
 
 pub use screens::{Note, Screen, Suspicion};
 
@@ -50,6 +51,9 @@ pub struct Session {
     /// What storytellers sent in this game's nights, and the replies.
     #[serde(default)]
     pub messages: Vec<Message>,
+    /// Who talks where.
+    #[serde(default)]
+    pub talks: Talks,
     pub game: Game,
 }
 
@@ -81,10 +85,14 @@ pub struct Around {
     pub names: BTreeMap<Uuid, String>,
     /// Of those who gave any.
     pub pronouns: BTreeMap<Uuid, String>,
+    /// When the pictures of those who have one last changed.
+    pub pictures: BTreeMap<Uuid, i64>,
     /// Who isn't connected, and since when.
     pub away: BTreeMap<Uuid, i64>,
     /// When the session will be deleted, while no storyteller is connected.
     pub ends_at: Option<i64>,
+    /// Whether this server has voice and video.
+    pub voice: bool,
 }
 
 type Outcome = Result<(), Rejection>;
@@ -104,6 +112,7 @@ impl Session {
             reached: BTreeSet::new(),
             number: 1,
             messages: Vec::new(),
+            talks: Talks::default(),
             game: Game::new(),
         }
     }
@@ -141,6 +150,14 @@ impl Session {
         }
     }
 
+    /// The same people in the same places, with another game set up like this one.
+    pub fn new_game(&self) -> Self {
+        Self {
+            game: self.game.new_game(),
+            ..self.start_over()
+        }
+    }
+
     /// The session after a command, or why nothing happened.
     pub fn handle(
         &self,
@@ -160,8 +177,26 @@ impl Session {
                 if self.game.has_begun() && !acknowledged.contains(&warning) {
                     return Err(Refusal::Warned(vec![warning]));
                 }
-                session = self.start_over();
+                session = self.new_game();
             }
+            // Assigning characters again during a game, or after it, starts a new one.
+            (Part::Storyteller, Command::Deal) if self.game.phase != Phase::Setup => {
+                let warning = Warning::NewGame;
+                let asks = self.game.phase != Phase::Ended && !acknowledged.contains(&warning);
+                let dealt = self
+                    .new_game()
+                    .handle(content, who, command, acknowledged, given);
+                // One question about all of it, this game first.
+                session = match dealt {
+                    Ok(_) if asks => return Err(Refusal::Warned(vec![warning])),
+                    Err(Refusal::Warned(mut warnings)) if asks => {
+                        warnings.insert(0, warning);
+                        return Err(Refusal::Warned(warnings));
+                    }
+                    dealt => dealt?,
+                };
+            }
+            (_, command) if command.is_about_talking() => session.talk(who, command, given)?,
             (Part::Storyteller, Command::SendCharacters) => session.send_characters(content)?,
             (Part::Storyteller, command) if command.runs_the_session() => {
                 session.run(who, command, given)?;
@@ -169,14 +204,20 @@ impl Session {
             (Part::Storyteller, Command::SendMessage { seats, blocks }) => {
                 session.send_message(content, who, seats, blocks, given)?;
             }
+            (Part::Storyteller, Command::RaiseHand { raised }) => {
+                session.game = self.game.raise_teller_hand(who, *raised, given.now)?;
+            }
             (Part::Storyteller, _) => {
                 let game = self.game.handle(content, command, acknowledged, given);
-                let warning = match command {
-                    Command::Advance => self.unopened(),
-                    Command::Deal if !self.reached.is_empty() => Some(Warning::CharactersSeen),
-                    _ => None,
+                let warnings = match command {
+                    Command::Advance => [self.unopened(), self.still_talking()],
+                    Command::GoBack => [None, self.still_talking()],
+                    Command::Deal if !self.reached.is_empty() => {
+                        [Some(Warning::CharactersSeen), None]
+                    }
+                    _ => [None, None],
                 };
-                session.game = with_warning(game, warning, acknowledged)?;
+                session.game = with_warnings(game, warnings, acknowledged)?;
                 session.follow_the_seats(&self.game, given.now);
                 if *command == Command::Deal {
                     session.reached.clear();
@@ -194,21 +235,24 @@ impl Session {
             }
             (_, command) => session.move_about(who, command, given)?,
         }
+        session.keep_company(self, given.now);
         Ok(session)
     }
 
-    /// When something happens by itself next: a choice in a vote locks.
+    /// When something happens by itself next: a choice in a vote locks, or a
+    /// request to talk has waited long enough.
     pub fn due(&self) -> Option<i64> {
-        self.game.due()
+        self.game.due().into_iter().chain(self.talks.due()).min()
     }
 
     /// Does what is due by now. `None` if nothing is.
     pub fn catch_up(&self, now: i64) -> Option<Self> {
-        let game = self.game.catch_up(now)?;
-        Some(Self {
-            game,
-            ..self.clone()
-        })
+        let game = self.game.catch_up(now);
+        let mut session = self.clone();
+        let requests = session.talks.catch_up(now);
+        let changed = requests || game.is_some();
+        session.game = game.unwrap_or(session.game);
+        changed.then_some(session)
     }
 
     /// Gives people's seats their new names, each from its old one. A seat that a
@@ -245,28 +289,34 @@ impl Session {
     }
 }
 
-/// Adds a warning of the session's own to what the game says.
-fn with_warning(
+/// Adds warnings of the session's own to what the game says.
+fn with_warnings(
     game: Result<Game, Refusal>,
-    warning: Option<Warning>,
+    warnings: [Option<Warning>; 2],
     acknowledged: &[Warning],
 ) -> Result<Game, Refusal> {
-    // Who opened theirs since the storyteller was asked is no news.
+    // Who opened theirs, or stopped talking, since the storyteller was asked is no news.
     let known = |warning: &Warning| match warning {
         Warning::UnopenedMessages { seats } => acknowledged.iter().any(|one| {
             matches!(one, Warning::UnopenedMessages { seats: before }
                 if seats.iter().all(|seat| before.contains(seat)))
         }),
+        Warning::NightChats { seats } => acknowledged.iter().any(|one| {
+            matches!(one, Warning::NightChats { seats: before }
+                if seats.iter().all(|seat| before.contains(seat)))
+        }),
         Warning::CharactersSeen => acknowledged.contains(warning),
         _ => false,
     };
-    let Some(warning) = warning.filter(|warning| !known(warning)) else {
+    let own = warnings.into_iter().flatten();
+    let own: Vec<Warning> = own.filter(|warning| !known(warning)).collect();
+    if own.is_empty() {
         return game;
-    };
+    }
     match game {
-        Ok(_) => Err(Refusal::Warned(vec![warning])),
+        Ok(_) => Err(Refusal::Warned(own)),
         Err(Refusal::Warned(mut warnings)) => {
-            warnings.push(warning);
+            warnings.extend(own);
             Err(Refusal::Warned(warnings))
         }
         rejected => rejected,

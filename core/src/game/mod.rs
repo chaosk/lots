@@ -18,6 +18,7 @@ use crate::command::{Command, Refusal, Rejection, Says, Warning};
 use crate::content::{Content, DeadVotes, Side};
 use crate::session::Around;
 
+pub(crate) use circle::clean_name;
 pub use live_vote::{PACE_MS, Pointer, Run};
 pub use seats::MOST_MARKERS;
 
@@ -121,6 +122,13 @@ pub struct Seat {
 }
 
 impl Seat {
+    /// Whoever lives again has their final vote again, for their next death.
+    pub(crate) fn come_back(&mut self) {
+        if !self.dead {
+            self.final_vote_spent = false;
+        }
+    }
+
     /// Somebody living, without a character.
     fn new(id: Uuid, name: String) -> Self {
         Self {
@@ -290,8 +298,24 @@ impl Game {
         }
     }
 
-    /// Whether starting over loses anything.
+    /// Another game with the same seats, and the characters and mutators chosen
+    /// for this one.
+    pub fn new_game(&self) -> Self {
+        Self {
+            mutators: self.mutators.clone(),
+            chosen: self.chosen.clone(),
+            ..self.start_over()
+        }
+    }
+
+    /// Whether a new game loses anything.
     pub fn has_begun(&self) -> bool {
+        *self != self.new_game()
+    }
+
+    /// Whether starting over, as other files do, loses anything. Characters that
+    /// were chosen go too.
+    pub fn has_anything(&self) -> bool {
         *self != self.start_over()
     }
 
@@ -331,14 +355,30 @@ impl Game {
     /// Whether this is a time for such a command at all.
     fn check_moment(&self, command: &Command) -> Result<(), Rejection> {
         use Command::*;
-        if self.phase == Phase::Ended {
+        // After a game, the next one can be set up.
+        let prepares = matches!(
+            command,
+            AddSeat { .. }
+                | AddEmptySeat
+                | RemoveSeat { .. }
+                | RenameSeat { .. }
+                | MoveSeat { .. }
+                | SwapSeats { .. }
+                | ShuffleSeats
+                | ClearSeats
+                | ChooseCharacters { .. }
+                | AddMutator { .. }
+                | RemoveMutator { .. }
+        );
+        if self.phase == Phase::Ended && !prepares {
             return Err(Rejection::GameEnded);
         }
         let revealing = matches!(
             command,
             StartReveal { .. } | RevealSeat { .. } | RevealWinner | CancelReveal | FinishReveal
         );
-        if self.reveal.is_some() && !revealing {
+        // A reveal that ended the game stays to be seen, and holds nothing up.
+        if self.reveal.is_some() && self.phase != Phase::Ended && !revealing {
             return Err(Rejection::RevealOpen);
         }
         let waits_for_the_vote = matches!(
@@ -359,10 +399,7 @@ impl Game {
         if waits_for_the_vote && self.open_vote().is_some() {
             return Err(Rejection::VoteOpen);
         }
-        let setting_up = matches!(
-            command,
-            ChooseCharacters { .. } | AssignCharacter { .. } | Deal
-        );
+        let setting_up = matches!(command, AssignCharacter { .. } | Deal);
         if setting_up && self.phase != Phase::Setup {
             return Err(Rejection::OnlyInSetup);
         }
@@ -373,6 +410,13 @@ impl Game {
     pub(crate) fn name_seat(&mut self, id: Uuid, name: &str) {
         if let Some(seat) = self.seats.iter_mut().find(|seat| seat.id == id) {
             seat.name = name.into();
+        }
+    }
+
+    /// Gives a seat back the name of its place in the circle.
+    pub(crate) fn number_seat(&mut self, id: Uuid) {
+        if let Some(place) = self.seats.iter().position(|seat| seat.id == id) {
+            self.seats[place].name = circle::numbered(place + 1);
         }
     }
 
@@ -398,6 +442,38 @@ impl Game {
     /// How many people need one of the chosen characters.
     pub fn players(&self) -> u32 {
         self.seats.iter().filter(|seat| !seat.traveller).count() as u32
+    }
+
+    /// How many bluffs there are, as everyone may know: as many as the size has,
+    /// unless a mutator in play gives them anyway.
+    pub fn bluffs_wanted(&self, content: &Content) -> u32 {
+        self.bluffs_given_by(content, self.mutators.iter())
+    }
+
+    /// The same, as a storyteller knows it: a character chosen or dealt can
+    /// give them too.
+    pub fn bluffs_in_truth(&self, content: &Content) -> u32 {
+        let dealt = self.seats.iter().filter_map(|seat| seat.character.as_ref());
+        self.bluffs_given_by(
+            content,
+            self.mutators.iter().chain(&self.chosen).chain(dealt),
+        )
+    }
+
+    /// As many as the size has, or the largest size's number if one of these
+    /// gives bluffs.
+    fn bluffs_given_by<'a>(
+        &self,
+        content: &Content,
+        mut in_play: impl Iterator<Item = &'a String>,
+    ) -> u32 {
+        let usual = content.size(self.players()).map_or(0, |size| size.bluffs);
+        let given = in_play.any(|id| content.character(id).is_some_and(|one| one.gives_bluffs));
+        if given {
+            usual.max(content.most_bluffs())
+        } else {
+            usual
+        }
     }
 
     /// Whether a mutator in play lets the storyteller choose who gets what.
@@ -479,6 +555,19 @@ impl Table<'_, '_> {
                     return Err(Rejection::NotAllowed);
                 }
                 self.seat(*seat)?.final_vote_spent = *spent;
+                // Without a vote, a hand that hasn't counted yet goes down.
+                if *spent {
+                    let open = self.game.nominations.iter_mut();
+                    for vote in open.filter(|vote| vote.state == VoteState::Open) {
+                        let counted = vote
+                            .pointer
+                            .as_ref()
+                            .is_some_and(|one| one.is_locked(*seat));
+                        if !counted {
+                            vote.voters.retain(|one| one != seat);
+                        }
+                    }
+                }
                 Ok(())
             }
             MarkDeath { seat } => self.mark(*seat, Change::Death),
@@ -510,6 +599,7 @@ impl Table<'_, '_> {
             } => self.start_pointer(*nomination, *per_seat_ms, *countdown),
             PausePointer { nomination } => self.pause_pointer(*nomination),
             ResumePointer { nomination } => self.resume_pointer(*nomination),
+            ResetPointer { nomination } => self.reset_pointer(*nomination),
 
             StartTimer { seconds } => self.start_timer(*seconds),
             PauseTimer => self.pause_timer(),

@@ -147,6 +147,10 @@ pub enum Command {
     ResumePointer {
         nomination: Uuid,
     },
+    /// Back to before the pointer started: no hands counted, nothing running.
+    ResetPointer {
+        nomination: Uuid,
+    },
 
     // The timer.
     StartTimer {
@@ -208,6 +212,60 @@ pub enum Command {
     },
     /// The same people in the same places, with nothing left of this game.
     StartAnotherGame,
+
+    // Who talks where.
+    /// To a location, or with nothing to the main circle. Storytellers and
+    /// spectators can also go to any chat.
+    GoTo {
+        to: Option<Uuid>,
+    },
+    /// By day, and only someone who can speak.
+    InviteToChat {
+        person: Uuid,
+    },
+    AskToJoin {
+        chat: Uuid,
+    },
+    /// At night. Any storyteller can answer.
+    AskForStoryteller,
+    /// Asks a player at night.
+    AskToChat {
+        person: Uuid,
+    },
+    AnswerRequest {
+        request: Uuid,
+        yes: bool,
+    },
+    WithdrawRequest {
+        request: Uuid,
+    },
+    LeaveNightChat,
+    JoinNightChat {
+        chat: Uuid,
+    },
+    /// Only a signal. Nobody is moved by it.
+    CallBack,
+    AddLocation {
+        name: String,
+    },
+    RenameLocation {
+        location: Uuid,
+        name: String,
+    },
+    RemoveLocation {
+        location: Uuid,
+    },
+    /// Turns off someone's microphone. Only they can turn it on again.
+    MuteVoice {
+        person: Uuid,
+    },
+    /// Takes back being muted, as they turn their microphone on.
+    SpeakAgain,
+    /// Goes along wherever this player goes.
+    Follow {
+        person: Uuid,
+    },
+    StopFollowing,
 
     // What others in the session may do. See `Part::allows`.
     AnswerInvitation {
@@ -279,9 +337,9 @@ pub enum Says {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Warning {
-    /// They have nominated today, as often as the pack allows.
+    /// They had nominated today, as often as the pack allows. No longer given. Kept so that what was saved before still reads.
     HasNominated { seat: Uuid },
-    /// They have been nominated today, as often as the pack allows.
+    /// They had been nominated today as often. No longer given, for the same reason.
     WasNominated { seat: Uuid },
     /// No longer given: the dead nominate without a question. Kept so that
     /// what was saved before still reads.
@@ -298,10 +356,14 @@ pub enum Warning {
     ShufflesGame,
     /// Everything but the people and their places will be gone.
     ClearsGame,
+    /// Assigning characters during a game starts another one.
+    NewGame,
     /// Players have been sent theirs, and would now get others.
     CharactersSeen,
     /// These players haven't opened a message that will be gone by day.
     UnopenedMessages { seats: Vec<Uuid> },
+    /// These players are talking to a storyteller, and the night is about to end.
+    NightChats { seats: Vec<Uuid> },
 }
 
 /// Why a command can't be carried out at all.
@@ -369,6 +431,14 @@ pub enum Rejection {
     NobodyThere,
     BadMessage,
     TooManyMessages,
+    NoVoice,
+    NominationOpen,
+    NoSuchConversation,
+    NoSuchRequest,
+    AskFirst,
+    AlreadyTogether,
+    OnlyListens,
+    TooManyLocations,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -474,6 +544,14 @@ impl fmt::Display for Rejection {
             NobodyThere => "Nobody sits there who could read it.",
             BadMessage => "Fill in every part of the message, or take it away.",
             TooManyMessages => "There are too many messages to add another.",
+            NoVoice => "There is no voice on this server.",
+            NominationOpen => "Wait until the nomination is over.",
+            NoSuchConversation => "That conversation is over.",
+            NoSuchRequest => "That request is over.",
+            AskFirst => "Ask to join that chat first.",
+            AlreadyTogether => "You are already talking.",
+            OnlyListens => "Spectators can only listen.",
+            TooManyLocations => "There are 12 locations, which is the most.",
             NotYou => "Use \u{201c}Step down\u{201d} or leave the session instead.",
         })
     }

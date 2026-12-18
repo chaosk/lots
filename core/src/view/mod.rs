@@ -3,6 +3,7 @@
 
 mod board;
 mod public;
+mod talking;
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -14,6 +15,7 @@ use crate::session::{Access, Around, Fellow, Screen, Session};
 
 pub use board::{BackTo, Board, Managing, PersonHere, RevealView};
 pub use public::{Public, PublicReveal, PublicSeat, Sitter, Teller};
+pub use talking::{Place, Talker, Talking, Yours};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "part", rename_all = "camelCase")]
@@ -50,6 +52,17 @@ pub struct SpectatorView {
 impl Session {
     /// What `who` may see. Nothing, if they aren't in this session.
     pub fn view(&self, content: &Content, who: Uuid, around: &Around) -> Option<View> {
+        let mut view = self.view_of_the_game(content, who, around)?;
+        let talking = match &mut view {
+            View::Storyteller(board) => &mut board.talking,
+            View::Player(view) => &mut view.public.talking,
+            View::Spectator(view) => &mut view.public.talking,
+        };
+        *talking = self.talking(who, around);
+        Some(view)
+    }
+
+    fn view_of_the_game(&self, content: &Content, who: Uuid, around: &Around) -> Option<View> {
         let invited = self.invited.contains(&who);
         Some(match self.part_of(who)? {
             Part::Storyteller => {

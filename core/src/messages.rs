@@ -35,6 +35,10 @@ pub enum Block {
     },
     /// An acknowledgement.
     Understood,
+    /// Which way around the circle, for a storyteller to say.
+    Direction {
+        clockwise: bool,
+    },
     Number {
         number: u32,
     },
@@ -220,7 +224,7 @@ pub(crate) fn check(
         Block::Characters { characters } => {
             some(characters.len()) && characters.iter().all(|id| content.character(id).is_some())
         }
-        Block::Side { .. } => teller,
+        Block::Side { .. } | Block::Direction { .. } => teller,
         Block::Number { number } => teller && *number <= HIGHEST_NUMBER,
         Block::Board { board } => teller && board.is_good(content),
     };

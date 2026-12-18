@@ -226,7 +226,7 @@ Spectators see no characters. One can ask to see the board, and then watches the
 
 - **FR-007**: Each person MUST receive only what their part in the game allows, as listed in "Who can do what". Hiding something on the screen after sending it does not count.
 - **FR-008**: The script, mutators, circle, names, phase, timer, announced deaths, spent final votes, nominations, votes and who is disconnected MUST be public.
-- **FR-009**: Assigning characters MUST send every seated player their own at once. Someone who sits down later, in a seat whose character has reached nobody, MUST get it only when a storyteller sends it. Nothing else may show a character to a player, except the final reveal. Assigning again after anyone was sent theirs MUST be confirmed. Later features may add other ways.
+- **FR-009**: Assigning characters MUST send every seated player their own at once. Someone who sits down later gets no character until characters are assigned again. Nothing else may show a character to a player, except the final reveal. Assigning again after anyone was sent theirs MUST be confirmed. Later features may add other ways.
 - **FR-010**: A change to hidden information MUST NOT reach other people in any form, including an empty update, a delay, or a difference in size or error.
 - **FR-011**: A traveller's character MUST be public. Their alignment MUST be visible only to storytellers until the final reveal.
 - **FR-012**: Showing a character's picture MUST NOT let anyone else, including the site that hosts the picture, learn which character a person has.

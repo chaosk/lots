@@ -91,6 +91,7 @@ fn a_message_reaches_its_player_and_nobody_else() {
         Block::YesNo { yes: true },
         Block::Number { number: 2 },
         Block::Understood,
+        Block::Direction { clockwise: false },
         Block::Players {
             seats: vec![night.table.id("P2")],
         },
@@ -145,6 +146,7 @@ fn replies_can_be_anything_and_change() {
     for block in [
         Block::Number { number: 1 },
         Block::Side { side: Side::Good },
+        Block::Direction { clockwise: true },
         Block::Phrase {
             text: "You are".into(),
             look: Look::default(),
@@ -333,8 +335,8 @@ fn messages_end_with_the_night_and_come_back_with_it() {
 fn messages_stay_with_the_person() {
     let mut night = night();
     night.send(&["P1"], vec![text("Psst")]);
-    night.table.tell_as(night.ada, Command::LeaveSeat);
     let seat = night.table.id("P1");
+    night.table.tell_as(night.ada, Command::LeaveSeat);
     night.table.tell_as(night.spectator, Command::Sit { seat });
     assert!(night.has(night.spectator).is_empty());
     // Nobody is left who could open it.

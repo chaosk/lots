@@ -42,3 +42,33 @@ pub fn last<T: Clone + PartialEq + Send + Sync + 'static>(
 ) -> Memo<Option<T>> {
     Memo::new(move |before: Option<&Option<T>>| now().or_else(|| before.cloned().flatten()))
 }
+
+/// Makes a change, and lets the browser move what changed from where it was to
+/// where it is, where it can. Elements to follow have a `view-transition-name`.
+pub fn transition(change: impl FnOnce() + 'static) {
+    #[cfg(feature = "hydrate")]
+    {
+        use wasm_bindgen::JsCast;
+        use wasm_bindgen::prelude::*;
+        let document = document();
+        let start = js_sys::Reflect::get(&document, &"startViewTransition".into()).ok();
+        let start = start.and_then(|start| start.dyn_into::<js_sys::Function>().ok());
+        if let Some(start) = start.filter(|_| moves()) {
+            let mut change = Some(change);
+            let callback = Closure::once_into_js(move || {
+                if let Some(change) = change.take() {
+                    change();
+                }
+                // The page shows the change once the reactive system has drawn it.
+                js_sys::Promise::new(&mut |done, _| {
+                    let _ =
+                        window().set_timeout_with_callback_and_timeout_and_arguments_0(&done, 0);
+                })
+            });
+            // Browsers that have it call it back, also when they skip the animation.
+            let _ = start.call1(&document, &callback);
+            return;
+        }
+    }
+    change();
+}

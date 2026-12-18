@@ -15,6 +15,17 @@ pub fn RaisedHand() -> impl IntoView {
     }
 }
 
+/// A raised hand with a line through it: a vote that is gone.
+#[component]
+pub fn NoHand() -> impl IntoView {
+    view! {
+        <svg class="art no-hand" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6.4 13V6.6a1.2 1.2 0 0 1 2.4 0V11h.7V3.9a1.2 1.2 0 0 1 2.4 0V11h.7V4.4a1.2 1.2 0 0 1 2.4 0V11.6h.7V7a1.2 1.2 0 0 1 2.4 0v8.2c0 3.9-2.4 6.6-6 6.6-2.7 0-4.3-1.1-5.6-3.3l-3-5.2a1.25 1.25 0 0 1 2.1-1.3z"/>
+            <path class="cross" d="M3.5 3.5l17 17"/>
+        </svg>
+    }
+}
+
 /// A hand that points up. Whoever draws it turns it to where it should point.
 #[component]
 pub fn PointingHand() -> impl IntoView {
@@ -88,7 +99,10 @@ pub enum Icon {
     ThumbDown,
     Yes,
     No,
+    Clockwise,
+    Anticlockwise,
     Person,
+    Chair,
     AddPerson,
     Mask,
     Bubble,
@@ -100,6 +114,17 @@ pub enum Icon {
     ClosedEye,
     Star,
     Down,
+    Microphone,
+    NoMicrophone,
+    Camera,
+    NoCamera,
+    Sound,
+    NoSound,
+    Gear,
+    Envelope,
+    Megaphone,
+    Unplugged,
+    WeakSignal,
     Shown(Picture),
 }
 
@@ -114,7 +139,11 @@ pub fn Small(icon: Icon) -> impl IntoView {
         }
         Icon::Yes => "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM7.8 12.3l2.9 2.9 5.5-5.7",
         Icon::No => "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM9 9l6 6M15 9l-6 6",
+        // An open ring with the arrow at the top, going each way.
+        Icon::Clockwise => "M18.5 8.25A7.5 7.5 0 1 1 12 4.5M9.3 2.25L12 4.5 9.3 6.75",
+        Icon::Anticlockwise => "M5.5 8.25A7.5 7.5 0 1 0 12 4.5M14.7 2.25L12 4.5 14.7 6.75",
         Icon::Person => "M16 7.5a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM4.5 20.5a7.5 7.5 0 0 1 15 0z",
+        Icon::Chair => "M7.5 3.5v9.5M16.5 3.5v9.5M7.5 7.5h9M5.5 13h13M7 13v7.5M17 13v7.5",
         Icon::AddPerson => {
             "M13 8a3.8 3.8 0 1 1-7.6 0 3.8 3.8 0 0 1 7.6 0zM2.5 20a6.7 6.7 0 0 1 13.4 0zM19 7v6M16 10h6"
         }
@@ -135,6 +164,33 @@ pub fn Small(icon: Icon) -> impl IntoView {
         }
         Icon::ClosedEye => {
             "M2.5 12C5 8 8.2 6 12 6s7 2 9.5 6c-2.5 4-5.7 6-9.5 6s-7-2-9.5-6zM14.8 12a2.8 2.8 0 1 1-5.6 0 2.8 2.8 0 0 1 5.6 0zM5 20L19 4"
+        }
+        Icon::Microphone => {
+            "M9 6a3 3 0 0 1 6 0v5.5a3 3 0 0 1-6 0zM5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7"
+        }
+        Icon::NoMicrophone => {
+            "M9 6a3 3 0 0 1 6 0v5.5a3 3 0 0 1-6 0zM5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7M4 3.5l16 17"
+        }
+        Icon::Camera => {
+            "M3 8a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM15 11l6-3.5v9L15 13"
+        }
+        Icon::NoCamera => {
+            "M3 8a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM15 11l6-3.5v9L15 13M4 3.5l16 17"
+        }
+        Icon::NoSound => "M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9.5l5 5M20.5 9.5l-5 5",
+        Icon::Sound => {
+            "M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"
+        }
+        Icon::Gear => {
+            "M19.2 10.4L21.5 10.8L21.5 13.2L19.2 13.6L18.2 16.0L19.6 17.9L17.9 19.6L16.0 18.2L13.6 19.2L13.2 21.5L10.8 21.5L10.4 19.2L8.0 18.2L6.1 19.6L4.4 17.9L5.8 16.0L4.8 13.6L2.5 13.2L2.5 10.8L4.8 10.4L5.8 8.0L4.4 6.1L6.1 4.4L8.0 5.8L10.4 4.8L10.8 2.5L13.2 2.5L13.6 4.8L16.0 5.8L17.9 4.4L19.6 6.1L18.2 8.0zM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"
+        }
+        Icon::Unplugged => {
+            "M9.5 14.5l-2.5 2.5a3 3 0 0 1-4.2-4.2l2.5-2.5M14.5 9.5l2.5-2.5a3 3 0 0 1 4.2 4.2l-2.5 2.5M8 3.5v3M3.5 8h3M16 20.5v-3M20.5 16h-3"
+        }
+        Icon::WeakSignal => "M4 20v-3M9 20v-6M14 20v-1M19 20v-1M14 4l6 6M20 4l-6 6",
+        Icon::Envelope => "M3.5 6.5h17v11h-17zM3.5 6.5l8.5 7 8.5-7",
+        Icon::Megaphone => {
+            "M3.5 10v4h2.5l9 4.5v-13L6 10zM6 14l1.5 5h2.5l-1-4.2M18 9.5c1.3.7 1.3 4.3 0 5"
         }
         Icon::Down => "M6 9.5l6 6 6-6",
         Icon::Star => "M12 3l2.7 5.7 6.2.8-4.5 4.3 1.1 6.2L12 17l-5.5 3 1.1-6.2L3.1 9.5l6.2-.8z",

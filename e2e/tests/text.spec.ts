@@ -31,13 +31,13 @@ test("spectators and storytellers write to each other, and players know nothing 
   for (const them of [wes, xan]) {
     await them.goto(`/sessions/${code}`);
     await expect(seat(them, "Ada")).toBeVisible();
-    await them.keyboard.press("t");
+    await tray(them).click();
     await expect(tab(them, "Spectators")).toHaveAttribute("aria-pressed", "true");
   }
   await write(wes, "Who do you <b>trust</b>?");
   await expect(log(xan)).toContainText("Who do you <b>trust</b>?");
   await expect(page.getByRole("button", { name: "Text 1 new" })).toBeVisible();
-  await page.keyboard.press("t");
+  await tray(page).click();
   await tab(page, "Spectators 1 new").click();
   await expect(log(page)).toContainText("Wes");
   await expect(page.getByRole("button", { name: "Text", exact: true })).toBeVisible();
@@ -55,8 +55,10 @@ test("spectators and storytellers write to each other, and players know nothing 
   await expect(tab(wes, /^Spectators/)).toHaveCount(0);
   await seat(wes, "Wes").click();
   await wes.getByRole("button", { name: "Leave your seat" }).click();
-  await expect(seat(wes, "Wes")).not.toHaveAttribute("aria-label", /your seat/);
+  // The seat has its number again.
+  await expect(seat(wes, "Seat 2")).not.toHaveAttribute("aria-label", /your seat/);
   await wes.getByRole("button", { name: /^Text/ }).click();
+  await tab(wes, /^Spectators/).click();
   await expect(log(wes)).toContainText("Not me");
 });
 
@@ -71,7 +73,7 @@ test("players write to everyone, to each other, and to the storyteller", async (
   // Everyone, which spectators only read.
   await tray(ada).click();
   await write(ada, "Good evening");
-  await wes.keyboard.press("t");
+  await tray(wes).click();
   await tab(wes, /^Everyone/).click();
   await expect(log(wes)).toContainText("Good evening");
   await expect(wes.getByRole("textbox", { name: "Message" })).toHaveCount(0);
@@ -104,7 +106,7 @@ test("players write to everyone, to each other, and to the storyteller", async (
   await ada.getByRole("button", { name: /^Storyteller \S/ }).click();
   await expect(tab(ada, /^Storyteller \S/)).toHaveAttribute("aria-pressed", "true");
   await write(ada, "May I ask something?");
-  await page.keyboard.press("t");
+  await tray(page).click();
   await tab(page, /^Ada 1 new/).click();
   await expect(log(page)).toContainText("May I ask something?");
   await expect(log(page)).not.toContainText("I know who it is");

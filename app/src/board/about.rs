@@ -8,11 +8,12 @@ use leptos::prelude::*;
 use lots_types::sessions::command::Command;
 use lots_types::sessions::part::Part;
 use lots_types::sessions::session::Access;
-use lots_types::sessions::view::PersonHere;
+use lots_types::sessions::view::{PersonHere, Sitter};
 use uuid::Uuid;
 
 use super::desk::Desk;
 use super::dialogs::Ask;
+use super::voice::{Loudness, VoiceActions};
 use crate::api;
 use crate::pages::{Task, Trouble, typed};
 
@@ -85,7 +86,11 @@ pub fn About() -> impl IntoView {
                     />
                 </Show>
                 <p class="note" role="status">{move || said.get()}</p>
-                {desk.runs().then(|| view! { <Managing/> })}
+                {if desk.runs() {
+                    view! { <Managing/> }.into_any()
+                } else {
+                    view! { <Everyone/> }.into_any()
+                }}
                 <Leaving/>
             </div>
         </Ask>
@@ -158,7 +163,7 @@ fn Leaving() -> impl IntoView {
     };
     view! {
         {after}
-        <button type="button" class="danger" on:click=leave>
+        <button type="button" class="danger leave-session" on:click=leave>
             "Leave session"
         </button>
     }
@@ -244,8 +249,14 @@ fn Person(id: Uuid, people: Memo<Vec<PersonHere>>) -> impl IntoView {
         people.with(tellers) < 2
     });
     let act = move |text: &'static str, class: &'static str, command: Command| {
+        let label = format!("{text}: {}", name());
         view! {
-            <button type="button" class=class on:click=move |_| desk.send(command.clone())>
+            <button
+                type="button"
+                class=class
+                aria-label=label
+                on:click=move |_| desk.send(command.clone())
+            >
                 {text}
             </button>
         }
@@ -295,26 +306,98 @@ fn Person(id: Uuid, people: Memo<Vec<PersonHere>>) -> impl IntoView {
         );
         Some(view! { {seat} {invite} {board} {remove} }.into_any())
     };
-    let nothing = move || person.get().is_none_or(|person| person.you && alone.get());
-    let who = move || {
-        view! {
-            <strong>{name}</strong>
-            " "
-            <span class="note">{what}</span>
-        }
-    };
     view! {
         <li>
-            <Show
-                when=move || !nothing()
-                fallback=move || view! { <span>{who()}</span> }
-            >
-                <details>
-                    <summary>{who()}</summary>
-                    <div class="actions">{actions}</div>
-                </details>
-            </Show>
+            <span class="who">
+                <strong>{name}</strong>
+                " "
+                <span class="note">{what}</span>
+            </span>
+            <Loudness who=id name=untrack(name)/>
+            <VoiceActions who=id plays=person.with_untracked(|person| {
+                person.as_ref().is_some_and(|one| matches!(one.part, Part::Player { .. }))
+            })/>
+            <span class="actions">{actions}</span>
         </li>
+    }
+}
+
+/// Who is in the session, for players and spectators: storytellers and players by
+/// name, and how many only watch.
+#[component]
+fn Everyone() -> impl IntoView {
+    let desk: Desk = expect_context();
+    let voice = desk.voice.part(|talking| {
+        let people = talking.people.iter();
+        people
+            .filter_map(|one| Some((one.seat?, one.id)))
+            .collect::<Vec<_>>()
+    });
+    let rows = desk.part(|board| {
+        let tellers = board.storytellers.iter().map(|one| {
+            let what = if one.away {
+                "Storyteller, disconnected"
+            } else {
+                "Storyteller"
+            };
+            (Some(one.id), None, one.name.clone(), what)
+        });
+        let seated = board.seats.iter().filter_map(|seat| {
+            let what = match board.sitters.get(&seat.id)? {
+                Sitter::Here => "Player",
+                Sitter::Away { .. } => "Player, disconnected",
+                Sitter::Nobody => return None,
+            };
+            Some((None, Some(seat.id), seat.name.clone(), what))
+        });
+        tellers.chain(seated).collect::<Vec<_>>()
+    });
+    let watching = desk.part(|board| board.spectators);
+    let row =
+        move |(teller, seat, name, what): (Option<Uuid>, Option<Uuid>, String, &'static str)| {
+            let who = Memo::new(move |_| {
+                let by_seat = seat.and_then(|seat| {
+                    voice.with(|all| {
+                        all.iter()
+                            .find(|(one, _)| *one == seat)
+                            .map(|(_, who)| *who)
+                    })
+                });
+                teller.or(by_seat)
+            });
+            let loud_name = name.clone();
+            view! {
+                <li>
+                    <span class="who">
+                        <strong>{name}</strong>
+                        " "
+                        <span class="note">{what}</span>
+                    </span>
+                    {move || {
+                    who.get()
+                        .map(|who| {
+                            view! {
+                                <Loudness who name=loud_name.clone()/>
+                                <VoiceActions who plays=seat.is_some()/>
+                            }
+                        })
+                }}
+                </li>
+            }
+        };
+    view! {
+        <h3>"People"</h3>
+        <ul class="people">
+            <For each=move || rows.get() key=Clone::clone children=row/>
+        </ul>
+        <Show when=move || watching.get() != 0>
+            <p class="note">
+                {move || match watching.get() {
+                    1 => "And 1 spectator.".to_string(),
+                    many => format!("And {many} spectators."),
+                }}
+            </p>
+        </Show>
     }
 }
 

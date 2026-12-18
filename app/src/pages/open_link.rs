@@ -13,9 +13,7 @@ pub fn SignInLink() -> impl IntoView {
         <Title text="Sign in · LOTS"/>
         <section class="card">
             <h1>"Sign in to LOTS"</h1>
-            <UseLink button="Sign in">
-                "This signs you in on this device."
-            </UseLink>
+            <UseLink button="Sign in"/>
             <p>
                 <a href="/">"Ask for a new link"</a>
             </p>
@@ -58,7 +56,7 @@ pub fn AddressLink() -> impl IntoView {
 /// Reads the code from the address, and uses it on a click. Then the page that
 /// they asked for the link on is next.
 #[component]
-fn UseLink(button: &'static str, children: ChildrenFn) -> impl IntoView {
+fn UseLink(button: &'static str, #[prop(optional)] children: Option<ChildrenFn>) -> impl IntoView {
     let task = Task::new();
     let code = RwSignal::new(None::<String>);
     let looked = RwSignal::new(false);
@@ -78,7 +76,7 @@ fn UseLink(button: &'static str, children: ChildrenFn) -> impl IntoView {
             when=move || looked.get() && code.with(Option::is_none)
             fallback=move || {
                 view! {
-                    <p>{children()}</p>
+                    {children.as_ref().map(|children| view! { <p>{children()}</p> })}
                     <button disabled=move || task.waits() on:click=confirm>
                         {button}
                     </button>

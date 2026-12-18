@@ -137,10 +137,7 @@ impl Table<'_, '_> {
     }
 
     pub(super) fn set_bluffs(&mut self, characters: &[String]) -> Outcome {
-        let most = self
-            .content
-            .size(self.game.players())
-            .map_or(0, |size| size.bluffs);
+        let most = self.game.bluffs_in_truth(self.content);
         if characters.len() as u32 > most {
             return Err(Rejection::TooManyBluffs { most });
         }

@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use super::admin;
 use crate::error::{Error, Result};
-use crate::schema::{accounts, server_settings, sign_in_methods};
+use crate::schema::{accounts, pictures, server_settings, sign_in_methods};
 use crate::store::Connection;
 
 #[derive(Clone, Debug, Queryable, Selectable)]
@@ -62,12 +62,19 @@ pub async fn me(conn: &mut Connection, account: Account) -> Result<Me> {
             _ => Err(Error::Internal(format!("unknown sign-in method {kind}"))),
         })
         .collect::<Result<_>>()?;
+    let picture: Option<chrono::DateTime<chrono::Utc>> = pictures::table
+        .find(account.id)
+        .select(pictures::changed_at)
+        .first(conn)
+        .await
+        .optional()?;
     Ok(Me {
         id: account.id,
         display_name: account.display_name,
         pronouns: account.pronouns,
         admin: account.admin,
         methods,
+        picture: picture.map(|at| at.timestamp_millis()),
     })
 }
 

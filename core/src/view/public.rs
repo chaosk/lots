@@ -11,6 +11,8 @@ use crate::game::{Before, Nomination, Phase, Timer, VoteState};
 use crate::part::Part;
 use crate::session::{Around, Session};
 
+use super::Talking;
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Public {
@@ -44,6 +46,8 @@ pub struct Public {
     pub spectators: u32,
     /// When the session will be deleted, while no storyteller is connected.
     pub ends_at: Option<i64>,
+    /// Who talks where, and what of that is this person's own.
+    pub talking: Option<Talking>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -70,6 +74,7 @@ pub struct PublicSeat {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Teller {
+    pub id: Uuid,
     pub name: String,
     /// Whether they aren't connected.
     pub away: bool,
@@ -131,7 +136,7 @@ impl Session {
             players,
             size: size.map(|size| size.name.clone()),
             usual: content.setup.get(&players).cloned(),
-            bluffs_wanted: size.map_or(0, |size| size.bluffs),
+            bluffs_wanted: game.bluffs_wanted(content),
             votes: self.newest_vote().into_iter().collect(),
             marked: game.marked,
             hands: if game.is_night() {
@@ -147,6 +152,7 @@ impl Session {
             }),
             spectators: self.spectators(around),
             ends_at: around.ends_at,
+            talking: None,
         }
     }
 
@@ -174,6 +180,7 @@ impl Session {
         let mut tellers: Vec<_> = tellers
             .filter_map(|(id, _)| {
                 Some(Teller {
+                    id: *id,
                     name: around.names.get(id)?.clone(),
                     away: around.away.contains_key(id),
                 })

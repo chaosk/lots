@@ -224,6 +224,7 @@ fn combine(pack: &Pack, information: Information, mut entries: Vec<Entry>) -> Co
         first_night,
         other_night,
         death_reminders: pack.death_reminders.clone(),
+        locations: pack.locations.clone(),
         footnote: pack.footnote.clone(),
         messages: pack.messages.clone(),
         unsupported,

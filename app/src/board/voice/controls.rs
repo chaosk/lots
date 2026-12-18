@@ -1,0 +1,204 @@
+//! This person's microphone and camera in the bar, and asking others to talk.
+
+use leptos::prelude::*;
+use lots_types::sessions::command::Command;
+use uuid::Uuid;
+
+use super::may_speak;
+use crate::board::art::{Bubbles, Icon, Small};
+use crate::board::desk::Desk;
+use crate::board::keys::{self, Action};
+use crate::board::seen::Kind;
+
+#[component]
+pub fn Controls() -> impl IntoView {
+    let desk: Desk = expect_context();
+    let voice = desk.voice;
+    let there = voice.is_there();
+    let night = voice.night();
+    let on = Memo::new(move |_| voice.is_on());
+    let works = Memo::new(move |_| voice.works());
+    let private = voice.private;
+    let words = move |what: &'static str, on: bool| {
+        if !works.get() {
+            return "Voice isn't working right now".to_string();
+        }
+        let does = if on { "off" } else { "on" };
+        let whom = if private.get() {
+            ", only for your private chat"
+        } else {
+            ""
+        };
+        format!("Turn your {what} {does}{whom}")
+    };
+    // In the dark a camera is only for a private chat.
+    let dark = Memo::new(move |_| night.get() && !private.get());
+    let deaf = voice.deaf;
+    view! {
+        <Show when=move || there.get() && may_speak(desk.kind())>
+            <button
+                type="button"
+                class="sends"
+                class:on=move || on.get().microphone
+                class:private=move || private.get()
+                aria-label="Microphone"
+                aria-pressed=move || on.get().microphone.to_string()
+                aria-keyshortcuts=move || keys::hint(desk, Action::Microphone)
+                title=move || {
+                    if deaf.get() {
+                        "Turn your microphone on, and hear everyone again".to_string()
+                    } else {
+                        words("microphone", on.get().microphone)
+                    }
+                }
+                disabled=move || !works.get()
+                on:click=move |_| voice.toggle_microphone()
+            >
+                {move || {
+                    let icon = if on.get().microphone { Icon::Microphone } else { Icon::NoMicrophone };
+                    view! { <Small icon/> }
+                }}
+                {move || {
+                    keys::hint(desk, Action::Microphone)
+                        .map(|key| view! { <kbd aria-hidden="true">{key}</kbd> })
+                }}
+            </button>
+            <button
+                type="button"
+                class="sends"
+                class:on=move || on.get().camera && !dark.get()
+                class:private=move || private.get()
+                aria-label="Camera"
+                aria-pressed=move || on.get().camera.to_string()
+                aria-keyshortcuts=move || keys::hint(desk, Action::Camera)
+                title=move || {
+                    if !voice.kept.with(|kept| kept.pictures) {
+                        "Cameras at the seats are off in your settings".to_string()
+                    } else if dark.get() {
+                        "At night, nobody sees any camera in the circle".to_string()
+                    } else {
+                        words("camera", on.get().camera)
+                    }
+                }
+                disabled=move || {
+                    !works.get() || dark.get() || !voice.kept.with(|kept| kept.pictures)
+                }
+                on:click=move |_| voice.toggle_camera()
+            >
+                {move || {
+                    let icon = if on.get().camera { Icon::Camera } else { Icon::NoCamera };
+                    view! { <Small icon/> }
+                }}
+                {move || {
+                    keys::hint(desk, Action::Camera)
+                        .map(|key| view! { <kbd aria-hidden="true">{key}</kbd> })
+                }}
+            </button>
+        </Show>
+        <Show when=move || there.get()>
+            <button
+                type="button"
+                class="sends deafen"
+                class:deaf=move || deaf.get()
+                aria-label="Deafen"
+                aria-pressed=move || deaf.get().to_string()
+                aria-keyshortcuts=move || keys::hint(desk, Action::Deafen)
+                title=move || {
+                    if deaf.get() {
+                        "Hear everyone again"
+                    } else {
+                        "Hear nobody, and mute yourself"
+                    }
+                }
+                on:click=move |_| voice.toggle_deaf()
+            >
+                {move || {
+                    let icon = if deaf.get() { Icon::NoSound } else { Icon::Sound };
+                    view! { <Small icon/> }
+                }}
+                {move || {
+                    keys::hint(desk, Action::Deafen)
+                        .map(|key| view! { <kbd aria-hidden="true">{key}</kbd> })
+                }}
+            </button>
+        </Show>
+    }
+}
+
+/// How to ask someone to talk in private, or why that isn't possible now.
+fn asking(desk: Desk, who: Uuid, plays: bool) -> Result<Command, &'static str> {
+    let voice = desk.voice;
+    if !voice.works() {
+        return Err("Voice isn't working right now");
+    }
+    if voice.night().get() {
+        return match (desk.kind(), plays) {
+            (Kind::Storyteller, _) => Ok(Command::AskToChat { person: who }),
+            (Kind::Player, false) => Ok(Command::AskForStoryteller),
+            _ => Err("At night, players talk only with storytellers"),
+        };
+    }
+    Ok(Command::InviteToChat { person: who })
+}
+
+/// The speech bubbles over someone's token, after Enter.
+#[component]
+pub fn Invite(
+    #[prop(into)] who: Signal<Option<Uuid>>,
+    /// Whether they are a player.
+    plays: bool,
+    name: String,
+) -> impl IntoView {
+    let desk: Desk = expect_context();
+    let there = desk.voice.is_there();
+    let how = Memo::new(move |_| who.get().map(|who| asking(desk, who, plays)));
+    let press = move |_| {
+        if let Some(Ok(command)) = how.get_untracked() {
+            desk.talking.set(false);
+            desk.send(command);
+        }
+    };
+    view! {
+        <Show when=move || there.get() && who.get().is_some()>
+            <button
+                type="button"
+                aria-disabled=move || (!matches!(how.get(), Some(Ok(_)))).to_string()
+                aria-label=format!("Voice chat with {name}")
+                title=move || match how.get() {
+                    Some(Err(why)) => why,
+                    _ => "Voice chat",
+                }
+                on:click=press
+            >
+                <Bubbles/>
+            </button>
+        </Show>
+    }
+}
+
+/// The same in a seat's details, and beside someone's name.
+#[component]
+pub fn InviteFrom(#[prop(into)] who: Signal<Option<Uuid>>, plays: bool) -> impl IntoView {
+    let desk: Desk = expect_context();
+    let me = desk.voice.part(|talking| Some(talking.you.id));
+    let command = Memo::new(move |_| {
+        let who = who.get().filter(|who| Some(*who) != me.get())?;
+        if !may_speak(desk.kind()) {
+            return None;
+        }
+        asking(desk, who, plays).ok()
+    });
+    let press = move |_| {
+        if let Some(command) = command.get_untracked() {
+            desk.chosen.set(None);
+            desk.send(command);
+        }
+    };
+    view! {
+        <Show when=move || command.get().is_some()>
+            <button type="button" class="quiet" on:click=press>
+                "Ask to talk in private"
+            </button>
+        </Show>
+    }
+}

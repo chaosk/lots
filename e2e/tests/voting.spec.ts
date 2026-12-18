@@ -1,17 +1,14 @@
 // Votes with a pointer, on several screens. FR-013 to FR-020 and SC-004 of
 // specs/003-remote-sessions.
 import type { Page } from "@playwright/test";
-import { nominate, sessionFor, seat, showTab, sitDown, startDay } from "./board";
+import { nominate, pace, sessionFor, seat, sitDown, startDay } from "./board";
 import { expect, test } from "./support";
 
 const SEATS = ["Seat 1", "Seat 2", "Seat 3", "Dee", "Eli", "Fen", "Gus", "Hal"];
 
 /** The slowest, so that people who are programs have time to act. */
 async function slowly(page: Page, countdown = false) {
-  await showTab(page, "Game");
-  await page.getByLabel("Speed of the pointer").selectOption("3000");
-  await page.getByLabel("Count down from 3 first").setChecked(countdown);
-  await page.keyboard.press("2");
+  await pace(page, 3000, countdown);
 }
 
 test("hands go up and down until the pointer has passed", async ({ page, address, guest }) => {
@@ -52,6 +49,7 @@ test("hands go up and down until the pointer has passed", async ({ page, address
   await page.getByRole("button", { name: "Pause", exact: true }).click();
   await page.getByRole("button", { name: "Reset" }).click();
   await expect(seat(wes, "Ada")).toHaveAttribute("aria-label", /not voting/);
+  await expect(page.getByRole("button", { name: "Start", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Close", exact: true }).click();
   for (const them of [ada, wes]) await expect(them.getByRole("heading", { name: "Gus nominated Hal" })).toHaveCount(0);
 });
@@ -61,10 +59,7 @@ test("the pointer is at the same player on every screen, and closes the vote", a
   const code = await sessionFor(page, address, SEATS);
   const [ada, bo] = await sitDown(page, code, guest, ["Ada", "Bo"], SEATS);
   await startDay(page);
-  await showTab(page, "Game");
-  await page.getByLabel("Speed of the pointer").selectOption("1500");
-  await page.getByLabel("Count down from 3 first").uncheck();
-  await page.keyboard.press("2");
+  await pace(page, 1500, false);
   await nominate(page, "Gus", "Hal");
   await page.getByRole("button", { name: "Start", exact: true }).click();
   await bo.getByRole("button", { name: "Raise hand" }).click();

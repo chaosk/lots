@@ -179,6 +179,28 @@ impl Game {
         Some(game)
     }
 
+    /// A storyteller asks to speak, with their own id among the seats' hands. They
+    /// don't vote, so there is nothing to ask during a vote.
+    pub(crate) fn raise_teller_hand(
+        &self,
+        who: Uuid,
+        raised: bool,
+        now: i64,
+    ) -> Result<Self, Rejection> {
+        let mut game = self.catch_up(now).unwrap_or_else(|| self.clone());
+        if game.phase == Phase::Ended || game.reveal.is_some() {
+            return Err(Rejection::GameEnded);
+        }
+        if game.open_vote().is_some() {
+            return Err(Rejection::NotAllowed);
+        }
+        game.hands.retain(|hand| *hand != who);
+        if raised {
+            game.hands.push(who);
+        }
+        Ok(game)
+    }
+
     /// A vote while the pointer goes around, and a request for attention otherwise.
     pub(crate) fn raise_hand(
         &self,
@@ -270,6 +292,16 @@ impl Table<'_, '_> {
             run: Run::Running { since },
             locked: 0,
         });
+        Ok(())
+    }
+
+    pub(super) fn reset_pointer(&mut self, nomination: Uuid) -> Outcome {
+        let vote = self.open(nomination)?;
+        if vote.pointer.take().is_none() {
+            return Err(Rejection::NoPointer);
+        }
+        vote.voters.clear();
+        self.game.hands.clear();
         Ok(())
     }
 

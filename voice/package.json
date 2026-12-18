@@ -1,0 +1,14 @@
+{
+  "name": "lots-voice",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "livekit-client": "2.26.3"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

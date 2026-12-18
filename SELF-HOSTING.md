@@ -77,7 +77,51 @@ docker network inspect lots_default --format '{{(index .IPAM.Config 0).Subnet}}'
 Put the answer in `LOTS_TRUSTED_PROXIES`, then run the start command again. Without it, everyone
 shares one limit. Never list a network that people can connect from directly.
 
-## 6. First admin
+## 6. Voice and video (optional)
+
+Sound and pictures go through LiveKit, a second program that comes with LOTS. Without it, leave its four settings
+empty and use another app to talk.
+
+It needs an address of its own with HTTPS, and two ports that people reach directly. Open **7881 (TCP)** and
+**7882 (UDP)** in your firewall, and add to the Caddy configuration:
+
+```text
+voice.example.org {
+    reverse_proxy 127.0.0.1:7880
+}
+```
+
+Then set these in `.env`:
+
+| Setting | Value |
+|---|---|
+| `LOTS_LIVEKIT_URL` | That address, starting with `wss://`, such as `wss://voice.example.org` |
+| `LOTS_LIVEKIT_API` | `http://voice:7880`. `compose.yaml` sets it for LOTS itself |
+| `LOTS_LIVEKIT_KEY` | Any name, such as `lots` |
+| `LOTS_LIVEKIT_SECRET` | At least 32 random letters and digits. `openssl rand -hex 32` makes some |
+| `LOTS_LIVEKIT_IP` | Your server's public IP address |
+| `LOTS_LIVEKIT_OPEN_TO` | `0.0.0.0`, so that the two ports are open to everyone |
+
+Start both:
+
+```bash
+docker compose up -d --build voice app
+```
+
+Whoever knows the secret can listen to everyone, so never keep the one from `.env.example`. Port 6789, where LiveKit
+counts its traffic for admins, stays closed to the outside.
+
+**How much it sends**: your server sends each person their own copy of every voice and picture. A group of 12 with
+cameras needs roughly 20 Mbit/s of upload, by estimate. 23 voices, 12 cameras and 72 listeners used 120-150 Mbit/s in a
+trial, and less than two processor cores. Sound alone needs very little.
+
+**If nobody hears anything**: the page says "Voice isn't working right now" when LOTS or a browser can't reach LiveKit.
+Look at `docker compose logs voice`, then at the two ports, then at `LOTS_LIVEKIT_IP`. Some offices and schools block
+everything except ordinary web pages. People there can play but not talk.
+
+LOTS never records sound or pictures, and people don't learn each other's network addresses.
+
+## 7. First admin
 
 The first person to sign in becomes the admin, so **sign in yourself before you share the address**.
 Check that you can see the Admin page. If you can't, someone was faster: stop LOTS, delete its

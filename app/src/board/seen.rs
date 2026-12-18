@@ -173,5 +173,6 @@ fn known(public: Public, own: Option<&Screen>) -> Board {
         ends_at: public.ends_at,
         managing: None,
         invited: false,
+        talking: public.talking,
     }
 }

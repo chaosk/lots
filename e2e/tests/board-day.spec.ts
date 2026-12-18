@@ -26,7 +26,6 @@ test("votes are counted, and listed in the vote history", async ({ page, address
   await openVote(page, "Ada", "Bo");
   await expect(page.getByText("Majority is 4")).toBeVisible();
   await runVote(page, [ada, bo]);
-  await expect(page.getByRole("status").filter({ hasText: "2 votes" })).toBeVisible();
   await page.getByRole("button", { name: "Close", exact: true }).click();
   // Tokens can't be pressed until it is closed for everyone.
   await expect(page.getByRole("heading", { name: "Ada nominated Bo" })).toHaveCount(0);
@@ -35,10 +34,8 @@ test("votes are counted, and listed in the vote history", async ({ page, address
   await expect(page.getByRole("button", { name: "8/8 alive" })).toBeVisible();
   await vote(page, "Cy", "Dee", [bo]);
 
-  // Breaking a usual rule takes one more tap, and closing before the hand starts takes it back.
+  // Nominating again needs no question, and closing before the hand starts takes it back.
   await nominate(page, "Ada", "Gus");
-  await expect(page.getByText("Ada has already nominated today.")).toBeVisible();
-  await page.getByRole("button", { name: "Do it anyway" }).click();
   await expect(page.getByRole("heading", { name: "Ada nominated Gus" })).toBeVisible();
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Ada nominated Gus" })).toHaveCount(0);
@@ -73,8 +70,9 @@ test("a traveller is exiled by everyone, at no cost", async ({ page, address, gu
   await markDead(page, "Ada");
   await page.getByRole("button", { name: "Go to day" }).click();
   await page.getByRole("button", { name: "Announce death: Ada" }).click();
-  const final = page.getByRole("button", { name: "Final vote of Ada" });
-  await expect(final).toHaveAttribute("aria-pressed", "true");
+  // A crossed hand on the shroud says the vote is gone.
+  const final = page.getByRole("img", { name: "Ada has used their final vote" });
+  await expect(final).toHaveCount(0);
 
   // A traveller comes in while the circle is arranged.
   await page.keyboard.press("1");
@@ -98,22 +96,33 @@ test("a traveller is exiled by everyone, at no cost", async ({ page, address, gu
   await page.getByRole("button", { name: "Votes", exact: true }).click();
   await expect(history.getByRole("row", { name: "Cy Tess Exile 2" })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(final).toHaveAttribute("aria-pressed", "true");
+  await expect(final).toHaveCount(0);
 
   await page.getByRole("button", { name: "Mark dead: Tess" }).click();
   await expect(seat(page, "Tess")).toHaveAttribute("aria-label", /, dead/);
 
   // In an ordinary vote, the dead have one vote left, and voting uses it.
   await vote(page, "Bo", "Cy", [ada]);
-  await expect(final).toHaveAttribute("aria-pressed", "false");
+  await expect(final).toBeVisible();
   await openVote(page, "Dee", "Eli");
   await page.getByRole("button", { name: "Start", exact: true }).click();
   await expect(ada.getByText("You have used your final vote")).toBeVisible();
   await expect(ada.getByRole("button", { name: "Raise hand" })).toBeDisabled();
   await page.getByRole("button", { name: "Close", exact: true }).click();
-  // The storyteller can give it back.
-  await final.click();
-  await expect(final).toHaveAttribute("aria-pressed", "true");
+  // Coming back to life gives it back; dying again, it is there to use.
+  await page.getByRole("button", { name: "Bring back to life: Ada" }).click();
+  await expect(final).toHaveCount(0);
+  await page.getByRole("button", { name: "Mark dead: Ada" }).click();
+  await expect(final).toHaveCount(0);
+  // In the town square, pressing a dead player's token takes their vote.
+  const town = page.getByRole("button", { name: "Town square" });
+  await town.click();
+  await expect(town).toHaveAttribute("aria-pressed", "true");
+  await seat(page, "Ada").click();
+  await town.click();
+  await expect(final).toBeVisible();
+  await page.getByRole("button", { name: "Bring back to life: Ada" }).click();
+  await expect(page.getByRole("button", { name: "Bring back to life: Ada" })).toHaveCount(0);
 
   // Leaving is for the arranged circle.
   await page.keyboard.press("1");

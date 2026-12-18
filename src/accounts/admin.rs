@@ -15,7 +15,7 @@ use diesel::prelude::*;
 use diesel_async::{AsyncConnection, RunQueryDsl};
 use lots_types::{
     ErrorCode, MEMBERS_PER_PAGE, Member, MemberDetails, Members, Overview, ServerSettings, Show,
-    UpdateMember,
+    UpdateMember, VoiceTraffic,
 };
 use serde::Deserialize;
 use uuid::Uuid;
@@ -172,6 +172,17 @@ pub async fn sign_out(
     }
     devices::end_every(&mut conn, id).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Nothing when there is no voice server, or it doesn't say. Only for admins, as it
+/// would tell players when others talk somewhere, such as at night.
+pub async fn voice_traffic(_: Admin, State(web): State<Web>) -> Result<Json<Option<VoiceTraffic>>> {
+    let voice = web.voice.as_ref();
+    let traffic = match voice {
+        Some(voice) => voice.traffic().await,
+        None => None,
+    };
+    Ok(Json(traffic))
 }
 
 pub async fn overview(_: Admin, State(web): State<Web>) -> Result<Json<Overview>> {

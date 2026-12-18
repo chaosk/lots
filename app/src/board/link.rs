@@ -12,13 +12,14 @@ use lots_types::ErrorCode;
 use lots_types::sessions::command::{Command, Warning};
 use lots_types::sessions::content::Content;
 use lots_types::sessions::view::View;
-use lots_types::sessions::{Asked, ChatMessage, NewMessage, Said, Talk, Told, closed};
+use lots_types::sessions::{Asked, ChatMessage, NewMessage, Said, Talk, Told, VoiceSaid, closed};
 use uuid::Uuid;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
 
 use super::clock::Clock;
 use super::seen::Seen;
+use super::voice::Placing;
 use crate::api;
 
 /// Something said without an answer for this long means that the line is dead.
@@ -84,10 +85,14 @@ pub struct Link {
     pub unsent: RwSignal<Option<(NewMessage, String)>>,
     /// Messages that players are passing to each other right now.
     pub passing: RwSignal<Vec<Passing>>,
+    /// Where this page belongs for sound, on a server with voice.
+    pub placing: RwSignal<Option<Placing>>,
     /// The time on the server, several times a second.
     pub now: RwSignal<i64>,
     /// Whether this is a copy of the board, which changes by itself and sends nothing.
     pub is_copy: bool,
+    /// How long the server last took to answer, in milliseconds.
+    pub round_trip: RwSignal<Option<i64>>,
     ahead: StoredValue<i64>,
     line: StoredValue<Line, LocalStorage>,
 }
@@ -187,7 +192,7 @@ impl Drop for Socket {
 
 fn id_of(said: &Said) -> Option<Uuid> {
     match said {
-        Said::Ping { .. } => None,
+        Said::Ping { .. } | Said::Voice(_) => None,
         Said::Asked(asked) => Some(asked.command_id),
         Said::Chat(message) => Some(message.id),
     }
@@ -219,8 +224,10 @@ impl Link {
             chat: RwSignal::new(Vec::new()),
             unsent: RwSignal::new(None),
             passing: RwSignal::new(Vec::new()),
+            placing: RwSignal::new(None),
             now: RwSignal::new(js_sys::Date::now() as i64),
             is_copy: false,
+            round_trip: RwSignal::new(None),
             ahead: StoredValue::new(0),
             line: StoredValue::new_local(Line::default()),
         };
@@ -411,8 +418,23 @@ impl Link {
                 chat.extend(messages);
             }),
             Told::Passed { from, to, length } => self.pass(from, to, length),
+            Told::Voice {
+                state,
+                here,
+                aside,
+                watch,
+            } => {
+                self.placing.set(Some(Placing {
+                    state,
+                    here,
+                    aside,
+                    watch,
+                }));
+            }
             Told::Pong { ping, now } => {
                 let here = js_sys::Date::now() as i64;
+                self.round_trip
+                    .set(Some(here - ping).filter(|took| *took >= 0));
                 let ahead = self.line.try_update_value(|line| {
                     line.answered = true;
                     line.clock.heard(ping, now, here);
@@ -596,6 +618,15 @@ impl Link {
         self.unsent.set(None);
         let id = new_id();
         self.say(Said::Chat(NewMessage { id, to, text }));
+    }
+
+    /// Says something about this page's sound. It has no answer, and is worth nothing
+    /// on the next connection.
+    pub fn say_voice(self, said: VoiceSaid) {
+        if self.state.try_get_untracked() == Some(State::Open) {
+            self.line
+                .with_value(|line| transmit(line.socket.as_ref(), &Said::Voice(said)));
+        }
     }
 
     /// Shows a message on its way from one seat to another, until it is there.

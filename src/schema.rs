@@ -137,6 +137,15 @@ diesel::table! {
 }
 
 diesel::table! {
+    pictures (account_id) {
+        account_id -> Uuid,
+        kind -> Text,
+        bytes -> Bytea,
+        changed_at -> Timestamptz,
+    }
+}
+
+diesel::table! {
     vote_settings (account_id) {
         account_id -> Uuid,
         per_seat_ms -> Int4,

@@ -654,3 +654,25 @@ fn the_example_script_has_pair_rules() {
     ];
     assert_eq!(pairs, expected);
 }
+
+#[test]
+fn a_pack_names_where_people_talk_by_day() {
+    let mut with = pack();
+    with["locations"] = json!(["The well", " The barn "]);
+    let content = read(&with, &json!(["beekeeper"])).unwrap();
+    assert_eq!(content.locations, ["The well", "The barn"]);
+    let content = read(&pack(), &json!(["beekeeper"])).unwrap();
+    assert!(
+        content.locations.is_empty(),
+        "none unless the pack has them"
+    );
+
+    let twice = pack_problems(|pack| pack["locations"] = json!(["The well", "The well"]));
+    assert_eq!(paths(&twice), ["locations[1]"]);
+    let long = pack_problems(|pack| pack["locations"] = json!(["x".repeat(41)]));
+    assert_eq!(paths(&long), ["locations[0]"]);
+    let many = pack_problems(|pack| {
+        pack["locations"] = json!((0..13).map(|n| format!("Place {n}")).collect::<Vec<_>>())
+    });
+    assert_eq!(paths(&many), ["locations"]);
+}

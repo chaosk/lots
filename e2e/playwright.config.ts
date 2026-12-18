@@ -8,6 +8,8 @@ import { defineConfig } from "@playwright/test";
 const main = "http://127.0.0.1:4100";
 // Has no Discord set up, and belongs to the admin tests, which pause sign-ups.
 const quiet = "http://127.0.0.1:4101";
+// Has voice, with the LiveKit of development.
+const voiced = "http://127.0.0.1:4102";
 // Every process reads this file, so they share the choice through the environment.
 const admin = (process.env.LOTS_E2E_ADMIN ??= `admin-${randomUUID()}@example.test`);
 
@@ -39,6 +41,10 @@ const lots = (address: string, database: string, settings: Record<string, string
     // Empty settings keep .env out of the tests.
     LOTS_DISCORD_CLIENT_ID: "",
     LOTS_DISCORD_CLIENT_SECRET: "",
+    LOTS_LIVEKIT_URL: "",
+    LOTS_LIVEKIT_API: "",
+    LOTS_LIVEKIT_KEY: "",
+    LOTS_LIVEKIT_SECRET: "",
     ...settings,
   },
 });
@@ -58,22 +64,60 @@ export default defineConfig({
     contextOptions: { reducedMotion: "reduce" },
   },
   projects: [
-    { name: "desktop", use: { browserName: "chromium", viewport: { width: 1280, height: 800 } } },
+    {
+      name: "desktop",
+      use: { browserName: "chromium", viewport: { width: 1280, height: 800 }, launchOptions: { args: ["--mute-audio"] } },
+      testIgnore: /voice\//,
+    },
     {
       name: "phone",
-      use: { browserName: "chromium", viewport: { width: 375, height: 740 }, hasTouch: true },
-      testIgnore: /admin/,
+      use: {
+        browserName: "chromium",
+        viewport: { width: 375, height: 740 },
+        hasTouch: true,
+        launchOptions: { args: ["--mute-audio"] },
+      },
+      testIgnore: [/admin/, /voice\//],
+    },
+    {
+      name: "voice",
+      // They speak with made-up microphones and cameras, which only Chromium has.
+      use: {
+        browserName: "chromium",
+        baseURL: voiced,
+        viewport: { width: 1280, height: 800 },
+        launchOptions: {
+          args: [
+            "--use-fake-device-for-media-stream",
+            "--use-fake-ui-for-media-stream",
+            // Sound goes on without the computer's own, which may be asleep.
+            "--disable-audio-output",
+            "--mute-audio",
+          ],
+        },
+      },
+      testMatch: /voice\/.*\.spec\.ts$/,
+      // Each person is a browser that sends and receives sound and pictures.
+      workers: 2,
+      timeout: 90_000,
     },
     {
       name: "webkit",
       // Recording a trace breaks the pages' security policy in WebKit.
       use: { browserName: "webkit", viewport: { width: 1180, height: 820 }, hasTouch: true, trace: "off" },
       testMatch: [/(board-.*|library)\.spec\.ts$/, remote],
+      // Several people at once in these browsers take longer than the default.
+      timeout: 60_000,
     },
     {
       name: "firefox",
-      use: { browserName: "firefox", viewport: { width: 1280, height: 800 } },
+      use: {
+        browserName: "firefox",
+        viewport: { width: 1280, height: 800 },
+        launchOptions: { firefoxUserPrefs: { "media.volume_scale": "0.0" } },
+      },
       testMatch: remote,
+      timeout: 60_000,
     },
   ],
   webServer: [
@@ -84,7 +128,13 @@ export default defineConfig({
       LOTS_DISCORD_URL: "http://127.0.0.1:4199",
     }),
     lots(quiet, "lots_e2e_quiet", {}),
+    lots(voiced, "lots_e2e_voice", {
+      LOTS_LIVEKIT_URL: "ws://127.0.0.1:7880",
+      LOTS_LIVEKIT_API: "http://127.0.0.1:7880",
+      LOTS_LIVEKIT_KEY: "lots",
+      LOTS_LIVEKIT_SECRET: "only-for-development-not-a-secret",
+    }),
   ],
 });
 
-export { admin, main, quiet };
+export { admin, main, quiet, voiced };

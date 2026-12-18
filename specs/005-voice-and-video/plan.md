@@ -14,13 +14,14 @@ pictures. The trial that the constitution requires is done, and its results are 
 
 **Language/Version**: Rust 1.100, edition 2024, and one small JavaScript adapter
 
-**Primary Dependencies**: LiveKit server 1.14; its browser library `livekit-client` 2.26, bundled with esbuild; its
-Rust library `livekit-api` 0.12. All are Apache 2.0 except esbuild, which is MIT and used only when building
+**Primary Dependencies**: LiveKit server 1.14; its browser library `livekit-client` 2.26, bundled with esbuild. Both
+are Apache 2.0 except esbuild, which is MIT and used only when building. LOTS calls LiveKit's server itself, with a few
+small requests, so it needs no library for that
 
 **Storage**: PostgreSQL: who is where, in the session's state. Sound and pictures are never stored
 
 **Testing**: `cargo test` with proptest for the core; server tests with a recorder in place of LiveKit; Playwright with
-a real LiveKit, in Chromium on the computer and in Chromium, Firefox and WebKit in a container
+a real LiveKit, in Chromium on the computer, and by hand in Firefox and WebKit in a container
 
 **Target Platform**: As in feature 003, plus LiveKit in its own container. Microphones need HTTPS outside development
 
@@ -58,7 +59,7 @@ specs/005-voice-and-video/
 ├── data-model.md
 ├── quickstart.md
 ├── contracts/voice.md
-└── tasks.md              # created by /speckit-tasks
+└── tasks.md
 ```
 
 ### Source Code (repository root)
@@ -70,7 +71,7 @@ core/src/
 src/voice/
 ├── mod.rs                # The interface, and each session's line of orders
 └── livekit.rs            # The only Rust code that knows LiveKit
-app/src/session/voice/       # Devices, conversations, cameras at seats, requests
+app/src/board/voice/         # Devices, conversations, cameras at seats, requests
 voice/                    # The JavaScript adapter, the gate and LiveKit's configuration
 tests/                    # Orders, permissions, night views
 e2e/tests/voice/          # Real LiveKit, and the night recording

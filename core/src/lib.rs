@@ -10,4 +10,5 @@ pub mod game;
 pub mod messages;
 pub mod part;
 pub mod session;
+pub mod talk;
 pub mod view;

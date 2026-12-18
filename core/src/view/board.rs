@@ -11,7 +11,7 @@ use crate::messages::Message;
 use crate::part::Part;
 use crate::session::{Access, Around, Session};
 
-use super::{Sitter, Teller};
+use super::{Sitter, Talking, Teller};
 
 /// The storyteller's board.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -71,6 +71,9 @@ pub struct Board {
     pub managing: Option<Managing>,
     /// Asked to become a storyteller, while only looking.
     pub invited: bool,
+    /// Who talks where, and what of that is this person's own.
+    #[serde(default)]
+    pub talking: Option<Talking>,
 }
 
 /// What storytellers know about the session and the people in it.
@@ -159,7 +162,7 @@ impl Session {
             size: size.map(|size| size.name.clone()),
             usual: content.setup.get(&players).cloned(),
             bluffs: game.bluffs.clone(),
-            bluffs_wanted: size.map_or(0, |size| size.bluffs),
+            bluffs_wanted: game.bluffs_in_truth(content),
             votes: game.nominations.clone(),
             marked: game.marked,
             hands: game.hands.clone(),
@@ -184,6 +187,7 @@ impl Session {
             ends_at: around.ends_at,
             managing,
             invited: false,
+            talking: None,
         }
     }
 

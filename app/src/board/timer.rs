@@ -25,6 +25,15 @@ pub fn Timer() -> impl IntoView {
         };
         (left + 999).div_euclid(1000).max(0)
     });
+    // Everyone hears it run out. Stopping it is silent.
+    Effect::new(move |before: Option<i64>| {
+        let now = left.get();
+        let running = matches!(timer.get_untracked(), game::Timer::Running { .. });
+        if before.is_some_and(|before| before > 0) && now == 0 && running {
+            super::sounds::chime();
+        }
+        now
+    });
     // Everyone sees it, and only storytellers change it.
     let time = move || {
         view! {

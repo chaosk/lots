@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use super::desk::{Desk, find};
 use super::dialogs::Ask;
-use super::faces::Printed;
+use super::faces::{Printed, on_side};
 use super::motion::last;
 
 #[component]
@@ -100,6 +100,7 @@ fn Characters(seat: Uuid) -> impl IntoView {
             }
         } else if own {
             let nobody = character.is_none();
+            desk.own_set.set_value(desk.link.now.get_untracked());
             desk.send(Command::SetOwnCharacter { character });
             if chosen.is_some() || !nobody {
                 let alignment = chosen.or(usual);
@@ -176,8 +177,12 @@ fn Characters(seat: Uuid) -> impl IntoView {
                     aria-pressed=pressed.to_string()
                     on:click=move |_| send(Some(id.clone()))
                 >
+                    // As it would look on the side chosen above.
                     <span class="disc">
-                        <Printed character/>
+                        {move || {
+                            let character = on_side(desk, &character, side.get());
+                            view! { <Printed character/> }
+                        }}
                     </span>
                     {here.then(|| view! { " " <small>"In play"</small> })}
                 </button>

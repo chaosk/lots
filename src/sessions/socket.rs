@@ -96,6 +96,7 @@ async fn exchange(web: &Web, socket: &mut WebSocket, connection: &mut Connection
                         match serde_json::from_str(&text) {
                             Ok(Said::Asked(asked)) => connection.ask(asked).await,
                             Ok(Said::Chat(message)) => connection.say(message).await,
+                            Ok(Said::Voice(said)) => connection.voice(said),
                             Ok(Said::Ping { ping }) => {
                                 let now = web.clock.now().timestamp_millis();
                                 let pong = serde_json::to_string(&Told::Pong { ping, now }).ok()?;

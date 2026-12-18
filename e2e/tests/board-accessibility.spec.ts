@@ -84,9 +84,6 @@ test.describe("at every size", () => {
     await check(page);
     await page.getByRole("button", { name: "Close", exact: true }).click();
     await nominate(page, "Ada", "Dee");
-    await expect(page.getByRole("button", { name: "Do it anyway" })).toBeVisible();
-    await check(page);
-    await page.getByRole("button", { name: "Do it anyway" }).click();
     await page.getByRole("button", { name: "Close", exact: true }).click();
     await page.getByRole("button", { name: "Votes", exact: true }).click();
     await check(page);
@@ -98,13 +95,15 @@ test.describe("at every size", () => {
     await page.getByRole("button", { name: "Reveal Bo" }).click();
     await check(page);
     await page.getByRole("button", { name: "End game" }).click();
-    await expect(page.getByRole("heading", { name: "The game has ended" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "In between games" })).toBeVisible();
     await check(page);
   });
 });
 
 test("a game is set up with only a keyboard", async ({ page, address, browserName }) => {
   test.skip(browserName === "webkit", "Safari's Tab key passes over buttons unless that is switched on");
+  // Tabbing through everything there is takes a while.
+  test.slow();
   await member(page, address);
   const press = async (name: string | RegExp) => {
     await expect(page.getByRole("button", { name, exact: typeof name === "string" })).toBeEnabled();

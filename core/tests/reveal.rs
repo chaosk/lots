@@ -2,7 +2,7 @@
 
 mod support;
 
-use lots_core::command::Command;
+use lots_core::command::{Command, Rejection};
 use lots_core::content::Side;
 use lots_core::game::Phase;
 use support::Table;
@@ -60,6 +60,19 @@ fn everyone_sees_each_step_and_nothing_early() {
             .iter()
             .all(|seat| seat.character.is_none() && !seat.dead)
     );
+}
+
+#[test]
+fn the_next_game_is_set_up_over_a_finished_reveal() {
+    let mut table = Table::by_day(8);
+    let ada = table.join_at(1, "P1");
+    table.tell(Command::StartReveal { winner: Side::Good });
+    assert_eq!(table.rejected(Command::AddEmptySeat), Rejection::RevealOpen);
+    table.tell(Command::FinishReveal);
+    // What it showed stays, and the circle can be changed for the next game.
+    table.tell(Command::AddEmptySeat);
+    assert!(table.public(ada).reveal.is_some());
+    assert_eq!(table.rejected(Command::Advance), Rejection::GameEnded);
 }
 
 #[test]

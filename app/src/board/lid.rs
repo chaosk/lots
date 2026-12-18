@@ -1,5 +1,6 @@
 //! What storytellers press on a token itself: its top for life and death, and the
-//! small mark of a dead player's final vote.
+//! mark on the shroud once a dead player's vote is gone. The town square view takes
+//! that vote.
 
 use leptos::prelude::*;
 use lots_types::sessions::command::Command;
@@ -7,7 +8,7 @@ use lots_types::sessions::content::DeadVotes;
 use lots_types::sessions::game::{Change, Phase};
 use uuid::Uuid;
 
-use super::art::{Cloth, Eye, RaisedHand};
+use super::art::{Cloth, Eye, NoHand};
 use super::desk::{Desk, find};
 
 /// How a seat is covered. It also says what is only known to storytellers.
@@ -120,33 +121,19 @@ pub fn Lid(seat: Uuid) -> impl IntoView {
     }
 }
 
-/// Whether a dead player still has a vote, where they have just one. Storytellers
-/// can switch it.
+/// On the shroud of a dead player whose one vote is gone. Storytellers press it
+/// to give the vote back.
 #[component]
 pub fn FinalVote(seat: Uuid) -> impl IntoView {
     let desk: Desk = expect_context();
     let life = life(desk, seat);
     let counts = desk.content().votes.dead == DeadVotes::Once;
-    let spent = move || life.get().spent;
-    let fixed = move || !desk.runs() || desk.ended() || desk.arranges();
-    let press = move |_| {
-        let spent = !untrack(spent);
-        desk.send(Command::SetFinalVote { seat, spent });
-    };
+    let said = move || format!("{} has used their final vote", desk.name(seat));
     view! {
-        <Show when=move || counts && life.get().dead>
-            <button
-                type="button"
-                class="final"
-                class:spent=spent
-                disabled=move || fixed() || !desk.live()
-                aria-label=move || format!("Final vote of {}", desk.name(seat))
-                aria-pressed=move || (!spent()).to_string()
-                title=move || if spent() { "Final vote used" } else { "Final vote left" }
-                on:click=press
-            >
-                <RaisedHand/>
-            </button>
+        <Show when=move || counts && life.get().dead && life.get().spent>
+            <span class="final" role="img" aria-label=said title="Final vote used">
+                <NoHand/>
+            </span>
         </Show>
     }
 }

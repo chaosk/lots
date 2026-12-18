@@ -117,8 +117,8 @@ test("a wrong number of characters isn't assigned, and the right one is", async 
   await sessionFor(page, address);
   await showTab(page, "Characters");
   await page.getByRole("button", { name: "Cook", exact: true }).click();
-  await page.getByRole("button", { name: "Assign characters" }).click();
-  await expect(page.getByText("1 character for 8 players. Choose 7 more to assign them.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Assign characters" })).toBeDisabled();
+  await expect(page.getByText("1 of 8 characters chosen.")).toBeVisible();
   await page.getByRole("button", { name: "Cook", exact: true }).click();
   await expect(page.getByText("0 of 8 characters chosen.")).toBeVisible();
 

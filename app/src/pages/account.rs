@@ -19,6 +19,7 @@ pub fn AccountPage() -> impl IntoView {
                 <h1>"Your account"</h1>
                 <ReturnTrouble/>
                 <Profile/>
+                <Picture/>
                 <Methods/>
                 <Devices/>
                 <Delete/>
@@ -92,6 +93,131 @@ fn Profile() -> impl IntoView {
     }
 }
 
+/// Shown in their square while their camera is off, and at night.
+#[component]
+fn Picture() -> impl IntoView {
+    let Person(person) = expect_context();
+    let task = Task::new();
+    let preview = RwSignal::new(None::<String>);
+    let current = Memo::new(move |_| {
+        person.with(|me| {
+            let me = me.as_ref()?;
+            Some(api::picture_path(me.id, me.picture?))
+        })
+    });
+    let shown = move || preview.get().or_else(|| current.get());
+    let changed = move |changed: Option<i64>| {
+        person.update(|me| {
+            if let Some(me) = me {
+                me.picture = changed;
+            }
+        });
+    };
+    let picked = move |event: leptos::ev::Event| {
+        #[cfg(feature = "hydrate")]
+        {
+            use leptos::web_sys::HtmlInputElement;
+            let field: HtmlInputElement = event_target(&event);
+            let Some(file) = field.files().and_then(|files| files.get(0)) else {
+                return;
+            };
+            field.set_value("");
+            leptos::task::spawn_local(async move {
+                match squared(file).await {
+                    Some((shown, bytes)) => {
+                        preview.set(Some(shown));
+                        task.run(api::set_picture(bytes), move |()| {
+                            changed(Some(js_sys::Date::now() as i64));
+                        });
+                    }
+                    None => task.refuse("That picture can't be read. Try a PNG or JPEG photo."),
+                }
+            });
+        }
+        #[cfg(not(feature = "hydrate"))]
+        let _ = (event, changed);
+    };
+    let remove = move |_| {
+        task.run(api::remove_picture(), move |()| {
+            preview.set(None);
+            changed(None);
+        });
+    };
+    view! {
+        <section class="card" aria-labelledby="picture-title">
+            <h2 id="picture-title">"Picture"</h2>
+            <p class="hint">
+                "Others see it in your square while your camera is off, and at night."
+            </p>
+            <div class="own-picture">
+                {move || match shown() {
+                    Some(src) => view! { <img src=src alt="Your picture"/> }.into_any(),
+                    None => view! { <span class="none">"No picture"</span> }.into_any(),
+                }}
+                <label class="button quiet file" class:waits=move || task.waits()>
+                    "Choose a picture"
+                    <input type="file" accept="image/*" on:change=picked/>
+                </label>
+                <Show when=move || shown().is_some()>
+                    <button type="button" class="quiet" on:click=remove disabled=move || task.waits()>
+                        "Remove it"
+                    </button>
+                </Show>
+            </div>
+            <Trouble task/>
+        </section>
+    }
+}
+
+/// The middle of a picture, small and square, as it is shown and as it is sent.
+#[cfg(feature = "hydrate")]
+async fn squared(file: leptos::web_sys::File) -> Option<(String, Vec<u8>)> {
+    use leptos::wasm_bindgen::JsCast;
+    use leptos::web_sys::{CanvasRenderingContext2d, HtmlCanvasElement, ImageBitmap};
+
+    const SIDE: u32 = 256;
+    let bitmap = window().create_image_bitmap_with_blob(&file).ok()?;
+    let bitmap: ImageBitmap = wasm_bindgen_futures::JsFuture::from(bitmap)
+        .await
+        .ok()?
+        .dyn_into()
+        .ok()?;
+    let (width, height) = (f64::from(bitmap.width()), f64::from(bitmap.height()));
+    let side = width.min(height);
+    if side < 1.0 {
+        return None;
+    }
+    let canvas: HtmlCanvasElement = document().create_element("canvas").ok()?.dyn_into().ok()?;
+    canvas.set_width(SIDE);
+    canvas.set_height(SIDE);
+    let context: CanvasRenderingContext2d = canvas.get_context("2d").ok()??.dyn_into().ok()?;
+    let square = f64::from(SIDE);
+    context
+        .draw_image_with_image_bitmap_and_sw_and_sh_and_dx_and_dy_and_dw_and_dh(
+            &bitmap,
+            (width - side) / 2.0,
+            (height - side) / 2.0,
+            side,
+            side,
+            0.0,
+            0.0,
+            square,
+            square,
+        )
+        .ok()?;
+    bitmap.close();
+    let url = canvas
+        .to_data_url_with_type_and_encoder_options("image/jpeg", &0.85.into())
+        .ok()?;
+    let encoded = url.strip_prefix("data:image/jpeg;base64,")?;
+    let binary = window().atob(encoded).ok()?;
+    let bytes = binary
+        .chars()
+        .map(|one| u8::try_from(u32::from(one)).ok())
+        .collect::<Option<_>>()?;
+    Some((url, bytes))
+}
+
 #[component]
 fn Methods() -> impl IntoView {
     let Person(person) = expect_context();
@@ -155,7 +281,6 @@ fn Methods() -> impl IntoView {
     view! {
         <section class="card" aria-labelledby="methods-title">
             <h2 id="methods-title">"Ways to sign in"</h2>
-            <p>"Only you see these."</p>
             <ul class="rows">
                 <For each=methods key=|method| method.id children=row/>
             </ul>

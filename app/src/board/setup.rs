@@ -26,7 +26,7 @@ pub fn Setup() -> impl IntoView {
             .iter()
             .any(|seat| !seat.traveller && seat.character.is_some())
     });
-    let someone = desk.part(|board| !board.sitters.is_empty());
+    let playing = desk.part(|board| board.phase != Phase::Setup);
     let size = desk.part(|board| board.size.clone());
     let too_many = move || {
         let content = desk.content();
@@ -83,23 +83,46 @@ pub fn Setup() -> impl IntoView {
         <div class="actions">
             <button
                 type="button"
-                class="quiet"
+                class="whole"
                 aria-expanded=move || picking().to_string()
                 on:click=turn
             >
                 "Choose characters"
             </button>
         </div>
-        <Assigned/>
+        <Show when=move || !playing.get()>
+            <Assigned/>
+        </Show>
         <div class="deal">
             <Tally chosen/>
-            <button type="button" on:click=deal>
-                {move || if dealt.get() { "Assign again" } else { "Assign characters" }}
+            <button
+                type="button"
+                disabled=move || {
+                    let players = players.get() as usize;
+                    players == 0 || chosen.with(Vec::len) != players
+                }
+                title=move || {
+                    let (characters, players) = (chosen.with(Vec::len), players.get() as usize);
+                    (characters != players)
+                        .then(|| format!("Choose {players} characters, one for each player"))
+                }
+                on:click=deal
+            >
+                {move || {
+                    if playing.get() {
+                        "Assign characters for a new game"
+                    } else if dealt.get() {
+                        "Assign again"
+                    } else {
+                        "Assign characters"
+                    }
+                }}
             </button>
         </div>
-        <Show when=move || someone.get()>
+        <Show when=move || playing.get()>
             <p class="note">
-                "Everyone sitting here sees their character at once. Later changes are never sent."
+                "Until then this game stays as it is. Assigning starts the next one: everyone \
+                 keeps their seat, and deaths, reminder tokens and votes go."
             </p>
         </Show>
         <PairsAmong characters=chosen/>
@@ -220,32 +243,6 @@ pub fn Picker(picking: Picking) -> impl IntoView {
 #[component]
 fn Tally(chosen: Memo<Vec<String>>) -> impl IntoView {
     let desk: Desk = expect_context();
-    let usual = desk.part(|board| board.usual.clone());
-    let counts = move || {
-        let content = desk.content();
-        let players = content.teams.iter();
-        let players = players.filter(|team| team.kind == TeamKind::Player);
-        players
-            .map(|team| {
-                let count = chosen.with(|chosen| {
-                    let of_team = |character: &&String| {
-                        content
-                            .character(character)
-                            .is_some_and(|character| character.team == team.id)
-                    };
-                    chosen.iter().filter(of_team).count()
-                });
-                let wanted = usual.with(|usual| usual.as_ref()?.get(&team.id).copied());
-                let wanted = wanted.map(|wanted| format!(" of {wanted}"));
-                view! {
-                    <li style:--team=team.color.clone()>
-                        {team.name.clone()} " "
-                        <strong>{count} {wanted}</strong>
-                    </li>
-                }
-            })
-            .collect_view()
-    };
     // The numbers can't follow an ability, so the storyteller has to.
     let changing = move || {
         let content = desk.content();
@@ -285,7 +282,6 @@ fn Tally(chosen: Memo<Vec<String>>) -> impl IntoView {
         })
     };
     view! {
-        <ul class="tally">{counts}</ul>
         <p class="warned" role="status">{unexplained}</p>
         <p class="warned" role="status">{changing}</p>
     }
@@ -540,7 +536,6 @@ fn Assigned() -> impl IntoView {
         <Show when=move || allowed.get()>
             <section>
                 <h3>"Who gets what"</h3>
-                <p class="note">"Everyone else gets one of the other characters at random."</p>
                 <ul class="pairs">
                     <For each=move || players.get() key=Clone::clone let((seat, name))>
                         <li>

@@ -409,25 +409,14 @@ pub fn MemberPage() -> impl IntoView {
     };
 
     let character = move |member: &Member| {
-        let (about, text, what, done) = if member.admin {
-            (
-                "Admins can open these pages. Someone must always be one.",
-                "Remove as admin",
-                admin(false),
-                "is no longer an admin",
-            )
+        let (text, what, done) = if member.admin {
+            ("Remove as admin", admin(false), "is no longer an admin")
         } else {
-            (
-                "Admins can block members, choose other admins and change the server's settings.",
-                "Make admin",
-                admin(true),
-                "is now an admin",
-            )
+            ("Make admin", admin(true), "is now an admin")
         };
         view! {
-            <section class="card" aria-labelledby="character-title">
-                <h2 id="character-title">"Character"</h2>
-                <p>{about}</p>
+            <section class="card" aria-labelledby="admin-title">
+                <h2 id="admin-title">"Admin"</h2>
                 <button
                     class="quiet"
                     disabled=move || task.waits()

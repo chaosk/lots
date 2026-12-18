@@ -16,6 +16,7 @@ A JSON object describing a game. See the [schema](rules-pack.schema.json) and a 
 | `sides` | no | What the two sides are called |
 | `nightSteps` | no | Night steps that are not characters |
 | `deathReminders` | no | Reminder labels offered after marking a death, such as `["Lost"]` |
+| `locations` | no | Where people can go to talk by day, such as `["The mill", "The harbour"]`. At most 12, each 1-40 characters and different. A session starts with these, and with another pack it takes that pack's. Storytellers can change them during a session |
 | `footnote` | no | One line under the list of characters, up to 200 characters, that says what a mark in their text means, such as `"* Not the first night"` |
 | `messages` | no | Night messages to start from. See [below](#night-messages) |
 | `characters` | no | Character library, written as in a [script](script.md) |

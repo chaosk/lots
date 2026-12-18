@@ -5,6 +5,7 @@ use lots_types::sessions::command::Command;
 use lots_types::sessions::content::TeamKind;
 
 use super::desk::Desk;
+use super::faces::Picture;
 
 #[component]
 pub fn Mutators() -> impl IntoView {
@@ -32,6 +33,10 @@ pub fn MutatorPicker() -> impl IntoView {
                         {characters
                             .into_iter()
                             .map(|character| {
+                                let picture = character
+                                    .image
+                                    .is_some()
+                                    .then(|| Signal::stored(Some((character.clone(), String::new()))));
                                 let id = StoredValue::new(character.id);
                                 let added = Memo::new(move |_| {
                                     id.with_value(|id| here.with(|here| here.contains(id)))
@@ -54,6 +59,14 @@ pub fn MutatorPicker() -> impl IntoView {
                                             aria-pressed=move || added.get().to_string()
                                             on:click=toggle
                                         >
+                                            {picture
+                                                .map(|character| {
+                                                    view! {
+                                                        <span class="face" aria-hidden="true">
+                                                            <Picture character/>
+                                                        </span>
+                                                    }
+                                                })}
                                             <strong>{character.name}</strong>
                                             <small>{character.ability}</small>
                                         </button>

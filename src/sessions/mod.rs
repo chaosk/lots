@@ -27,6 +27,7 @@ mod settings;
 mod socket;
 mod store;
 pub mod sweep;
+mod voices;
 
 use crate::accounts::devices::SignedIn;
 use crate::accounts::limits;
@@ -346,10 +347,11 @@ async fn choose_files(
         let saved = store::load(&mut conn, id)
             .await?
             .ok_or(ErrorCode::NotFound)?;
-        if saved.session.game.has_begun() && !asked.confirmed {
+        if saved.session.game.has_anything() && !asked.confirmed {
             return Err(ErrorCode::ConfirmFirst.into());
         }
-        let session = saved.session.start_over();
+        let mut session = saved.session.start_over();
+        session.use_locations(&files.locations);
         // Someone may be changing the circle at this moment.
         if store::replace(&mut conn, id, saved.version, &files, &session).await? {
             break;

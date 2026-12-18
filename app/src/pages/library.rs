@@ -64,7 +64,6 @@ fn Library() -> impl IntoView {
             <div class="halves">
                 <section class="card">
                     <h2>"Rules packs"</h2>
-                    <p>"A rules pack describes a game: its teams, numbers and characters."</p>
                     <List kind=Kind::Pack entries=packs packs refresh/>
                     // Not before the page works, or a picked file would go nowhere.
                     <Show when=move || packs.with(Option::is_some)>
@@ -73,7 +72,6 @@ fn Library() -> impl IntoView {
                 </section>
                 <section class="card">
                     <h2>"Scripts"</h2>
-                    <p>"A script picks the characters for one game. It is checked with a rules pack."</p>
                     <List kind=Kind::Script entries=scripts packs refresh/>
                     <Show
                         when=move || packs.with(|packs| packs.as_ref().is_some_and(|p| !p.is_empty()))

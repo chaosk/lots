@@ -12,6 +12,7 @@ use lots_core::game::{Before, Change, Marker, Phase};
 use lots_core::messages::{Block, BoardCopy, Message};
 use lots_core::part::Part;
 use lots_core::session::{Access, Session};
+use lots_core::talk::{NightChat, Request, Room, Wants};
 use proptest::prelude::*;
 use support::{TELLER, Table};
 use uuid::Uuid;
@@ -65,7 +66,9 @@ fn command(table: &Table, (what, a, b): Move) -> (Uuid, Command) {
         };
         Some((who, one.id))
     };
-    match what % 56 {
+    let talks = &table.session.talks;
+    let anyone = |n: u8| if n % 7 == 6 { TELLER } else { person(n) };
+    match what % 74 {
         0 => teller(AddEmptySeat),
         1 => teller(RemoveSeat { seat: seat(a) }),
         2 => teller(SwapSeats {
@@ -186,6 +189,25 @@ fn command(table: &Table, (what, a, b): Move) -> (Uuid, Command) {
             }
             None => teller(Advance),
         },
+        56..=59 => (person(a), AskForStoryteller),
+        60 | 61 => teller(AskToChat { person: person(a) }),
+        62..=65 => {
+            let request = talks.requests.get(b as usize % talks.requests.len().max(1));
+            let answer = AnswerRequest {
+                request: request.map_or(Uuid::nil(), |one| one.id),
+                yes: !a.is_multiple_of(4),
+            };
+            (anyone(a), answer)
+        }
+        66 => (anyone(a), LeaveNightChat),
+        67 | 68 => (person(a), InviteToChat { person: person(b) }),
+        69 => (
+            person(a),
+            GoTo {
+                to: talks.locations.get(b as usize % 4).map(|one| one.id),
+            },
+        ),
+        70 | 71 => (anyone(a), Follow { person: person(b) }),
         _ => (person(a), Sit { seat: seat(b) }),
     }
 }
@@ -222,6 +244,29 @@ fn play(luck: u64, moves: Vec<Move>, mut check: impl FnMut(&Table, &Session, Uui
     }
 }
 
+fn command_is_about_talking(command: &Command) -> bool {
+    use Command::*;
+    matches!(
+        command,
+        AskForStoryteller
+            | AskToChat { .. }
+            | LeaveNightChat
+            | InviteToChat { .. }
+            | AnswerRequest { .. }
+    )
+}
+
+/// Whether someone is in a night chat, or at either end of a request.
+fn talks_with(session: &Session, who: Uuid) -> bool {
+    let talks = &session.talks;
+    let in_one = |one: &Request| {
+        let to_them =
+            matches!(one.wants, Wants::Company { to, .. } | Wants::Player { to } if to == who);
+        one.from == who || to_them
+    };
+    talks.nights.iter().any(|chat| chat.has(who)) || talks.requests.iter().any(in_one)
+}
+
 /// People without the board.
 fn outsiders(session: &Session) -> Vec<Uuid> {
     let people = session.people.iter().filter(|(id, person)| {
@@ -256,6 +301,41 @@ fn others_messages(session: &mut Session, who: Uuid, more: bool) {
             id: Uuid::from_u128(89),
             deliveries,
             ..last
+        });
+    }
+}
+
+/// Changes every request and night chat that `who` has no part in.
+fn others_talking(session: &mut Session, who: Uuid, more: bool) {
+    let others = session.clone();
+    let talks = &mut session.talks;
+    talks.nights.retain(|chat| chat.has(who));
+    let theirs = |one: &Request| {
+        let to_them = match one.wants {
+            Wants::Company { to, .. } | Wants::Player { to } => to == who,
+            Wants::In { chat } => others.talks.places.get(&who) == Some(&chat),
+            Wants::Storyteller => false,
+        };
+        one.from == who || to_them
+    };
+    talks.requests.retain(theirs);
+    talks.following.retain(|one, _| *one == who);
+    let player = others
+        .people
+        .iter()
+        .find(|(id, person)| **id != who && matches!(person.part, Part::Player { .. }));
+    if let (true, true, Some((player, _))) = (more, others.game.is_night(), player) {
+        talks.nights.push(NightChat {
+            id: Uuid::from_u128(90),
+            player: *player,
+            tellers: BTreeSet::from([TELLER]),
+        });
+        talks.requests.push(Request {
+            id: Uuid::from_u128(91),
+            from: *player,
+            wants: Wants::Storyteller,
+            until: 0,
+            outcome: None,
         });
     }
 }
@@ -308,6 +388,7 @@ fn scrambled(table: &Table, who: Uuid, luck: u64) -> Session {
         reveal.winner = if odd(5) { Side::Good } else { Side::Evil };
     }
     others_messages(&mut session, who, odd(7));
+    others_talking(&mut session, who, odd(8));
     session.reached = odd(6).then(|| Uuid::from_u128(1)).into_iter().collect();
     session.removed = BTreeSet::from([Uuid::from_u128(77)]);
     session.owner = Uuid::from_u128(1);
@@ -346,6 +427,9 @@ proptest! {
             for who in outsiders(&table.session) {
                 let other = scrambled(table, who, luck);
                 assert_eq!(bytes(table, &table.session, who), bytes(table, &other, who));
+                // The voice server hears nothing about the circle either.
+                let circle = |session: &Session| session.rooms()[&Room::Circle].clone();
+                assert_eq!(circle(&table.session), circle(&other));
             }
         });
     }
@@ -355,8 +439,11 @@ proptest! {
         play(luck, moves, |table, before, who, command| {
             let seat = |id: &Uuid| before.game.seat(*id);
             let hidden = match command {
-                // The first time, everyone hears that the game can begin.
-                Command::Deal => before.game.before == Before::Prepared,
+                // The first time, everyone hears that the game can begin. During a
+                // game, or after it, dealing starts the next one.
+                Command::Deal => {
+                    before.game.before == Before::Prepared && before.game.phase == Phase::Setup
+                }
                 Command::ChooseCharacters { .. }
                 | Command::SetBluffs { .. }
                 | Command::AddMarker { .. }
@@ -367,7 +454,13 @@ proptest! {
                 | Command::SetOwnCharacter { .. }
                 | Command::SendMessage { .. }
                 | Command::OpenMessage { .. }
-                | Command::ReplyToMessage { .. } => true,
+                | Command::ReplyToMessage { .. }
+                | Command::AskForStoryteller
+                | Command::AskToChat { .. }
+                | Command::LeaveNightChat => true,
+                // Two who invite each other are together at once.
+                Command::InviteToChat { .. } => before.talks.places == table.session.talks.places,
+                Command::AnswerRequest { .. } => before.game.is_night(),
                 Command::SetCharacter { seat: id, .. } => {
                     !seat(id).is_some_and(|seat| seat.traveller)
                         && !table.session.game.seat(*id).is_some_and(|seat| seat.traveller)
@@ -384,6 +477,9 @@ proptest! {
                 }
                 // Every player gets their own character, and nobody else hears of it.
                 Command::Deal => matches!(before.part_of(*id), Some(Part::Player { .. })),
+                _ if command_is_about_talking(command) => {
+                    *id == who || talks_with(before, *id) || talks_with(&table.session, *id)
+                }
                 _ => *id == who,
             };
             if hidden {

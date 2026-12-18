@@ -20,8 +20,9 @@ state, except where noted. No sound or picture is ever saved.
 
 ## Location
 
-`id`, name (1-40 characters) and place in the list. At most 12. A new session has "The mill", "The orchard" and
-"The harbour". Locations stay when the next game starts.
+`id`, name (1-40 characters) and place in the list. At most 12. A session starts with the `locations` of its rules
+pack, and takes another pack's when its files change; whoever was in one goes back to the circle. Storytellers' changes
+stay when the next game starts with the same files.
 
 ## Request
 
@@ -51,7 +52,7 @@ somewhere else, or when the followed player leaves their seat or the session.
 | voice connection | memory | Which of their open pages has the sound: the one used last |
 | arrived | memory | Whether LiveKit may be told to let them speak |
 
-Whether a microphone or camera is on is known to LiveKit and the people in the conversation. Devices, volumes
+Whether a camera is on, and what a microphone sends, is known to LiveKit and the people in the conversation. Devices, volumes
 and the gate's level are kept in the browser only.
 
 ## Moving

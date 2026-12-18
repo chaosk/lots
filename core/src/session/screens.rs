@@ -158,14 +158,13 @@ impl Session {
             let there = seats.contains(seat);
             there.then_some(()).ok_or(Rejection::NoSuchSeat)
         };
-        let most = content
-            .size(self.game.players())
-            .map_or(0, |size| size.bluffs);
         let screen = self
             .screens
             .iter_mut()
             .find(|screen| screen.person == who && screen.seat == own)
             .ok_or(Rejection::NoSuchSeat)?;
+        // Their own notes, which they keep whatever they were told.
+        let most = content.most_bluffs();
         match command {
             Command::SetOwnCharacter { character } => {
                 known(character)?;

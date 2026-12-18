@@ -1,0 +1,21 @@
+# LiveKit, which carries sound and pictures. compose.yaml adds the key, the secret and
+# the address that browsers see.
+port: 7880
+rtc:
+  tcp_port: 7881
+  # One port for everyone.
+  udp_port: 7882
+  use_external_ip: false
+room:
+  # LOTS decides which conversations there are.
+  auto_create: false
+  # Nobody turns on someone else's microphone.
+  enable_remote_unmute: false
+# Whoever was sent away doesn't come back with an old pass.
+token_revocation:
+  enabled: true
+  ttl: 10m
+logging:
+  level: warn
+# Its traffic counters, for the numbers admins can turn on. Not for browsers.
+prometheus_port: 6789

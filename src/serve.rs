@@ -20,6 +20,7 @@ use crate::email::Mailer;
 use crate::error::Error;
 use crate::sessions::{self, Sessions};
 use crate::store::{self, Db};
+use crate::voice::Voice;
 
 /// What every request can reach.
 #[derive(Clone)]
@@ -30,6 +31,8 @@ pub struct Web {
     pub mailer: Mailer,
     /// `None` when it isn't set up.
     pub discord: Option<Discord>,
+    /// `None` when it isn't set up.
+    pub voice: Option<Voice>,
     pub sessions: Sessions,
 }
 
@@ -100,6 +103,7 @@ pub async fn run(pages: impl FnOnce(Web) -> Router) -> anyhow::Result<()> {
         clock,
         mailer: Mailer::smtp(&config)?,
         discord: config.discord.clone().map(Discord::new).transpose()?,
+        voice: config.voice.clone().map(Voice::new).transpose()?,
         config: Arc::new(config),
     };
     let listener = TcpListener::bind(web.config.listen).await?;

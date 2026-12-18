@@ -19,6 +19,8 @@ test("a player is told something and answers, and nobody else knows", async ({ p
   await setCharacter(page, "Ada", "Diver");
   await expect(ada.getByRole("button", { name: /^Night messages/ })).toHaveCount(0);
   const own = (await seat(ada, "Ada").getAttribute("aria-label"))!;
+  // Once a character dealt to them has finished turning in.
+  for (const one of [bo, wes]) await expect(one.locator(".flip.arrives")).toHaveCount(0);
   const before = await Promise.all([bo, wes].map((one) => one.locator(".board").innerHTML()));
 
   // A ready message knows what the board does. What is pressed is added, and what

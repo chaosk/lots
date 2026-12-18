@@ -3,17 +3,23 @@
 use leptos::prelude::*;
 use lots_types::sessions::VoteSettings;
 use lots_types::sessions::content::About;
+use lots_types::sessions::game::PACE_MS;
 
 use super::desk::Desk;
-use super::fields::{Check, Select};
+use super::fields::Check;
 use super::files::FilesPanel;
 use super::pairs::GamePairs;
 use crate::api;
 use crate::pages::{Task, Trouble};
 
+/// How long the pointer stays at each player, in words.
+fn each_player(ms: u32) -> String {
+    format!("{} s for each player", f64::from(ms) / 1000.0)
+}
+
 /// How this storyteller runs votes, in every session.
 #[component]
-fn Pace() -> impl IntoView {
+pub fn Pace() -> impl IntoView {
     let desk: Desk = expect_context();
     let pace = desk.pace;
     let task = Task::new();
@@ -23,27 +29,35 @@ fn Pace() -> impl IntoView {
         pace.set(new);
         task.run_latest(api::change_vote_settings(new), move |saved| pace.set(saved));
     };
-    let speeds = || {
-        let speeds = [500, 600, 700, 800, 1000, 1250, 1500, 2000, 3000];
-        let name = |ms: u32| format!("{} s for each player", f64::from(ms) / 1000.0);
-        speeds.map(|ms| (ms.to_string(), name(ms))).to_vec()
+    // What the slider shows while it moves; saved once it is let go.
+    let sliding = RwSignal::new(None::<u32>);
+    let speed = move || sliding.get().unwrap_or_else(|| pace.get().per_seat_ms);
+    let slide = move |event: leptos::ev::Event| {
+        sliding.set(event_target_value(&event).parse().ok());
     };
-    let set_speed = move |value: String| {
-        if let Ok(ms) = value.parse() {
+    let set_speed = move |event: leptos::ev::Event| {
+        if let Ok(ms) = event_target_value(&event).parse() {
             change(&|pace| pace.per_seat_ms = ms);
         }
+        sliding.set(None);
     };
     view! {
         <section>
             <h3>"Votes that you run"</h3>
             <div class="pairs">
-                <label>
+                <label class="speed">
                     <span>"Speed of the pointer"</span>
-                    <Select
-                        value=Signal::derive(move || pace.get().per_seat_ms.to_string())
-                        change=set_speed
-                        options=Signal::derive(speeds)
+                    <input
+                        type="range"
+                        min=PACE_MS.start().to_string()
+                        max=PACE_MS.end().to_string()
+                        step="100"
+                        aria-valuetext=move || each_player(speed())
+                        prop:value=move || speed().to_string()
+                        on:input=slide
+                        on:change=set_speed
                     />
+                    <output>{move || each_player(speed())}</output>
                 </label>
                 <label class="check">
                     <Check
@@ -91,7 +105,6 @@ pub fn Rules() -> impl IntoView {
         {listed("Extra rules", &content.extra_rules)}
         <GamePairs/>
         {listed("Not supported yet", &content.unsupported)}
-        <Pace/>
     }
     .into_any()
 }

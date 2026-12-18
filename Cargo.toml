@@ -42,6 +42,7 @@ diesel-async = { version = "0.10.0", features = ["postgres", "deadpool", "async-
 diesel_migrations = { version = "2.4", default-features = false }
 dotenvy = "0.15"
 futures-util = { version = "0.3", default-features = false }
+hmac = "0.13"
 ipnet = "2"
 lettre = { version = "0.11.26", default-features = false, features = ["builder", "hostname", "ring", "rustls-native-certs", "smtp-transport", "tokio1-rustls"] }
 lots-core = { workspace = true }

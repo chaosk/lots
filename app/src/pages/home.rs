@@ -118,7 +118,7 @@ fn CreateSession() -> impl IntoView {
             </form>
             <Trouble task/>
             <p class="note" id="code-help">
-                "Keep this code, or type your own: 4 to 40 letters, digits and hyphens."
+                "4 to 40 letters, digits and hyphens."
             </p>
         </section>
     }
@@ -154,7 +154,6 @@ fn EnterSession() -> impl IntoView {
                 <button type="submit" disabled=move || task.waits()>"Enter"</button>
             </form>
             <Trouble task/>
-            <p class="note">"You watch at first, and can sit down in any empty seat."</p>
         </section>
     }
 }

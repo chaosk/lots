@@ -111,7 +111,7 @@ test("the end is revealed one by one, and can be called off", async ({ page, add
   await page.getByRole("button", { name: "Reveal the winner" }).click();
   await expect(page.getByText("has won")).toBeVisible();
   await page.getByRole("button", { name: "End game" }).click();
-  await expect(page.getByRole("heading", { name: "The game has ended" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "In between games" })).toBeVisible();
   await expect(seat(page, "Bo")).toHaveAttribute("aria-label", `Bo, ${character}`);
 
   // The board is back as it was, to look at but not to change.

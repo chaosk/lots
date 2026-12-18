@@ -14,11 +14,12 @@ use wasm_bindgen::JsCast;
 
 use super::desk::Desk;
 use super::faces::Picture;
+use super::keys::{self, Action};
 use super::pairs::ScriptPairs;
 use super::sky::{Dusk, Sunrise};
 use super::slide::{Panel, Slides};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Sheet {
     Characters,
     FirstNight,
@@ -71,12 +72,13 @@ fn width() -> f64 {
 #[derive(Clone, Copy)]
 pub struct Sheets {
     /// One at a time.
-    right: RwSignal<Option<Sheet>>,
-    wide: RwSignal<bool>,
+    pub(super) right: RwSignal<Option<Sheet>>,
+    pub(super) wide: RwSignal<bool>,
     /// Each on its own.
     pub bluffs: RwSignal<bool>,
     pub mutators: RwSignal<bool>,
-    texts: RwSignal<bool>,
+    pub voices: RwSignal<bool>,
+    pub(super) texts: RwSignal<bool>,
 }
 
 impl Sheets {
@@ -87,6 +89,7 @@ impl Sheets {
             wide: RwSignal::new(false),
             bluffs: RwSignal::new(false),
             mutators: RwSignal::new(false),
+            voices: RwSignal::new(false),
             texts,
         }
     }
@@ -97,6 +100,7 @@ impl Sheets {
         if !has_space_for_both() {
             self.bluffs.set(false);
             self.mutators.set(false);
+            self.voices.set(false);
             self.texts.set(false);
         }
     }
@@ -138,12 +142,13 @@ impl Sheets {
         }
     }
 
-    /// Messages, the controls and a sheet leave too little for the circle unless
+    /// Messages or voices, the controls and a sheet leave too little for the circle unless
     /// the screen is wide. Opening messages then hides the controls, and opening
     /// one of the others closes the messages.
     pub fn make_space(self, controls: Memo<bool>, hide_controls: impl Fn() + 'static) {
         Effect::new(move |before: Option<bool>| {
-            let writing = self.texts.get();
+            let (texts, voices) = (self.texts.get(), self.voices.get());
+            let writing = texts || voices;
             let (controls, sheet) = (controls.get(), self.right.get().is_some());
             let most = match width() {
                 ..992.0 | 1600.0.. => 3,
@@ -154,6 +159,7 @@ impl Sheets {
                 if before == Some(false) {
                     hide_controls();
                 } else {
+                    self.voices.set(false);
                     self.texts.set(false);
                 }
             }
@@ -189,14 +195,18 @@ pub fn RightSheets() -> impl IntoView {
         desk.sheets.follow(phase);
     }
     // One key for both, so it is shown on the one that it opens now.
-    let night_key =
-        move |sheet| Signal::derive(move || (Sheet::of_phase(phase.get()) == sheet).then_some("O"));
+    let night_key = move |sheet| {
+        Signal::derive(move || {
+            let now = Sheet::of_phase(phase.get()) == sheet;
+            now.then(|| keys::hint(desk, Action::NightOrder)).flatten()
+        })
+    };
     view! {
         <div class="sheets" node_ref=all class:open=move || desk.sheets.right.get().is_some() class:wide=desk.sheets.wide>
             <div class="rail" role="group" aria-label="Sheets">
                 {has_files
                     .then(|| {
-                        view! { <SheetTab sheet=Sheet::Characters key=Signal::stored(Some("C"))/> }
+                        view! { <SheetTab sheet=Sheet::Characters key=Signal::derive(move || keys::hint(desk, Action::Script))/> }
                     })}
                 {nights
                     .then(|| {
@@ -212,9 +222,9 @@ pub fn RightSheets() -> impl IntoView {
 }
 
 #[component]
-fn SheetTab(sheet: Sheet, #[prop(optional)] key: Signal<Option<&'static str>>) -> impl IntoView {
+fn SheetTab(sheet: Sheet, #[prop(optional)] key: Signal<Option<String>>) -> impl IntoView {
     let desk: Desk = expect_context();
-    let shown = move || key.get().filter(|_| desk.shortcuts.get());
+    let shown = move || key.get();
     view! {
         <button
             type="button"

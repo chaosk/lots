@@ -66,16 +66,13 @@ test("everyone has the characters, the timer and the circle, and no night order"
   await expect(ada.locator("[data-seat]")).toHaveCount(9);
 });
 
-test("whoever sits down after assigning is sent their character by the storyteller", async ({ page, address, guest }) => {
+test("whoever sits down after assigning gets no character", async ({ page, address, guest }) => {
   const code = await sessionFor(page, address, SEATS);
   const [ada] = await sitDown(page, code, guest, ["Ada"], SEATS);
   await deal(page);
-  await expect(page.getByRole("button", { name: "Send it" })).toHaveCount(0);
   const [bo] = await sitDown(page, code, guest, ["Bo"], ["Seat 2"]);
-  await expect(page.getByText("Bo sat down after characters were assigned, and hasn't seen theirs.")).toBeVisible();
   await expect(seat(bo, "Bo")).toHaveAttribute("aria-label", "Bo, your seat");
-  await page.getByRole("button", { name: "Send it" }).click();
-  await expect(seat(bo, "Bo")).toHaveAttribute("aria-label", /^Bo, your seat, \w/);
+  await expect(page.getByText("sat down after characters were assigned")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Send it" })).toHaveCount(0);
 
   // Others in their place only if the storyteller is sure.

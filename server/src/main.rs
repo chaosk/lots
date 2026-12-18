@@ -9,7 +9,7 @@ use leptos_axum::{
 };
 use lots::accounts;
 use lots::serve::Web;
-use lots_app::{App, PageState, shell};
+use lots_app::{App, PageState, VoiceAddress, shell};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -51,12 +51,22 @@ async fn know_the_visitor(State(web): State<Web>, mut request: Request, next: Ne
     if path == "/favicon.svg" {
         return next.run(request).await;
     }
+    // What plays sound is the same for everyone, and large.
+    if matches!(path, "/voice.js" | "/voice-gate.js") {
+        let mut response = next.run(request).await;
+        response
+            .headers_mut()
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+        return response;
+    }
     match accounts::visitor(&web, request.headers()).await {
         Ok(me) => {
             request.extensions_mut().insert(PageState {
                 me,
                 discord: web.discord.is_some(),
             });
+            let voice = web.voice.as_ref().map(|voice| voice.url());
+            request.extensions_mut().insert(VoiceAddress(voice));
             let mut response = next.run(request).await;
             // Pages name the person they were drawn for.
             response

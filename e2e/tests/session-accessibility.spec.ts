@@ -1,6 +1,6 @@
 // Taking part with a keyboard, and automated checks of what players and
 // spectators see, in light and dark, on computers and phones.
-import { addReminder, nominate, sessionFor, seat, setCharacter, showTab, sitDown, startDay, startNight } from "./board";
+import { addReminder, nominate, pace, sessionFor, seat, setCharacter, sitDown, startDay, startNight } from "./board";
 import { ANSWERED, close, messages, part, ready, said, send, SENT, told, wake } from "./night";
 import { expect, expectAccessible, tabTo, test } from "./support";
 
@@ -27,9 +27,11 @@ test("what players and spectators see passes automated checks", async ({ page, a
   await expectAccessible(ada);
   await ada.keyboard.press("Escape");
 
-  await showTab(page, "Game");
-  await page.getByLabel("Speed of the pointer").selectOption("500");
-  await page.getByRole("button", { name: "Setup", exact: true }).click();
+  await pace(page, 500);
+  // Nominations are made with the controls out of the way.
+  const setup = page.getByRole("button", { name: "Setup", exact: true });
+  if ((await setup.getAttribute("aria-expanded")) === "true") await setup.click();
+  await expect(setup).toHaveAttribute("aria-expanded", "false");
   await nominate(page, "Gus", "Hal");
   await page.getByRole("button", { name: "Start", exact: true }).click();
   await page.getByRole("button", { name: "Pause", exact: true }).click();
@@ -47,12 +49,11 @@ test("what players and spectators see passes automated checks", async ({ page, a
   await page.getByRole("button", { name: "Show it" }).click();
   await expect(seat(wes, "Hal")).toHaveAttribute("aria-label", /^Hal, \w/);
   await expectAccessible(wes);
-  await page.getByRole("button", { name: "Session", exact: true }).click();
+  await page.getByRole("button", { name: /^Session,/ }).click();
   const session = page.getByRole("dialog", { name: "This session" });
-  await session.getByText("Ada", { exact: true }).click();
   await session.getByRole("button", { name: "Change the code" }).click();
   await expectAccessible(page);
-  await session.getByRole("button", { name: "Remove from the session" }).click();
+  await session.getByRole("button", { name: "Remove from the session: Ada" }).click();
   await expect(ada.getByRole("heading", { name: "You were removed from this session" })).toBeVisible();
   await expectAccessible(ada);
 });
@@ -71,7 +72,7 @@ test("someone sits down, votes and leaves with the keyboard alone", async ({ pag
   await tabTo(ada, "button", /^Raise hand$/);
   await ada.keyboard.press("Enter");
   await expect(seat(page, "Ada")).toHaveAttribute("aria-label", /, voting/);
-  await tabTo(ada, "button", "Session");
+  await tabTo(ada, "button", /^Session,/);
   await ada.keyboard.press("Enter");
   await tabTo(ada, "button", "Leave session");
   await ada.keyboard.press("Enter");
@@ -96,7 +97,8 @@ test("night messages work with a keyboard and pass automated checks", async ({ p
   await expectAccessible(page);
   await seat(page, "Dee").press("Enter");
   await part(page, "Character").press("Enter");
-  await expect(messages(page).getByRole("region", { name: "Select a character" })).toBeFocused();
+  // Its search box takes the keyboard, to type a name straight away.
+  await expect(messages(page).getByRole("searchbox", { name: "Search characters" })).toBeFocused();
   await expectAccessible(page);
   await messages(page).getByRole("button", { name: "Diver" }).press("Enter");
   await ready(page, "Show the board").press("Enter");

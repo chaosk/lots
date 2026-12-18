@@ -1,29 +1,35 @@
 //! What the seats in the circle look like, and what picking one does.
 
+use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
+
 use leptos::prelude::*;
 use leptos::web_sys::{Element, HtmlElement};
+use lots_types::sessions::Talk;
 use lots_types::sessions::command::Command;
-use lots_types::sessions::content::{Character, Side, TeamKind};
+use lots_types::sessions::content::{Character, DeadVotes, NightStep, Side, TeamKind};
 use lots_types::sessions::game::{Change, Seat};
 use lots_types::sessions::view::{Board, Sitter};
 use uuid::Uuid;
 use wasm_bindgen::JsCast;
 
-use super::art::{Cloth, Curved, Eye, Eyes, Flower, Leaf, PointingHand, RaisedHand, Skull};
+use super::art::{Curved, Eye, Flower, Icon, Leaf, NoHand, PointingHand, RaisedHand, Skull, Small};
 use super::chat::TalkTo;
 use super::circle::Circle;
 use super::compose::NameSomeone;
 use super::day::{Idle, OpenVote};
-use super::desk::{Desk, open_vote, phase_name, revealing, time, voting};
+use super::desk::{Desk, find, open_vote, phase_name, revealing, time, voting};
 use super::geometry::Landing;
 use super::lid::{FinalVote, Lid, Shroud};
-use super::motion::last;
+use super::motion::{last, linger};
 use super::night::{self, Nameable, Wakes};
 use super::reminders::{Cause, Stack, words};
 use super::reveal;
 use super::seat::{Popover, TakeAway};
 use super::seen::Kind;
+use super::sheets::Sheet;
 use super::sky::Moon;
+use super::voice::{Camera, PlateMarks, TellerCamera, TellerPlateMarks, has_pictures};
 
 #[component]
 pub fn Seats() -> impl IntoView {
@@ -43,44 +49,9 @@ pub fn Seats() -> impl IntoView {
         }
     });
     dismiss(desk);
-    let shown = move |id: Uuid| reveal::shown(&desk.board(), id);
     let watched = reveal::Watched::new(desk);
-    let pick = move |id: Uuid| {
-        // Choosing someone for a night message comes before everything else.
-        let writing = desk.letters.writing;
-        if writing.naming.get_untracked().is_some() {
-            writing.named(desk, id);
-            return;
-        }
-        if let Some(shown) = untrack(|| shown(id)) {
-            if desk.runs() && !shown {
-                desk.send(Command::RevealSeat { seat: id });
-            }
-            return;
-        }
-        // While a vote is open, there is nothing to see on a token or to do to it.
-        if untrack(|| super::desk::voting(&desk.board())) {
-            return;
-        }
-        match desk.kind {
-            Kind::Spectator if untrack(|| desk.is_free(id)) => {
-                desk.send(Command::Sit { seat: id });
-            }
-            _ => match untrack(|| desk.nominates()) {
-                Some(nominator) if nominator != id => {
-                    desk.chosen.set(None);
-                    desk.send(Command::Nominate {
-                        nominator,
-                        nominee: id,
-                    });
-                }
-                _ => {
-                    let chosen = desk.chosen;
-                    chosen.update(|chosen| *chosen = (*chosen != Some(id)).then_some(id));
-                }
-            },
-        }
-    };
+    let pick = move |id: Uuid| pick(desk, id);
+    let shown = move |id: Uuid| reveal::shown(&desk.board(), id);
     let land = move |(seat, landing): (Uuid, Landing)| {
         let order = order.get_untracked();
         desk.send(match landing {
@@ -98,6 +69,8 @@ pub fn Seats() -> impl IntoView {
             .filter(|pointing| pointing.countdown == 0)?;
         order.with(|order| order.get(pointing.turn % order.len().max(1)).copied())
     });
+    let speaking = desk.voice.speaking_seats();
+    let apart = desk.voice.apart_seats();
     let class = move |id: Uuid| {
         let board = desk.board();
         if let Some(shown) = reveal::shown(&board, id) {
@@ -114,10 +87,10 @@ pub fn Seats() -> impl IntoView {
         let mut class = String::new();
         for (name, is) in [
             ("own", own.get() == Some(id)),
-            ("guess", is_guess(desk, seat)),
-            ("free", desk.kind == Kind::Spectator && desk.is_free(id)),
+            ("free", desk.kind() == Kind::Spectator && desk.is_free(id)),
             ("locked", locked),
             ("over", vote.is_some()),
+            ("turned", desk.town.get()),
             ("aimed", aimed(desk, id)),
             ("pointed", pointed.get() == Some(id)),
             ("dead", seat.dead),
@@ -127,6 +100,8 @@ pub fn Seats() -> impl IntoView {
             ("nominee", vote.is_some_and(|vote| vote.nominee == id)),
             ("marked", board.marked == Some(id)),
             ("raising", board.hands.contains(&id)),
+            ("speaking", speaking.with(|all| all.contains(&id))),
+            ("apart", apart.with(|all| all.has(id))),
         ] {
             if is {
                 class.push_str(name);
@@ -146,12 +121,22 @@ pub fn Seats() -> impl IntoView {
         Some((place(vote.nominator)?, place(vote.nominee)?))
     });
     let revealing = desk.part(revealing);
+    let pictures = has_pictures(desk);
+    let unread = super::chat::unread_by_seat(desk);
+    let asking = desk.voice.part(|talking| {
+        let asks = talking.you.asks.iter().map(|ask| ask.from);
+        let people = &talking.people;
+        let seats = asks.filter_map(|from| people.iter().find(|one| one.id == from)?.seat);
+        seats.collect::<BTreeSet<_>>()
+    });
     let extras = move |id: Uuid| {
         view! {
             <Show when=move || !revealing.get()>
                 <Popover id/>
                 {desk.runs().then(|| view! { <Lid seat=id/> <TakeAway seat=id/> <Cause seat=id/> })}
                 <FinalVote seat=id/>
+                <Waiting seat=id unread asking/>
+                {desk.sees_all().then(|| view! { <NightNumbers seat=id/> })}
                 <Stack seat=id/>
                 <Wakes seat=id/>
                 <TalkTo seat=id/>
@@ -169,12 +154,14 @@ pub fn Seats() -> impl IntoView {
             label
             name=move |id| desk.name(id)
             class
+            loud=move |id| desk.voice.loudness(desk.voice.sitter(id))
             chosen=desk.chosen
             extras=Callback::new(extras)
             hand=desk.swept
             parties
             passing=desk.link.passing
             measured=desk.token
+            pictures
         >
             <Middle/>
         </Circle>
@@ -187,10 +174,14 @@ pub fn Tellers() -> impl IntoView {
     let desk: Desk = expect_context();
     let tellers = desk.part(|board| board.storytellers.clone());
     let each = move || {
-        let names = tellers.get().into_iter().map(|teller| teller.name);
-        names.enumerate().collect::<Vec<_>>()
+        let names = tellers.get().into_iter();
+        names
+            .map(|teller| (teller.id, teller.name))
+            .collect::<Vec<_>>()
     };
-    let away = move |at: usize| tellers.with(|all| all.get(at).is_some_and(|one| one.away));
+    let away = move |id: Uuid| tellers.with(|all| all.iter().any(|one| one.id == id && one.away));
+    let hands = desk.part(|board| board.hands.clone());
+    let apart = desk.voice.apart();
     view! {
         <Show when=move || tellers.with(|all| !all.is_empty())>
             <ul
@@ -198,16 +189,22 @@ pub fn Tellers() -> impl IntoView {
                 aria-label="Storytellers"
                 style:--token=move || format!("{:.1}px", desk.token.get())
             >
-                <For each=each key=|(at, name)| (*at, name.clone()) let:((at, name))>
-                    <li>
-                        <span class="teller-disc">
-                            <Eyes/>
+                <For each=each key=Clone::clone let:((id, name))>
+                    <li class:apart=move || apart.with(|apart| apart.contains(&id))>
+                        <TellerCamera teller=id/>
+                        <span class="player">
+                            <span>{name.clone()}</span>
+                            <TellerPlateMarks teller=id/>
                         </span>
-                        <span class="player">{name}</span>
-                        <Show when=move || away(at)>
+                        <Show when=move || away(id)>
                             <span class="tag presence">{DISCONNECTED}</span>
                         </Show>
-                        <TalkTo/>
+                        <Show when=move || hands.with(|hands| hands.contains(&id))>
+                            <span class="hand-up" role="img" aria-label=format!("{name} has a hand up")>
+                                <RaisedHand/>
+                            </span>
+                        </Show>
+                        <TalkTo teller=id/>
                     </li>
                 </For>
             </ul>
@@ -216,6 +213,58 @@ pub fn Tellers() -> impl IntoView {
 }
 
 /// Whether a press on this seat nominates its player.
+/// What pressing a seat's token does, wherever that token is.
+pub fn pick(desk: Desk, id: Uuid) {
+    let shown = |id: Uuid| reveal::shown(&desk.board(), id);
+    // Choosing someone for a night message comes before everything else.
+    let writing = desk.letters.writing;
+    if writing.naming.get_untracked().is_some() {
+        writing.named(desk, id);
+        return;
+    }
+    if let Some(shown) = untrack(|| shown(id)) {
+        if desk.runs() && !shown {
+            desk.send(Command::RevealSeat { seat: id });
+        }
+        return;
+    }
+    // In the town square, a storyteller takes a dead player's one vote, or gives
+    // it back, during a vote too.
+    if untrack(|| desk.town.get() && desk.runs())
+        && desk.content().votes.dead == DeadVotes::Once
+        && let Some((true, spent)) =
+            untrack(|| find(&desk.board(), id).map(|seat| (seat.dead, seat.final_vote_spent)))
+    {
+        desk.send(Command::SetFinalVote {
+            seat: id,
+            spent: !spent,
+        });
+        return;
+    }
+    // While a vote is open, there is nothing else to see on a token or to do to it.
+    if untrack(|| super::desk::voting(&desk.board())) {
+        return;
+    }
+    match desk.kind() {
+        Kind::Spectator if untrack(|| desk.is_free(id)) => {
+            desk.send(Command::Sit { seat: id });
+        }
+        _ => match untrack(|| desk.nominates()) {
+            Some(nominator) if nominator != id => {
+                desk.chosen.set(None);
+                desk.send(Command::Nominate {
+                    nominator,
+                    nominee: id,
+                });
+            }
+            _ => {
+                let chosen = desk.chosen;
+                chosen.update(|chosen| *chosen = (*chosen != Some(id)).then_some(id));
+            }
+        },
+    }
+}
+
 fn aimed(desk: Desk, id: Uuid) -> bool {
     desk.nominates().is_some_and(|who| who != id)
 }
@@ -277,9 +326,6 @@ fn describe(desk: Desk, id: Uuid) -> String {
         said.push("your seat".into());
     }
     match &seat.character {
-        Some(character) if is_guess(desk, seat) => {
-            said.push(format!("maybe {}", desk.character_name(character)));
-        }
         Some(character) => said.push(desk.character_name(character)),
         None if seat.traveller => said.push("traveller".into()),
         // Others know that they don't know.
@@ -321,32 +367,20 @@ fn describe(desk: Desk, id: Uuid) -> String {
 /// Below the name of someone who has a part here but no connection.
 const DISCONNECTED: &str = "Disconnected";
 
+/// Below the name of a seat nobody sits in. Its camera square shows that already.
+const EMPTY: &str = "Empty";
+
 /// Who is there, when that matters. At a table nobody sits in the app, so the
 /// storyteller sees it only once someone does.
 fn presence(desk: Desk, id: Uuid) -> Option<&'static str> {
     let board = desk.board();
     match board.sitters.get(&id) {
-        _ if desk.kind == Kind::Spectator && desk.is_free(id) => Some("Sit here"),
+        _ if desk.kind() == Kind::Spectator && desk.is_free(id) => Some("Sit here"),
         Some(Sitter::Away { .. }) => Some(DISCONNECTED),
         Some(Sitter::Here) => None,
         None | Some(Sitter::Nobody) if desk.sees_all() && board.sitters.is_empty() => None,
-        None | Some(Sitter::Nobody) => Some("Empty"),
+        None | Some(Sitter::Nobody) => Some(EMPTY),
     }
-}
-
-/// Whether a character is only what this player thinks.
-fn is_guess(desk: Desk, seat: &Seat) -> bool {
-    let shown = |board: &Board| {
-        let reveal = board.reveal.as_ref();
-        reveal.is_some_and(|reveal| reveal.seats.contains(&seat.id))
-    };
-    let own = || {
-        desk.you()
-            .own
-            .as_ref()
-            .is_some_and(|own| own.seat == seat.id)
-    };
-    desk.plays() && !seat.traveller && seat.character.is_some() && !own() && !shown(&desk.board())
 }
 
 /// Worth a word only when the character alone would suggest otherwise.
@@ -356,6 +390,126 @@ fn is_guess(desk: Desk, seat: &Seat) -> bool {
 struct Looks {
     character: lots_types::sessions::content::Character,
     color: String,
+}
+
+/// On a seat whose player waits for this person: they asked to talk, or wrote
+/// something not yet read. Pressing the letter opens it.
+#[component]
+fn Waiting(
+    seat: Uuid,
+    unread: Memo<BTreeMap<Uuid, (usize, Talk)>>,
+    asking: Memo<BTreeSet<Uuid>>,
+) -> impl IntoView {
+    let desk: Desk = expect_context();
+    let letters = Memo::new(move |_| unread.with(|all| all.get(&seat).copied()));
+    let asks = Memo::new(move |_| asking.with(|all| all.contains(&seat)));
+    view! {
+        <span class="waiting">
+            <Show when=move || asks.get()>
+                <span
+                    class="notice asks"
+                    role="img"
+                    aria-label=move || format!("{} asks to talk with you", desk.name(seat))
+                    title="Asks to talk with you"
+                >
+                    <Small icon=Icon::Bubble/>
+                </span>
+            </Show>
+            {move || {
+                letters
+                    .get()
+                    .map(|(count, talk)| {
+                        let new = if count == 1 { "message" } else { "messages" };
+                        view! {
+                            <button
+                                type="button"
+                                class="notice letters"
+                                aria-label=format!("{count} new {new} from {}", desk.name(seat))
+                                title="New messages. Press to read them"
+                                on:click=move |_| super::chat::open_talk(desk, talk)
+                            >
+                                <Small icon=Icon::Envelope/>
+                                <span class="count-of">{count}</span>
+                            </button>
+                        }
+                    })
+            }}
+        </span>
+    }
+}
+
+/// Where each character in play wakes in a night's order, from 1.
+fn night_ranks(board: &Board, steps: &[NightStep]) -> BTreeMap<String, usize> {
+    let held: BTreeSet<&String> = board
+        .seats
+        .iter()
+        .filter_map(|seat| seat.character.as_ref())
+        .collect();
+    let mut ranks = BTreeMap::new();
+    let waking = steps
+        .iter()
+        .filter(|step| step.character && held.contains(&step.id));
+    for step in waking {
+        let next = ranks.len() + 1;
+        ranks.entry(step.id.clone()).or_insert(next);
+    }
+    ranks
+}
+
+/// For storytellers who want them: when this seat's character wakes, on the left
+/// for the first night and on the right for the others. The night that isn't next
+/// is dimmed.
+#[component]
+fn NightNumbers(seat: Uuid) -> impl IntoView {
+    let desk: Desk = expect_context();
+    let numbers = Memo::new(move |_| {
+        if !desk.night_numbers.get() {
+            return None;
+        }
+        let board = desk.board();
+        let content = desk.content();
+        let character = find(&board, seat)?.character.clone()?;
+        let first = night_ranks(&board, &content.first_night)
+            .get(&character)
+            .copied();
+        let other = night_ranks(&board, &content.other_night)
+            .get(&character)
+            .copied();
+        let first_next = Sheet::of_phase(board.phase) == Sheet::FirstNight;
+        (first.is_some() || other.is_some()).then_some((first, other, first_next))
+    });
+    move || {
+        numbers.get().map(|(first, other, first_next)| {
+            view! {
+                {first
+                    .map(|number| {
+                        view! {
+                            <span
+                                class="night-number first"
+                                class:later=!first_next
+                                title=format!("Wakes {number} on the first night")
+                                aria-hidden="true"
+                            >
+                                {number}
+                            </span>
+                        }
+                    })}
+                {other
+                    .map(|number| {
+                        view! {
+                            <span
+                                class="night-number other"
+                                class:later=first_next
+                                title=format!("Wakes {number} on other nights")
+                                aria-hidden="true"
+                            >
+                                {number}
+                            </span>
+                        }
+                    })}
+            }
+        })
+    }
 }
 
 /// What the leaves around a token say about its character.
@@ -425,16 +579,28 @@ fn Leaves(leaves: Said) -> impl IntoView {
 fn looks(desk: Desk, seat: &Seat) -> Option<Looks> {
     let content = desk.content();
     let id = seat.character.as_ref()?;
-    let mut character = content.character(id)?.clone();
+    let character = content.character(id)?;
+    let team = content.team_of(id);
+    Some(Looks {
+        character: on_side(desk, character, seat.alignment),
+        color: team.map(|team| team.color.clone()).unwrap_or_default(),
+    })
+}
+
+/// A character with the picture for a side, if it has one.
+pub fn on_side(desk: Desk, character: &Character, side: Option<Side>) -> Character {
+    let content = desk.content();
+    let mut character = character.clone();
+    let id = &character.id;
     let team = content.team_of(id);
     let traveller = team.is_some_and(|team| team.kind == TeamKind::Traveller);
     let usual = content.side_of(id);
     // A traveller's pictures are its own and then one for each side. Anyone
     // else's are their side's and then the other side's.
     let side = if traveller {
-        seat.alignment
+        side
     } else {
-        seat.alignment.filter(|side| Some(*side) != usual)
+        side.filter(|side| Some(*side) != usual)
     };
     let picture = match (traveller, side) {
         (true, Some(Side::Good)) | (false, Some(_)) => 1,
@@ -444,10 +610,7 @@ fn looks(desk: Desk, seat: &Seat) -> Option<Looks> {
     if let Some(link) = character.images.get(picture) {
         character.image = Some(link.clone());
     }
-    Some(Looks {
-        character,
-        color: team.map(|team| team.color.clone()).unwrap_or_default(),
-    })
+    character
 }
 
 pub fn unusual_side(desk: Desk, seat: &Seat) -> Option<Side> {
@@ -489,8 +652,11 @@ fn Face(id: Uuid) -> impl IntoView {
     };
     let pronouns = desk.part(move |board| board.pronouns.get(&id).cloned());
     let marked = desk.part(move |board| board.marked == Some(id));
+    // It goes the way it came, when the mark is taken away.
+    let skull = linger(Signal::derive(move || marked.get()));
     let hand = desk.part(move |board| !revealing(board) && board.hands.contains(&id));
     let aimed = Memo::new(move |_| aimed(desk, id));
+    let pictures = has_pictures(desk);
     let good = move || {
         let seat = seat.get();
         let side = seat.and_then(|seat| {
@@ -499,11 +665,33 @@ fn Face(id: Uuid) -> impl IntoView {
         });
         side != Some(Side::Evil)
     };
+    // A player's own character spins in when it is dealt: not when the page opens,
+    // and not when they set it themselves.
+    let own = desk.own_seat();
+    let arrives = RwSignal::new(false);
+    // Whether it had a character, and was this person's seat, last time.
+    let had = StoredValue::new(None::<(bool, bool)>);
+    Effect::new(move |_| {
+        let has = character.with(Option::is_some);
+        let mine = own.get() == Some(id);
+        let before = had.get_value();
+        had.set_value(Some((has, mine)));
+        let theirs = desk.link.now.get_untracked() - desk.own_set.get_value() < 5_000;
+        // Sitting down again shows what was there; only a new one spins.
+        if has && before == Some((false, true)) && mine && !desk.runs() && !theirs {
+            arrives.set(true);
+            set_timeout(
+                move || _ = arrives.try_set(false),
+                Duration::from_millis(2000),
+            );
+        }
+    });
     view! {
+        {(!desk.link.is_copy).then(|| view! { <Camera seat=id/> })}
         <Show when=move || shown.get() == Some(true)>
             <span class="flare" class:good=good class:evil=move || !good()></span>
         </Show>
-        <span class="flip">
+        <span class="flip" class:arrives=move || arrives.get()>
             <span class="front">
                 <span class="disc" style:--team=color>
                     <Design character title=Signal::derive(title)/>
@@ -523,10 +711,11 @@ fn Face(id: Uuid) -> impl IntoView {
                 <PointingHand/>
             </span>
         </Show>
-        <Plate name=Signal::derive(move || desk.name(id)) pronouns>
+        <Plate name=Signal::derive(move || desk.name(id)) pronouns seat=id>
             {move || {
                 presence(desk, id)
                     .filter(|_| shown.get().is_none())
+                    .filter(|presence| *presence != EMPTY || !pictures.get())
                     .map(|presence| view! { <span class="tag presence">{presence}</span> })
             }}
             {move || {
@@ -535,15 +724,49 @@ fn Face(id: Uuid) -> impl IntoView {
                     .map(|played| view! { <span class="tag played">{format!("Played as {played}")}</span> })
             }}
         </Plate>
-        <Show when=move || marked.get()>
-            <span class="skull">
+        <Show when=move || skull.get()>
+            <span class="skull" class:going=move || !marked.get()>
                 <Skull/>
             </span>
         </Show>
+        <VoteMark id/>
         <Show when=move || hand.get()>
             <span class="hand-up">
                 <RaisedHand/>
             </span>
+        </Show>
+    }
+}
+
+/// How someone has voted, or whether they still may, during a vote.
+fn choice(desk: Desk, id: Uuid) -> Option<Choice> {
+    let board = desk.board();
+    let vote = open_vote(&board)?;
+    let passed = vote.pointer.as_ref().filter(|one| one.is_locked(id));
+    Some(match passed {
+        Some(pointer) => Choice::Passed(pointer.count_at(id, &vote.voters)),
+        None if vote.voters.contains(&id) => Choice::Raised,
+        None => Choice::Waits,
+    })
+}
+
+fn chose(choice: Choice) -> AnyView {
+    match choice {
+        Choice::Waits => ().into_any(),
+        Choice::Raised => view! { <span class="raised"><RaisedHand/></span> }.into_any(),
+        Choice::Passed(None) => view! { <span class="count none">"×"</span> }.into_any(),
+        Choice::Passed(Some(count)) => view! { <span class="count">{count}</span> }.into_any(),
+    }
+}
+
+/// Over the token's face during a vote: a raised hand, and then the count.
+#[component]
+fn VoteMark(id: Uuid) -> impl IntoView {
+    let desk: Desk = expect_context();
+    let choice = Memo::new(move |_| choice(desk, id));
+    view! {
+        <Show when=move || matches!(choice.get(), Some(Choice::Raised | Choice::Passed(_)))>
+            <span class="vote-mark" aria-hidden="true">{move || choice.get().map(chose)}</span>
         </Show>
     }
 }
@@ -574,6 +797,58 @@ fn Design(
         >
             {title}
         </span>
+    }
+}
+
+/// A seat's token on its own, beside a camera: as this person sees it, with its
+/// reminder tokens, and pressed the way it is in the circle. Nothing in the final
+/// reveal until it is shown.
+#[component]
+pub fn TokenOf(seat: Uuid) -> impl IntoView {
+    let desk: Desk = expect_context();
+    let id = seat;
+    let seat = desk.seat(id);
+    let shown = desk.part(move |board| reveal::shown(board, id));
+    let dead = desk.part(move |board| find(board, id).is_some_and(|seat| seat.dead));
+    let traveller = desk.part(move |board| find(board, id).is_some_and(|seat| seat.traveller));
+    let looks = Memo::new(move |_| looks(desk, &seat.get()?));
+    let character = Memo::new(move |_| looks.get().map(|looks| (looks.character, looks.color)));
+    let title = move || match (character.get(), seat.get()) {
+        (Some((character, _)), _) => character.name,
+        (None, Some(seat)) if seat.traveller => "Traveller".into(),
+        _ => String::new(),
+    };
+    let chosen = Memo::new(move |_| desk.chosen.get() == Some(id));
+    view! {
+        <Show when=move || shown.get() != Some(false)>
+            <div
+                class="seat beside"
+                class:chosen=chosen
+                class:dead=dead
+                class:traveller=traveller
+            >
+                <button
+                    type="button"
+                    class="token"
+                    aria-label=move || describe(desk, id)
+                    aria-pressed=move || chosen.get().to_string()
+                    on:click=move |_| pick(desk, id)
+                >
+                    <span class="flip">
+                        <span class="front">
+                            <span class="disc" style:--team=move || character.get().map(|(_, color)| color)>
+                                <Design character title=Signal::derive(title)/>
+                            </span>
+                            <Shroud seat=id announced=Signal::derive(move || shown.get().is_some())/>
+                        </span>
+                    </span>
+                </button>
+                <Show when=move || shown.get().is_none()>
+                    <Stack seat=id/>
+                    <Popover id beside=true/>
+                </Show>
+            </div>
+        </Show>
     }
 }
 
@@ -608,50 +883,54 @@ enum Choice {
 #[component]
 fn Back(id: Uuid) -> impl IntoView {
     let desk: Desk = expect_context();
+    // The mark goes under the vote on this side, so the hand stays on top.
+    let marked = desk.part(move |board| board.marked == Some(id));
     // It stays the same while the token turns back.
     let says = last(move || {
         let board = desk.board();
         if reveal::shown(&board, id).is_some() {
             return Some(Reverse::Empty);
         }
-        let vote = open_vote(&board)?;
         let votes = desk.content().votes;
         let seat = board.seats.iter().find(|seat| seat.id == id)?;
-        let passed = vote.pointer.as_ref().filter(|one| one.is_locked(id));
         Some(Reverse::Vote {
             dead: seat.dead,
             may_vote: votes.may_vote(seat.dead, seat.final_vote_spent),
-            choice: match passed {
-                Some(pointer) => Choice::Passed(pointer.count_at(id, &vote.voters)),
-                None if vote.voters.contains(&id) => Choice::Raised,
-                None => Choice::Waits,
-            },
+            choice: choice(desk, id).unwrap_or(Choice::Waits),
         })
     });
+    // What pressing it would do, shown while the pointer is over it.
+    let takes = move || desk.runs() && desk.content().votes.dead == DeadVotes::Once;
     view! {
         <span
             class="reverse"
             class:blank=move || says.get() == Some(Reverse::Empty)
+            class:dead=move || matches!(says.get(), Some(Reverse::Vote { dead: true, .. }))
             aria-hidden="true"
         >
             {move || match says.get()? {
                 Reverse::Empty => None,
                 Reverse::Vote { dead, may_vote, choice } => {
-                    let choice = match choice {
-                        Choice::Waits => ().into_any(),
-                        Choice::Raised => view! { <span class="raised"><RaisedHand/></span> }.into_any(),
-                        Choice::Passed(None) => view! { <span class="count none">"×"</span> }.into_any(),
-                        Choice::Passed(Some(count)) => {
-                            view! { <span class="count">{count}</span> }.into_any()
+                    let choice = chose(choice);
+                    let instead = (dead && takes()).then(|| {
+                        if may_vote {
+                            view! { <span class="final instead gone"><NoHand/></span> }.into_any()
+                        } else {
+                            view! { <span class="final instead"><RaisedHand/></span> }.into_any()
                         }
-                    };
+                    });
                     Some(
                         view! {
-                            {dead.then(|| view! { <span class="shroud on"><Cloth/></span> })}
-                            {(dead && may_vote)
+                            {dead
                                 .then(|| {
-                                    view! { <span class="final"><RaisedHand/></span> }
+                                    if may_vote {
+                                        view! { <span class="final"><RaisedHand/></span> }.into_any()
+                                    } else {
+                                        view! { <span class="final gone"><NoHand/></span> }.into_any()
+                                    }
                                 })}
+                            {instead}
+                            {marked.get().then(|| view! { <span class="skull"><Skull/></span> })}
                             {choice}
                         }
                             .into_any(),
@@ -667,6 +946,7 @@ fn Back(id: Uuid) -> impl IntoView {
 pub fn Plate(
     #[prop(into)] name: Signal<String>,
     #[prop(into)] pronouns: Signal<Option<String>>,
+    #[prop(optional)] seat: Option<Uuid>,
     #[prop(optional)] children: Option<Children>,
 ) -> impl IntoView {
     view! {
@@ -674,6 +954,7 @@ pub fn Plate(
             <span class="player">
                 <span>{name}</span>
                 {move || pronouns.get().map(|theirs| view! { <small>{theirs}</small> })}
+                {seat.map(|seat| view! { <PlateMarks seat/> })}
             </span>
             {children.map(|children| children())}
         </span>
@@ -697,11 +978,14 @@ pub fn Picture(#[prop(into)] character: Signal<Option<(Character, String)>>) -> 
             let (character, _) = character.as_ref()?;
             // Only the script's pictures are here already. Asking for another one
             // would tell its site something about this game. Everyone knows
-            // which traveller someone is anyway.
-            let traveller = desk.is_some_and(|desk| {
-                desk.content().kind_of(&character.id) == Some(TeamKind::Traveller)
+            // which traveller someone is anyway, and which mutators are about.
+            let public = desk.is_some_and(|desk| {
+                matches!(
+                    desk.content().kind_of(&character.id),
+                    Some(TeamKind::Traveller | TeamKind::Mutator)
+                )
             });
-            let safe = sees_all || character.on_script || traveller;
+            let safe = sees_all || character.on_script || public;
             character.image.clone().filter(|_| safe)
         })?;
         (failed.get().as_ref() != Some(&link)).then_some(link)
@@ -765,11 +1049,6 @@ fn Size() -> impl IntoView {
     view! {
         <strong>{players}</strong>
         <span>{size}</span>
-        <Show when=move || { all.get() > 1 }>
-            <small>
-                "Drop a seat on the top of another to sit after it, or on its bottom to swap"
-            </small>
-        </Show>
     }
 }
 

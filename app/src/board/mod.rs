@@ -18,6 +18,7 @@ mod fields;
 mod files;
 mod geometry;
 mod history;
+mod kept_open;
 mod keys;
 mod lid;
 mod link;
@@ -35,13 +36,17 @@ mod reveal;
 mod rules;
 mod seat;
 mod seen;
+mod settings;
 mod setup;
 mod sheets;
 mod sky;
 mod slide;
+mod sounds;
 mod timer;
 mod trays;
+mod voice;
 
+use art::{Icon, Small};
 use desk::{Desk, Picking, Tab, phase_name};
 use leptos::html::{Aside, Section};
 use leptos::prelude::*;
@@ -50,16 +55,26 @@ use leptos_meta::Title;
 use link::{Link, State};
 use lots_types::sessions::command::Command;
 use lots_types::sessions::game::Phase;
+use lots_types::sessions::view::Sitter;
 use seen::Kind;
 use slide::{Panel, Slides};
+use voice::Voice;
 use wasm_bindgen::JsCast;
 
 /// A session, from connecting to it until it is gone.
 #[component]
 pub fn Session(code: String) -> impl IntoView {
     let link = Link::open(code);
+    // It stays connected while boards come and go.
+    let voice = Voice::new(link);
     let kind = Memo::new(move |_| link.seen.with(|seen| Some(seen.as_ref()?.you.kind)));
     let ready = Memo::new(move |_| kind.get().is_some());
+    let group = Memo::new(move |_| {
+        kind.get().map(|kind| match kind {
+            Kind::Spectator => Kind::Player,
+            other => other,
+        })
+    });
     let out = Memo::new(move |_| link.state.get() == State::Out);
     move || {
         // Other files mean another board, with nothing kept from the last one.
@@ -69,11 +84,16 @@ pub fn Session(code: String) -> impl IntoView {
         } else if ready.get() {
             view! {
                 <Pictures link/>
-                {move || kind.get().map(|kind| view! { <Board link kind/> })}
+                {move || {
+                    // Only seeing everything, or not, makes another board.
+                    let sees = group.get()?;
+                    let kind = Signal::derive(move || kind.get().unwrap_or(sees));
+                    Some(view! { <Board link voice kind/> })
+                }}
             }
             .into_any()
         } else {
-            view! { <p class="opening" role="status">"Opening the session…"</p> }.into_any()
+            view! { <crate::pages::session::Opening/> }.into_any()
         }
     }
 }
@@ -100,12 +120,13 @@ fn Pictures(link: Link) -> impl IntoView {
 }
 
 #[component]
-fn Board(link: Link, kind: Kind) -> impl IntoView {
-    let desk = Desk::new(link, kind);
+fn Board(link: Link, voice: Voice, kind: Signal<Kind>) -> impl IntoView {
+    let desk = Desk::new(link, voice, kind);
     provide_context(desk);
     provide_context(Slides::new());
     provide_context(seat::Phone::watch());
     keys::follow(desk);
+    sounds::follow_votes(desk);
     // The controls are for setting up. Once the game starts, they make way.
     let phase = desk.phase();
     let follow = move |phase| match phase {
@@ -146,10 +167,12 @@ fn Board(link: Link, kind: Kind) -> impl IntoView {
             <reminders::Choosing/>
             <characters::ChangeCharacter/>
             {desk.sees_all().then(|| view! { <night::Waking/> })}
-            {desk.plays().then(|| view! { <received::Reading/> })}
-            <keys::Help/>
+            {move || desk.plays().then(|| view! { <received::Reading/> })}
+            <settings::Settings/>
             <about::About/>
             <reveal::Ending/>
+            <voice::Check/>
+            <voice::Numbers/>
         </div>
     }
 }
@@ -227,6 +250,7 @@ fn Table() -> impl IntoView {
         <div class="notices">
             <Refused/>
             <notices::Notices/>
+            <voice::Asks/>
         </div>
         <section
             class="stage"
@@ -242,6 +266,7 @@ fn Table() -> impl IntoView {
                     {move || picked.get().map(|picking| view! { <setup::Picker picking/> })}
                 </div>
             </Show>
+            <voice::Gallery/>
             <faces::Standing/>
         </section>
         <sheets::RightSheets/>
@@ -253,6 +278,39 @@ fn Table() -> impl IntoView {
 fn has_keyboard() -> bool {
     let fine = window().match_media("(hover: hover) and (pointer: fine)");
     fine.ok().flatten().is_some_and(|query| query.matches())
+}
+
+/// The session's details, with how many people are connected to it.
+#[component]
+fn SessionButton() -> impl IntoView {
+    let desk: Desk = expect_context();
+    let here = desk.part(|board| {
+        let tellers = board.storytellers.iter().filter(|one| !one.away).count();
+        let sitting = board.sitters.values();
+        let players = sitting.filter(|one| matches!(one, Sitter::Here)).count();
+        tellers + players + board.spectators as usize
+    });
+    view! {
+        <button
+            type="button"
+            class="quiet people-here"
+            title="The session and who is in it"
+            aria-keyshortcuts=move || keys::hint(desk, keys::Action::Session)
+            on:click=move |_| desk.about.set(true)
+        >
+            <Small icon=Icon::Person/>
+            // Named by what it shows, so that the name has the number in it as seen.
+            <span class="unseen">"Session, "</span>
+            <span>{here}</span>
+            <span class="unseen">
+                {move || if here.get() == 1 { " person here" } else { " people here" }}
+            </span>
+            {move || {
+                keys::hint(desk, keys::Action::Session)
+                    .map(|key| view! { <kbd aria-hidden="true">{key}</kbd> })
+            }}
+        </button>
+    }
 }
 
 /// The button that opens the controls.
@@ -285,25 +343,35 @@ fn Bar(children: Children) -> impl IntoView {
                     }
                 })}
             <fieldset disabled=move || !desk.live()>{children()}</fieldset>
+            // Beside the timer, which often says it is time.
+            <voice::CallBack/>
             <div class="session">
-                {desk.plays().then(|| view! { <day::AskToSpeak/> <received::Again/> })}
-                <button type="button" class="quiet" on:click=move |_| desk.about.set(true)>
-                    "Session"
-                    <Show when=move || desk.shortcuts.get()>
-                        <kbd aria-hidden="true">"L"</kbd>
-                    </Show>
-                </button>
+                {move || desk.plays().then(|| view! { <received::Again/> })}
                 <button
                     type="button"
-                    class="quiet"
-                    aria-label="Keyboard shortcuts"
-                    title="Keyboard shortcuts"
-                    on:click=move |_| desk.help.set(true)
+                    class="quiet town"
+                    aria-pressed=move || desk.town.get().to_string()
+                    aria-keyshortcuts=move || keys::hint(desk, keys::Action::Town)
+                    title="Every token turned over: who lives, and who still has a vote"
+                    on:click=move |_| desk.town.update(|town| *town = !*town)
                 >
-                    "?"
-                    <Show when=move || desk.shortcuts.get()>
-                        <kbd aria-hidden="true">"/"</kbd>
-                    </Show>
+                    "Town square"
+                    {move || {
+                        keys::hint(desk, keys::Action::Town)
+                            .map(|key| view! { <kbd aria-hidden="true">{key}</kbd> })
+                    }}
+                </button>
+                {move || (desk.plays() || desk.runs()).then(|| view! { <day::AskToSpeak/> })}
+                <voice::Controls/>
+                <SessionButton/>
+                <button
+                    type="button"
+                    class="quiet icon-only"
+                    aria-label="Settings"
+                    title="Settings"
+                    on:click=move |_| desk.settings.set(Some(settings::Pane::Sound))
+                >
+                    <Small icon=Icon::Gear/>
                 </button>
             </div>
         </div>
@@ -369,9 +437,14 @@ fn PhaseBar() -> impl IntoView {
             when=move || phase.get() != Phase::Ended
             fallback=move || {
                 view! {
+                    // The board stays until characters are assigned again, or it is cleared.
                     <button
                         type="button"
-                        on:click=move |_| desk.send(Command::StartAnotherGame)
+                        on:click=move |_| {
+                            desk.again.set(true);
+                            desk.show(Tab::Characters);
+                            desk.picking.set(Some(Picking::Characters));
+                        }
                     >
                         "Start another game"
                     </button>
@@ -381,13 +454,14 @@ fn PhaseBar() -> impl IntoView {
             <button
                 type="button"
                 disabled=move || no_files || voting.get()
-                aria-keyshortcuts=move || desk.shortcuts.get().then_some("N")
+                aria-keyshortcuts=move || keys::hint(desk, keys::Action::Night)
                 on:click=move |_| turn(desk)
             >
                 {move || if night.get() { "Go to day" } else { "Go to night" }}
-                <Show when=move || desk.shortcuts.get()>
-                    <kbd aria-hidden="true">"N"</kbd>
-                </Show>
+                {move || {
+                    keys::hint(desk, keys::Action::Night)
+                        .map(|key| view! { <kbd aria-hidden="true">{key}</kbd> })
+                }}
             </button>
         </Show>
         <Show when=move || !matches!(phase.get(), Phase::Setup | Phase::Ended)>
@@ -398,9 +472,10 @@ fn PhaseBar() -> impl IntoView {
                 on:click=move |_| desk.ending.set(true)
             >
                 "End game"
-                <Show when=move || desk.shortcuts.get()>
-                    <kbd aria-hidden="true">"G"</kbd>
-                </Show>
+                {move || {
+                    keys::hint(desk, keys::Action::End)
+                        .map(|key| view! { <kbd aria-hidden="true">{key}</kbd> })
+                }}
             </button>
         </Show>
         <Show when=move || phase.get() != Phase::Setup>{votes()}</Show>
@@ -412,8 +487,15 @@ fn PhaseBar() -> impl IntoView {
 #[component]
 fn Tabs() -> impl IntoView {
     let desk: Desk = expect_context();
-    let phase = desk.phase();
     let no_files = desk.content().is_none();
+    let over = desk.part(|board| board.phase == Phase::Ended);
+    // Once the next game is set up, or the board cleared, the next end is new.
+    Effect::new(move |_| {
+        if !over.get() {
+            desk.again.set(false);
+        }
+    });
+    let ended = Signal::derive(move || over.get() && !desk.again.get());
     let press = move |which: Tab| {
         desk.toggle(which);
         match desk.tab.get_untracked() {
@@ -423,8 +505,8 @@ fn Tabs() -> impl IntoView {
             None => focus(CONTROLS),
         }
     };
-    let tab = move |which: Tab, name: &'static str, key: &'static str| {
-        let shown = move || desk.shortcuts.get().then_some(key);
+    let tab = move |which: Tab, name: &'static str, action: keys::Action| {
+        let shown = move || keys::hint(desk, action);
         view! {
             <button
                 type="button"
@@ -439,16 +521,12 @@ fn Tabs() -> impl IntoView {
     };
     view! {
         <div class="switch" role="group" aria-label="Show">
-            // A game that has ended stays as it is.
-            <Show when=move || phase.get() != Phase::Ended>
-                {tab(Tab::Circle, "Circle", "1")}
-            </Show>
-            {tab(Tab::Game, "Game", "2")}
-            <Show when=move || phase.get() != Phase::Ended>
-                {tab(Tab::Mutators, "Mutators", "4")}
-            </Show>
-            <Show when=move || phase.get() == Phase::Setup>
-                {tab(Tab::Characters, "Characters", "5")}
+            // A game that has ended stays as it is, until another is set up.
+            <Show when=move || !ended.get()>{tab(Tab::Circle, "Circle", keys::Action::Circle)}</Show>
+            {tab(Tab::Game, "Game", keys::Action::Rules)}
+            <Show when=move || !ended.get()>
+                {tab(Tab::Mutators, "Mutators", keys::Action::Mutators)}
+                {tab(Tab::Characters, "Characters", keys::Action::Characters)}
             </Show>
         </div>
         <fieldset disabled=move || !desk.live()>

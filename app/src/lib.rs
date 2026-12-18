@@ -14,7 +14,7 @@ mod board;
 mod pages;
 mod state;
 
-pub use state::PageState;
+pub use state::{PageState, VoiceAddress};
 
 /// The whole HTML document.
 pub fn shell(options: LeptosOptions) -> impl IntoView {
@@ -90,6 +90,12 @@ mod policy {
     use axum::http::header::{CONTENT_SECURITY_POLICY, REFERRER_POLICY};
     use leptos::prelude::use_context;
 
+    /// What the server leaves on each request about where sound comes from.
+    fn voice() -> Option<String> {
+        let parts = use_context::<axum::http::request::Parts>()?;
+        parts.extensions.get::<crate::VoiceAddress>()?.0.clone()
+    }
+
     /// Sends what this page may load, and that other sites never hear its
     /// address, which can hold a session's code. Scripts run only with the nonce
     /// Leptos puts on its own.
@@ -101,7 +107,7 @@ mod policy {
             return;
         };
         let watching = std::env::var("LEPTOS_WATCH").is_ok();
-        if let Ok(value) = HeaderValue::from_str(&text(&nonce, watching)) {
+        if let Ok(value) = HeaderValue::from_str(&text(&nonce, watching, voice().as_deref())) {
             response.insert_header(CONTENT_SECURITY_POLICY, value);
         }
         response.insert_header(REFERRER_POLICY, HeaderValue::from_static("same-origin"));
@@ -110,16 +116,22 @@ mod policy {
     /// Scripts and rules packs may name pictures anywhere, over HTTPS.
     /// `cargo leptos watch` reloads pages over a socket on its own port, and
     /// swaps styles in place.
-    fn text(nonce: &str, watching: bool) -> String {
+    /// Sound comes over a socket of its own, and asks over HTTP what went wrong
+    /// when that doesn't open.
+    fn text(nonce: &str, watching: bool, voice: Option<&str>) -> String {
         let (styles, sockets) = if watching {
             (" 'unsafe-inline'", " ws: wss:")
         } else {
             ("", "")
         };
+        let voice = voice.map_or_else(String::new, |address| {
+            let address = address.trim_end_matches('/');
+            format!(" {address} {}", address.replacen("ws", "http", 1))
+        });
         format!(
             "default-src 'self'; \
              script-src 'nonce-{nonce}' 'strict-dynamic' 'wasm-unsafe-eval'; \
-             style-src 'self'{styles}; connect-src 'self'{sockets}; img-src 'self' data: https:; \
+             style-src 'self'{styles}; connect-src 'self'{voice}{sockets}; img-src 'self' data: https:; \
              object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
         )
     }
@@ -130,10 +142,17 @@ mod policy {
 
         #[test]
         fn only_the_pages_own_scripts_run() {
-            let policy = text("abc", false);
+            let policy = text("abc", false, None);
             assert!(policy.contains("script-src 'nonce-abc' 'strict-dynamic' 'wasm-unsafe-eval';"));
             assert!(!policy.contains("unsafe-inline"), "{policy}");
             assert!(!policy.contains("ws:"), "{policy}");
+        }
+
+        #[test]
+        fn pages_reach_the_voice_server_and_no_other() {
+            let policy = text("abc", false, Some("wss://voice.example.org/"));
+            let reached = "connect-src 'self' wss://voice.example.org https://voice.example.org;";
+            assert!(policy.contains(reached), "{policy}");
         }
     }
 }

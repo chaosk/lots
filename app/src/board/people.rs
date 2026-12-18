@@ -20,7 +20,6 @@ pub fn People() -> impl IntoView {
             when=move || !voting.get()
             fallback=|| view! { <p class="note">"The circle can't change while a vote is open."</p> }
         >
-            <p class="note">"Select a seat to name or move it, and drag seats to move them."</p>
             <div class="actions">
                 <button type="button" on:click=move |_| desk.send(Command::AddEmptySeat)>
                     "Add a seat"

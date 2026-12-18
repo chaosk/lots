@@ -25,14 +25,13 @@ test("a spectator sees the board once a storyteller agrees, and can't change it"
   await expect(seat(wes, "Hal")).toHaveAttribute("aria-pressed", "true");
   await expect(wes.getByRole("button", { name: /^(Setup|Mark dead|Bring back to life|Take the death back|Go to day|Remove|Change character|Add a reminder token)/ })).toHaveCount(0);
   await wes.keyboard.press("Escape");
-  await wes.keyboard.press("t");
+  await wes.getByRole("group", { name: "This game" }).getByRole("button", { name: /^Text/ }).click();
   await expect(wes.getByText("Others here can't see the board")).toBeVisible();
 
   // After that they can't play, even without it.
-  await page.getByRole("button", { name: "Session", exact: true }).click();
+  await page.getByRole("button", { name: /^Session,/ }).click();
   const session = page.getByRole("dialog", { name: "This session" });
-  await session.getByText("Wes", { exact: true }).click();
-  await session.getByRole("button", { name: "Stop showing the board" }).click();
+  await session.getByRole("button", { name: "Stop showing the board: Wes" }).click();
   await expect(seat(wes, "Hal")).toHaveAttribute("aria-label", "Hal, sit here");
   await seat(wes, "Hal").click();
   await expect(wes.getByText("you can't play until the next game")).toBeVisible();

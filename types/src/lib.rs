@@ -17,6 +17,9 @@ pub struct Me {
     pub pronouns: Option<String>,
     pub admin: bool,
     pub methods: Vec<SignInMethod>,
+    /// When their own picture last changed, if they have one.
+    #[serde(default)]
+    pub picture: Option<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -134,6 +137,17 @@ pub struct Overview {
     pub admins: i64,
     pub blocked: i64,
     pub sign_ups_open: bool,
+}
+
+/// What the voice server has carried since it started, in bytes. For admins who
+/// look into how much sound and pictures cost.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VoiceTraffic {
+    /// From browsers.
+    pub received: u64,
+    /// To browsers.
+    pub sent: u64,
 }
 
 /// Changes to a member. What is left out stays as it is.

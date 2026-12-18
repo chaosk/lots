@@ -4,4 +4,5 @@ set -eu
 cd "$(dirname "$0")/.."
 [ -f .env ] || cp .env.example .env
 docker compose up -d --wait
+./scripts/voice
 exec cargo leptos watch "$@"

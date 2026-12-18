@@ -53,7 +53,6 @@ fn Choose(address: RwSignal<String>, sent_to: RwSignal<Option<String>>) -> impl 
                     <p class="or">"or"</p>
                 }
             })}
-        <p>"We'll email you a link. There's no password to remember."</p>
         <form on:submit=ask novalidate>
             <label for="address">"Email address"</label>
             <input

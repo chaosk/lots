@@ -154,8 +154,12 @@ export const popover = (page: Page, name: string) => page.getByRole("region", { 
 /** Selects a seat, unless it is already selected. */
 export async function choose(page: Page, name: string) {
   const token = seat(page, name);
-  if ((await token.getAttribute("aria-pressed")) !== "true") await token.click();
-  await expect(token).toHaveAttribute("aria-pressed", "true");
+  // A vote that was just closed may not be over on the page yet, and until then a
+  // token does nothing.
+  await expect(async () => {
+    if ((await token.getAttribute("aria-pressed")) !== "true") await token.click();
+    await expect(token).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
+  }).toPass();
 }
 
 /** Picks a character for a seat, or none. */
@@ -222,7 +226,7 @@ export async function reminder(page: Page, label: string, within: Page | Locator
 /** Selects the nominator, whose popover opens, and then whom they nominate. */
 export async function nominate(page: Page, who: string, whom: string) {
   await choose(page, who);
-  await expect(page.getByText("Select whom they nominate")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Nominate self" })).toBeVisible();
   await seat(page, whom).click();
 }
 
@@ -254,4 +258,15 @@ export async function vote(page: Page, who: string, whom: string, voters: Page[]
 export async function startTimer(page: Page, length: string) {
   await page.getByRole("button", { name: "Timer", exact: true }).click();
   await page.getByRole("list", { name: "Start a timer" }).getByRole("button", { name: length, exact: true }).click();
+}
+
+/** How fast the pointer goes in votes this storyteller runs, from the settings. */
+export async function pace(page: Page, ms: number, countdown?: boolean) {
+  await page.getByRole("button", { name: "Settings" }).click();
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await settings.getByRole("tab", { name: "Game" }).click();
+  await settings.getByLabel("Speed of the pointer").fill(String(ms));
+  if (countdown !== undefined) await settings.getByLabel("Count down from 3 first").setChecked(countdown);
+  await page.keyboard.press("Escape");
+  await expect(settings).toBeHidden();
 }

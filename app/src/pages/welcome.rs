@@ -22,7 +22,7 @@ pub fn Welcome() -> impl IntoView {
         <Title text="Welcome · LOTS"/>
         <section class="card">
             <h1>"What should we call you?"</h1>
-            <p>"Other players see this name. They never see your email address or Discord name."</p>
+            <p>"Nobody here sees your email address or Discord name."</p>
             <form on:submit=save novalidate>
                 <label for="name">"Display name"</label>
                 <input

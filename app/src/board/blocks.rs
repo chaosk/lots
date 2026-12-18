@@ -75,6 +75,15 @@ fn part(desk: Desk, block: Block, take_out: Option<(usize, Callback<usize>)>) ->
         Block::YesNo { yes: true } => ("", None, small(Icon::Yes), said("Yes".into())),
         Block::YesNo { yes: false } => ("", None, small(Icon::No), said("No".into())),
         Block::Understood => ("", None, small(Icon::ThumbUp), said("Understood".into())),
+        Block::Direction { clockwise: true } => {
+            ("", None, small(Icon::Clockwise), said("Clockwise".into()))
+        }
+        Block::Direction { clockwise: false } => (
+            "",
+            None,
+            small(Icon::Anticlockwise),
+            said("Anticlockwise".into()),
+        ),
         Block::Number { number } => {
             let die = view! { <Die number/> }.into_any();
             ("", None, die, said(number.to_string()))

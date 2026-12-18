@@ -32,6 +32,8 @@ pub struct Live {
     pub heard: Vec<String>,
     /// What was said in the chat, and not yet looked at.
     said: VecDeque<(bool, Vec<String>)>,
+    /// Where the page was told to connect, and not yet looked at.
+    pub voices: VecDeque<Told>,
     pub code: String,
     pub number: u64,
     pub content: String,
@@ -116,6 +118,7 @@ impl Browser {
             heard: Vec::new(),
             code: String::new(),
             said: VecDeque::new(),
+            voices: VecDeque::new(),
             number: 0,
             content: String::new(),
         };
@@ -172,6 +175,9 @@ impl Live {
                             _ => empty(),
                         };
                     }
+                    if matches!(told, Told::Voice { .. }) {
+                        self.voices.push_back(told.clone());
+                    }
                     if let Told::Chat { afresh, messages } = &told {
                         let texts = messages.iter().map(|one| one.text.clone());
                         self.said.push_back((*afresh, texts.collect()));
@@ -187,6 +193,11 @@ impl Live {
 
     async fn view(&mut self) {
         assert!(matches!(self.next().await, Ok(Told::View { .. })));
+    }
+
+    /// The seat this player is in.
+    pub fn seat_of_mine(&self) -> Uuid {
+        self.player().own.seat
     }
 
     /// What is said next in the chat, and whether that is all of it.
@@ -279,7 +290,12 @@ impl Live {
         self.send(asked).await;
         loop {
             match self.next().await {
-                Ok(Told::View { .. } | Told::Chat { .. } | Told::Passed { .. }) => {}
+                Ok(
+                    Told::View { .. }
+                    | Told::Chat { .. }
+                    | Told::Passed { .. }
+                    | Told::Voice { .. },
+                ) => {}
                 Ok(answer) => return answer,
                 Err(code) => panic!("closed with {code} instead of answering {asked:?}"),
             }

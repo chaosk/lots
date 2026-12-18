@@ -21,10 +21,20 @@ impl Part {
         use Command::*;
         match command {
             AnswerInvitation { .. } => self != Self::Storyteller,
-            RaiseHand { .. }
-            | OpenMessage { .. }
+            GoTo { .. } => true,
+            InviteToChat { .. }
+            | AnswerRequest { .. }
+            | WithdrawRequest { .. }
+            | LeaveNightChat
+            | SpeakAgain => self != Self::Spectator,
+            Follow { .. } | StopFollowing => !matches!(self, Self::Player { .. }),
+            // Storytellers too may ask to speak, outside a vote.
+            RaiseHand { .. } => self != Self::Spectator,
+            OpenMessage { .. }
             | ReplyToMessage { .. }
             | LeaveSeat
+            | AskToJoin { .. }
+            | AskForStoryteller
             | SetOwnCharacter { .. }
             | SetOwnAlignment { .. }
             | SetOwnBluffs { .. }

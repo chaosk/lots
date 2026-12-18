@@ -19,9 +19,10 @@ use super::pointer::{self, Pointing};
 use super::reminders::{Opened, Reminding};
 use super::seen::{Kind, Seen, You};
 use super::sheets::Sheets;
+use super::voice::Voice;
 use crate::api;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Tab {
     Circle,
     Game,
@@ -42,8 +43,10 @@ pub enum Picking {
 #[derive(Clone, Copy)]
 pub struct Desk {
     pub link: Link,
-    /// Who is looking. Someone with another part gets another desk.
-    pub kind: Kind,
+    pub voice: Voice,
+    /// Who is looking. A storyteller or someone who sees the board gets another
+    /// desk, but a player who leaves their seat stays at this one as a spectator.
+    kind: Signal<Kind>,
     /// Where the pointer of a running vote is, and where its hand is drawn.
     pub pointing: Memo<Option<Pointing>>,
     pub swept: Memo<Option<f64>>,
@@ -63,9 +66,15 @@ pub struct Desk {
     pub reminding: RwSignal<Option<Reminding>>,
     /// Whose character is being chosen.
     pub changing: RwSignal<Option<Uuid>>,
-    /// Whether keyboard shortcuts work, and whether their list is open.
+    /// Whether keyboard shortcuts work, and the keys chosen in this browser.
     pub shortcuts: RwSignal<bool>,
-    pub help: RwSignal<bool>,
+    pub keys: RwSignal<super::keys::Chosen>,
+    /// Whether storytellers see the night order beside each token.
+    pub night_numbers: RwSignal<bool>,
+    /// A player who wants a list of bluffs to note, whatever their character.
+    pub show_bluffs: RwSignal<bool>,
+    /// Which tab of the settings is open, if they are.
+    pub settings: RwSignal<Option<super::settings::Pane>>,
     /// Whether the session's details are open.
     pub about: RwSignal<bool>,
     /// Whether the list of every nomination is open.
@@ -74,6 +83,13 @@ pub struct Desk {
     pub ending: RwSignal<bool>,
     /// Choosing someone for a private chat, after Enter.
     pub talking: RwSignal<bool>,
+    /// The town square: every token turned over, showing only who lives and who
+    /// still has a vote. Only in this browser.
+    pub town: RwSignal<bool>,
+    /// Another game is being set up over one that has ended.
+    pub again: RwSignal<bool>,
+    /// When this player last set their own character, which then doesn't spin in.
+    pub own_set: StoredValue<i64>,
     /// How wide the circle's tokens are, for others of the same size.
     pub token: RwSignal<f64>,
     pub sheets: Sheets,
@@ -84,20 +100,21 @@ pub struct Desk {
 }
 
 impl Desk {
-    pub fn new(link: Link, kind: Kind) -> Self {
+    pub fn new(link: Link, voice: Voice, kind: Signal<Kind>) -> Self {
         let pace = RwSignal::new(VoteSettings::default());
-        if kind == Kind::Storyteller {
+        if kind.get_untracked() == Kind::Storyteller {
             spawn_local(async move {
                 if let Ok(theirs) = api::vote_settings().await {
                     pace.try_set(theirs);
                 }
             });
         }
-        let texts = Texts::new(kind);
+        let texts = Texts::new(kind.get_untracked());
         let letters = Letters::new(link);
         let hand = pointer::follow(link);
-        Self {
+        let desk = Self {
             link,
+            voice,
             kind,
             pointing: hand.pointing,
             swept: hand.swept,
@@ -110,16 +127,24 @@ impl Desk {
             reminding: RwSignal::new(None),
             changing: RwSignal::new(None),
             shortcuts: RwSignal::new(super::keys::wanted()),
-            help: RwSignal::new(false),
+            keys: RwSignal::new(super::keys::Chosen::read()),
+            settings: RwSignal::new(None),
+            night_numbers: RwSignal::new(super::settings::night_numbers()),
+            show_bluffs: RwSignal::new(super::settings::show_bluffs()),
             about: RwSignal::new(false),
             history: RwSignal::new(false),
             ending: RwSignal::new(false),
             talking: RwSignal::new(false),
+            town: RwSignal::new(false),
+            again: RwSignal::new(false),
+            own_set: StoredValue::new(i64::MIN / 2),
             token: RwSignal::new(0.0),
             sheets: Sheets::new(texts.open),
             texts,
             letters,
-        }
+        };
+        super::kept_open::keep(desk);
+        desk
     }
 
     /// The same for a copy of the board, which has nothing open and changes nothing
@@ -136,7 +161,7 @@ impl Desk {
         };
         Self {
             link: self.link.copy(seen),
-            kind,
+            kind: Signal::stored(kind),
             pointing: Memo::new(|_| None),
             swept: Memo::new(|_| None),
             tab: RwSignal::new(None),
@@ -147,6 +172,8 @@ impl Desk {
             reminding: RwSignal::new(None),
             changing: RwSignal::new(None),
             talking: RwSignal::new(false),
+            town: RwSignal::new(false),
+            again: RwSignal::new(false),
             token: RwSignal::new(0.0),
             ..self
         }
@@ -156,18 +183,28 @@ impl Desk {
         self.link.send(command);
     }
 
+    /// What this person is here now. Followed wherever something reacts to
+    /// it; read once where nothing does, such as when a button is pressed.
+    pub fn kind(self) -> Kind {
+        if leptos::reactive::graph::Observer::get().is_some() {
+            self.kind.get()
+        } else {
+            self.kind.get_untracked()
+        }
+    }
+
     /// Whether they run the game, so can change everything on the board.
     pub fn runs(self) -> bool {
-        self.kind == Kind::Storyteller
+        self.kind() == Kind::Storyteller
     }
 
     /// Whether they see everything on the board.
     pub fn sees_all(self) -> bool {
-        matches!(self.kind, Kind::Storyteller | Kind::Watcher)
+        matches!(self.kind(), Kind::Storyteller | Kind::Watcher)
     }
 
     pub fn plays(self) -> bool {
-        self.kind == Kind::Player
+        self.kind() == Kind::Player
     }
 
     /// What only this person has.
@@ -183,6 +220,21 @@ impl Desk {
         Memo::new(move |_| self.you().own.as_ref().map(|own| own.seat))
     }
 
+    /// What this person's hand is known by: a player's seat, or a storyteller's own id.
+    pub fn own_hand(self) -> Option<Uuid> {
+        if let Some(own) = self.you().own.as_ref() {
+            return Some(own.seat);
+        }
+        let board = self.board();
+        let managing = board.managing.as_ref()?;
+        managing.people.iter().find(|one| one.you).map(|one| one.id)
+    }
+
+    /// Whether whoever sits there isn't connected now.
+    pub fn is_away(self, seat: Uuid) -> bool {
+        matches!(self.board().sitters.get(&seat), Some(Sitter::Away { .. }))
+    }
+
     /// Whether nobody sits there, or someone has been away for too long to
     /// keep the seat.
     pub fn is_free(self, seat: Uuid) -> bool {
@@ -193,19 +245,13 @@ impl Desk {
         }
     }
 
-    /// Whether there are bluffs to choose. A player has a list for them only
-    /// while their own character is of a team that is told some.
+    /// Whether there are bluffs to choose. A player has a list for them only if
+    /// they asked for one in their settings.
     pub fn has_bluffs(self) -> bool {
-        match self.kind {
+        match self.kind() {
             Kind::Storyteller | Kind::Watcher => has_bluffs(&self.board()),
             Kind::Spectator => false,
-            Kind::Player => {
-                let (you, content) = (self.you(), self.content());
-                let own = you.own.as_ref();
-                let character = own.and_then(|own| own.character.as_ref());
-                let team = character.and_then(|character| content.team_of(character));
-                self.board().bluffs_wanted > 0 && team.is_some_and(|team| team.sees_bluffs)
-            }
+            Kind::Player => self.show_bluffs.get() && self.content().most_bluffs() > 0,
         }
     }
 
@@ -269,7 +315,7 @@ impl Desk {
         (self.link.now.get() < back.until).then_some(back.phase)
     }
 
-    /// Whether the game is over. It can still be looked at, but not changed.
+    /// Whether the game is over. It can still be looked at, and the next one set up.
     pub fn ended(self) -> bool {
         self.board().phase == Phase::Ended
     }
@@ -285,9 +331,7 @@ impl Desk {
             return None;
         }
         let fits = match picking {
-            Picking::Characters => {
-                self.tab.get() == Some(Tab::Characters) && board.phase == Phase::Setup
-            }
+            Picking::Characters => self.tab.get() == Some(Tab::Characters),
             Picking::Bluff(_) => self.has_bluffs(),
         };
         fits.then_some(picking)
@@ -324,11 +368,7 @@ impl Desk {
 
     /// Whether it is night, in a game or between two.
     pub fn night(self) -> Memo<bool> {
-        self.part(|board| match board.phase {
-            Phase::Night { .. } => true,
-            Phase::Setup => board.before == Before::Night,
-            Phase::Day { .. } | Phase::Ended => false,
-        })
+        self.part(is_night)
     }
 
     /// A seat, or nothing once it has left.
@@ -415,6 +455,14 @@ impl Draft {
     }
 }
 
+pub fn is_night(board: &Board) -> bool {
+    match board.phase {
+        Phase::Night { .. } => true,
+        Phase::Setup => board.before == Before::Night,
+        Phase::Day { .. } | Phase::Ended => false,
+    }
+}
+
 pub fn find(board: &Board, id: Uuid) -> Option<&Seat> {
     board.seats.iter().find(|seat| seat.id == id)
 }
@@ -432,7 +480,7 @@ pub fn phase_name(board: &Board) -> String {
         Phase::Setup => "Between games".into(),
         Phase::Night { number } => format!("Night {number}"),
         Phase::Day { number } => format!("Day {number}"),
-        Phase::Ended => "The game has ended".into(),
+        Phase::Ended => "In between games".into(),
     }
 }
 

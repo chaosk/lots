@@ -19,6 +19,21 @@ services:
   mail:
     image: axllent/mailpit:latest
     ports: ["127.0.0.1:1025:1025", "127.0.0.1:8025:8025"]
+  # Carries sound and pictures. LOTS tells it who may be where. On a real server,
+  # browsers come in through these ports from everywhere: see SELF-HOSTING.md.
+  voice:
+    image: livekit/livekit-server:v1.14.1
+    command: --config /livekit.yaml
+    environment:
+      LIVEKIT_KEYS: "${LOTS_LIVEKIT_KEY:-lots}: ${LOTS_LIVEKIT_SECRET:-only-for-development-not-a-secret}"
+      NODE_IP: ${LOTS_LIVEKIT_IP:-127.0.0.1}
+    volumes: ["./voice/livekit.yaml:/livekit.yaml:ro"]
+    ports:
+      - "127.0.0.1:7880:7880"
+      - "127.0.0.1:6789:6789"
+      - "${LOTS_LIVEKIT_OPEN_TO:-127.0.0.1}:7881:7881"
+      - "${LOTS_LIVEKIT_OPEN_TO:-127.0.0.1}:7882:7882/udp"
+    restart: unless-stopped
   # LOTS itself, started only by name: docker compose up -d --build app
   app:
     build: .
@@ -28,6 +43,8 @@ services:
     environment:
       DATABASE_URL: postgres://lots:${LOTS_DB_PASSWORD:-lots}@db:5432/lots
       LOTS_LISTEN: 0.0.0.0:4000
+      # Only with LOTS_LIVEKIT_URL, since they go together.
+      LOTS_LIVEKIT_API: ${LOTS_LIVEKIT_URL:+http://voice:7880}
     ports: ["127.0.0.1:4000:4000"]
     depends_on:
       db: { condition: service_healthy }

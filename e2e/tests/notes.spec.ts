@@ -13,15 +13,15 @@ test("players note what they think, and nobody else sees it", async ({ page, add
   const before = await seat(page, "Bo").getAttribute("aria-label");
 
   await setCharacter(ada, "Bo", "Saboteur");
-  await expect(seat(ada, "Bo")).toHaveAttribute("aria-label", "Bo, maybe Saboteur");
+  await expect(seat(ada, "Bo")).toHaveAttribute("aria-label", "Bo, Saboteur");
   await addReminder(ada, "Bo", "Lied about the cook", { custom: true });
-  await expect(seat(ada, "Bo")).toHaveAttribute("aria-label", "Bo, maybe Saboteur, reminder tokens: Lied about the cook");
+  await expect(seat(ada, "Bo")).toHaveAttribute("aria-label", "Bo, Saboteur, reminder tokens: Lied about the cook");
 
   // The same on another device, and nothing anywhere else.
   const context = await browser.newContext({ storageState: await ada.context().storageState() });
   const phone = await context.newPage();
   await phone.goto(new URL(`/sessions/${code}`, ada.url()).href);
-  await expect(seat(phone, "Bo")).toHaveAttribute("aria-label", "Bo, maybe Saboteur, reminder tokens: Lied about the cook");
+  await expect(seat(phone, "Bo")).toHaveAttribute("aria-label", "Bo, Saboteur, reminder tokens: Lied about the cook");
   await expect(seat(bo, "Bo")).toHaveAttribute("aria-label", /^Bo, your seat, [A-Z][A-Za-z ]+$/);
   expect(await seat(page, "Bo").getAttribute("aria-label")).toBe(before);
 
@@ -38,15 +38,19 @@ test("players note what they think, and nobody else sees it", async ({ page, add
   await context.close();
 });
 
-test("only a player of a team that is told bluffs has a list for them", async ({ page, address, guest }) => {
+test("a player who asks for it has a list for bluffs, whatever their character", async ({ page, address, guest }) => {
   const code = await sessionFor(page, address, SEATS);
   const [ada] = await sitDown(page, code, guest, ["Ada"], SEATS);
   await startNight(page);
   await setCharacter(ada, "Ada", "Cook");
   // The side they were sent stays, if it is another.
   await expect(seat(ada, "Ada")).toHaveAttribute("aria-label", /^Ada, your seat, Cook(, evil)?$/);
+  await ada.keyboard.press("Escape");
   await expect(ada.getByRole("button", { name: "Bluffs", exact: true })).toHaveCount(0);
-  await setCharacter(ada, "Ada", "Fogsinger");
+  await ada.getByRole("button", { name: "Settings" }).click();
+  const settings = ada.getByRole("dialog", { name: "Settings" });
+  await settings.getByRole("tab", { name: "Game" }).click();
+  await settings.getByRole("checkbox", { name: "Show the bluffs tray" }).check();
   await ada.keyboard.press("Escape");
   await ada.getByRole("button", { name: "Bluffs", exact: true }).click();
   const empty = (them: Page) => them.getByRole("button", { name: "Choose a bluff" });

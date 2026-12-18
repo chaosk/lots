@@ -46,7 +46,7 @@ test("people choose their own code, and hear when it is taken", async ({ page, a
   await page.getByLabel("Session code").fill(`  ${code.replace("-", " ").toUpperCase()}`);
   await page.getByRole("button", { name: "Create session" }).click();
   await page.waitForURL(`/sessions/${code}`);
-  await page.getByRole("button", { name: "Session", exact: true }).click();
+  await page.getByRole("button", { name: /^Session,/ }).click();
   await page.getByRole("button", { name: "Show the code" }).hover();
   await expect(page.getByText(code)).toBeVisible();
 
@@ -146,7 +146,7 @@ test("the code is only shown on request, with its link to copy", async ({ page, 
   const code = await sessionFor(page, address);
   const shown = page.getByText(code);
   await expect(shown).toHaveCount(0);
-  await page.getByRole("button", { name: "Session", exact: true }).click();
+  await page.getByRole("button", { name: /^Session,/ }).click();
   const session = page.getByRole("dialog", { name: "This session" });
   await expect(session).toBeVisible();
   await expect(shown).toHaveCount(0);

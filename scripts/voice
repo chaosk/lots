@@ -1,0 +1,6 @@
+#!/bin/sh
+# Builds what browsers need for voice: app/public/voice.js and voice-gate.js.
+set -eu
+cd "$(dirname "$0")/../voice"
+npm ci --no-audit --no-fund --silent
+npm run build --silent

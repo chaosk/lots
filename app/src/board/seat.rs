@@ -16,6 +16,7 @@ use super::fields::{Choose, options};
 use super::motion::linger;
 use super::night::Wake;
 use super::pairs::PairsWith;
+use super::voice::InviteFrom;
 use crate::pages::typed;
 
 /// Whether the screen is as narrow as a phone's, where the popover is a sheet at
@@ -43,10 +44,23 @@ impl Phone {
 /// What can be known and done about a seat, next to its token. By day, the other
 /// tokens are for whom this player nominates. Only one of the two places has it.
 #[component]
-pub fn Popover(id: Uuid, #[prop(optional)] sheet: bool) -> impl IntoView {
+pub fn Popover(
+    id: Uuid,
+    #[prop(optional)] sheet: bool,
+    /// Beside a camera, while those are large and over the circle.
+    #[prop(optional)]
+    beside: bool,
+) -> impl IntoView {
     let desk: Desk = expect_context();
     let phone = use_context::<Phone>().map(|phone| phone.0);
-    let here = move || phone.map_or(!sheet, |phone| phone.get() == sheet);
+    let large = desk.voice.in_gallery(id);
+    let here = move || {
+        let phone = phone.is_some_and(|phone| phone.get());
+        if phone || sheet {
+            return phone && sheet;
+        }
+        beside == large.get()
+    };
     let open = Signal::derive(move || desk.chosen.get() == Some(id) && !desk.arranges() && here());
     let shown = linger(open);
     view! {
@@ -102,7 +116,10 @@ fn About(id: Uuid, open: Signal<bool>) -> impl IntoView {
     let own = desk.own_seat();
     let mine = Memo::new(move |_| own.get() == Some(id));
     let ended = Memo::new(move |_| desk.ended());
+    let sitter = desk.voice.sitter(id);
     view! {
+        // Points at the token the popover is about.
+        <span class="popover-tip" class:going=move || !open.get() aria-hidden="true"></span>
         <section
             class="popover"
             class:going=move || !open.get()
@@ -113,7 +130,7 @@ fn About(id: Uuid, open: Signal<bool>) -> impl IntoView {
         >
             <PairsWith character=Signal::derive(move || seat.get()?.character)/>
             <Show when=move || nominates.get()>
-                <p class="asks" role="status">"Select whom they nominate"</p>
+                <p class="unseen" role="status">"Select whom they nominate"</p>
             </Show>
             <fieldset disabled=move || !desk.live()>
                 <Wake seat=id/>
@@ -125,6 +142,7 @@ fn About(id: Uuid, open: Signal<bool>) -> impl IntoView {
                         "Nominate self"
                     </button>
                 </Show>
+                <InviteFrom who=sitter plays=true/>
                 <WriteTo seat=id/>
                 <Show when=move || mine.get()>
                     <button
@@ -349,7 +367,7 @@ pub fn TakeAway(seat: Uuid) -> impl IntoView {
     let desk: Desk = expect_context();
     let label = move || format!("Remove {}", desk.name(seat));
     view! {
-        <Show when=move || desk.arranges() && !desk.ended()>
+        <Show when=move || desk.arranges()>
             // As wide as the name plate, which can't have a button in it.
             <span class="taking">
                 <span class="player" data-name=move || desk.name(seat)></span>

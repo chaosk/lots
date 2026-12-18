@@ -15,6 +15,7 @@ pub struct Config {
     pub mail_from: String,
     pub trusted_proxies: Vec<IpNet>,
     pub discord: Option<DiscordApp>,
+    pub voice: Option<VoiceServer>,
 }
 
 #[derive(Clone)]
@@ -24,6 +25,20 @@ pub struct DiscordApp {
     pub client_id: String,
     pub client_secret: String,
 }
+
+/// LiveKit, which carries sound and pictures.
+#[derive(Clone)]
+pub struct VoiceServer {
+    /// Where browsers find it.
+    pub url: Url,
+    /// Where LOTS finds it.
+    pub api: Url,
+    pub key: String,
+    pub secret: String,
+}
+
+/// What LiveKit asks for.
+const SECRET_SHORTEST: usize = 32;
 
 /// Everything wrong with the settings, by name. Never includes values, which
 /// may be secret.
@@ -112,6 +127,49 @@ impl Config {
                 None
             }
         };
+        let voice = [
+            "LOTS_LIVEKIT_URL",
+            "LOTS_LIVEKIT_API",
+            "LOTS_LIVEKIT_KEY",
+            "LOTS_LIVEKIT_SECRET",
+        ];
+        let voice = match voice.map(&get) {
+            [None, None, None, None] => None,
+            [Some(url), Some(api), Some(key), Some(secret)] => {
+                let url = Url::parse(&url).ok().filter(is_voice_address);
+                if url.is_none() {
+                    problems.push(
+                        "LOTS_LIVEKIT_URL must be a wss address with no path (ws is allowed only \
+                         for this computer)"
+                            .into(),
+                    );
+                }
+                let api = Url::parse(&api).ok();
+                let api = api.filter(|api| matches!(api.scheme(), "http" | "https"));
+                if api.is_none() {
+                    problems.push("LOTS_LIVEKIT_API must be an http or https address".into());
+                }
+                if secret.len() < SECRET_SHORTEST {
+                    problems.push(format!(
+                        "LOTS_LIVEKIT_SECRET must have at least {SECRET_SHORTEST} characters"
+                    ));
+                }
+                url.zip(api).map(|(url, api)| VoiceServer {
+                    url,
+                    api,
+                    key,
+                    secret,
+                })
+            }
+            _ => {
+                problems.push(
+                    "LOTS_LIVEKIT_URL, LOTS_LIVEKIT_API, LOTS_LIVEKIT_KEY and LOTS_LIVEKIT_SECRET go \
+                     together"
+                        .into(),
+                );
+                None
+            }
+        };
         match (public_url, listen) {
             (Some(public_url), Some(listen)) if problems.is_empty() => Ok(Self {
                 database_url,
@@ -121,6 +179,7 @@ impl Config {
                 mail_from,
                 trusted_proxies,
                 discord,
+                voice,
             }),
             _ => Err(ConfigError(problems)),
         }
@@ -133,8 +192,17 @@ impl Config {
 }
 
 fn is_site_address(url: &Url) -> bool {
+    is_address(url, "https", "http")
+}
+
+fn is_voice_address(url: &Url) -> bool {
+    is_address(url, "wss", "ws")
+}
+
+/// An address without a path. Only this computer can do without encryption.
+fn is_address(url: &Url, encrypted: &str, open: &str) -> bool {
     let local = matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
-    (url.scheme() == "https" || (url.scheme() == "http" && local))
+    (url.scheme() == encrypted || (url.scheme() == open && local))
         && url.path() == "/"
         && url.query().is_none()
         && url.fragment().is_none()
@@ -181,5 +249,35 @@ mod tests {
         assert!(err.contains("LOTS_PUBLIC_URL"), "{err}");
         assert!(err.contains("LOTS_DISCORD_CLIENT_ID"), "{err}");
         assert!(!err.contains("hunter2"), "{err}");
+    }
+
+    #[test]
+    fn voice_is_set_up_completely_or_not_at_all() {
+        assert!(read(&[]).ok().unwrap().voice.is_none());
+        let complete = [
+            ("LOTS_LIVEKIT_URL", "wss://voice.lots.example"),
+            ("LOTS_LIVEKIT_API", "http://voice:7880"),
+            ("LOTS_LIVEKIT_KEY", "lots"),
+            ("LOTS_LIVEKIT_SECRET", "hunter2-hunter2-hunter2-hunter2-"),
+        ];
+        assert!(read(&complete).ok().unwrap().voice.is_some());
+        for missing in 0..complete.len() {
+            let mut some = complete;
+            some[missing].1 = "";
+            let err = read(&some).err().unwrap().to_string();
+            assert!(err.contains("go together"), "{err}");
+        }
+        for (wrong, value) in [
+            (0, "ws://voice.lots.example"),
+            (0, "wss://lots.example/voice"),
+            (1, "voice:7880"),
+            (3, "hunter2"),
+        ] {
+            let mut some = complete;
+            some[wrong].1 = value;
+            let err = read(&some).err().unwrap().to_string();
+            assert!(err.contains(some[wrong].0), "{err}");
+            assert!(!err.contains("hunter2"), "{err}");
+        }
     }
 }

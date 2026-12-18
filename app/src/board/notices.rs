@@ -2,11 +2,9 @@
 
 use leptos::prelude::*;
 use lots_types::sessions::command::Command;
-use lots_types::sessions::game::Phase;
 use lots_types::sessions::session::{ALONE_MS, Access, BRIEFLY_MS};
 
 use super::desk::Desk;
-use super::dialogs::listed;
 use super::seen::Kind;
 
 #[component]
@@ -18,7 +16,7 @@ pub fn Notices() -> impl IntoView {
         <Show when=move || invited.get()>
             <div class="ask" role="alert">
                 <p>
-                    {match desk.kind {
+                    {match desk.kind() {
                         Kind::Player => {
                             "You're invited to become a storyteller. You would leave your seat \
                              and see everything."
@@ -35,7 +33,7 @@ pub fn Notices() -> impl IntoView {
             </div>
         </Show>
         <Ending/>
-        {desk.runs().then(|| view! { <Unsent/> <Asking/> })}
+        {desk.runs().then(|| view! { <Asking/> })}
     }
 }
 
@@ -63,42 +61,6 @@ fn Ending() -> impl IntoView {
                         }}
                     </strong> "."
                 </p>
-            </div>
-        </Show>
-    }
-}
-
-/// Players who sat down too late to be sent their character.
-#[component]
-fn Unsent() -> impl IntoView {
-    let desk: Desk = expect_context();
-    let unsent = desk.part(|board| {
-        let over = board.phase == Phase::Ended || board.reveal.is_some();
-        let seats = board.seats.iter().filter(|_| !over);
-        seats
-            .filter(|seat| board.unsent.contains(&seat.id))
-            .map(|seat| seat.name.clone())
-            .collect::<Vec<_>>()
-    });
-    let what = move || {
-        let names = unsent.get();
-        let verb = if names.len() == 1 {
-            "hasn't"
-        } else {
-            "haven't"
-        };
-        format!(
-            "{} sat down after characters were assigned, and {verb} seen theirs.",
-            listed(&names)
-        )
-    };
-    view! {
-        <Show when=move || !unsent.with(Vec::is_empty)>
-            <div class="ask" role="status">
-                <p>{what}</p>
-                <button type="button" on:click=move |_| desk.send(Command::SendCharacters)>
-                    "Send it"
-                </button>
             </div>
         </Show>
     }
@@ -150,7 +112,8 @@ pub fn BoardRequest() -> impl IntoView {
             Command::AskForBoard
         });
     };
-    (desk.kind == Kind::Spectator).then(|| {
+    move || {
+        (desk.kind() == Kind::Spectator).then(|| {
         view! {
             <button
                 type="button"
@@ -165,4 +128,5 @@ pub fn BoardRequest() -> impl IntoView {
             </span>
         }
     })
+    }
 }

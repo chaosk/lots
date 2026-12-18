@@ -94,9 +94,10 @@ block UDP, and our page's security policy.
 
 - **Browser**: LiveKit's own library (Apache 2.0) behind our adapter, bundled into one file of 600 KB, 164 KB
   compressed. Browsers load it on entering a session.
-- **Server**: LiveKit's Rust library (Apache 2.0), used only inside one module. It brings a second version of the
-  HTTP library that LOTS uses. Writing our own calls remains an easy way out.
-- **Alternatives considered**: LiveKit's library from a public CDN (another company would see every visitor).
+- **Server**: Our own calls, inside one module. LOTS needs four requests and signs the passes itself, with libraries
+  that it already had.
+- **Alternatives considered**: LiveKit's Rust library, which brings a second version of the HTTP library that LOTS
+  uses. LiveKit's browser library from a public CDN (another company would see every visitor).
 
 ## Network addresses
 
@@ -110,11 +111,13 @@ block UDP, and our page's security policy.
   gate and the volume for each person.
 - **Rationale**: One way for all browsers. iPhones ignore the volume of ordinary media elements.
 - **Starting**: Browsers may hold back sound until the first tap. Then the page shows one large button,
-  "Hear the circle".
+  "Hear the others".
 
 ## Testing
 
 - **Decision**: Rules and views are tested with a stand-in for LiveKit that records its orders. A smaller set uses
   a real LiveKit, including the night recording from the trial.
-- **Browsers**: On a Mac, only Chromium accepts sound from a server on the same computer. Firefox and
-  WebKit therefore run in a container beside LiveKit, as in the trial.
+- **Browsers**: On a Mac, only Chromium accepts sound from a server on the same computer. `scripts/check` therefore
+  uses Chromium alone. Firefox and WebKit can run the same tests in a container beside LiveKit.
+- **Safari**: Without a press just before, its engine waits with all sound until a microphone is open. The page
+  therefore never waits for sound before it asks for the microphone.

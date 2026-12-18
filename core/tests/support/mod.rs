@@ -32,7 +32,8 @@ pub fn content() -> Content {
     characters.push(
         json!({ "id": "scarecrow", "name": "Scarecrow", "team": "picker", "ability": "",
         "reminders": ["Straw"], "remindersGlobal": ["Is the Scarecrow"],
-        "special": [{ "type": "selection", "name": "bag-disabled" }, { "type": "reveal", "name": "replace-character" }] }),
+        "special": [{ "type": "selection", "name": "bag-disabled" }, { "type": "reveal", "name": "replace-character" },
+            { "type": "ability", "name": "gives-bluffs" }] }),
     );
     characters.push(
         json!({ "id": "bee", "name": "Bee", "team": "picker", "ability": "",
@@ -50,7 +51,11 @@ pub fn content() -> Content {
     );
     characters.push(json!({ "id": "swarm", "name": "Swarm", "team": "season", "ability": "",
         "special": [{ "type": "selection", "name": "good-duplicate" }, { "type": "selection", "name": "evil-duplicate" }] }));
-    characters.push(json!({ "id": "gale", "name": "Gale", "team": "wind", "ability": "" }));
+    // At any number of players, there are bluffs while it is in play.
+    characters.push(
+        json!({ "id": "gale", "name": "Gale", "team": "wind", "ability": "",
+        "special": [{ "type": "ability", "name": "gives-bluffs" }] }),
+    );
     let on_script: Vec<_> = characters
         .iter()
         .map(|character| character["id"].clone())
@@ -70,6 +75,7 @@ pub fn content() -> Content {
             { "name": "Large orchard", "min": 7, "max": 10, "bluffs": 2 }
         ],
         "deathReminders": ["Pecked"],
+        "locations": ["The mill", "The orchard", "The harbour"],
         "nightSteps": [{ "id": "dusk", "name": "Dusk", "reminder": "Eyes closed.", "firstNight": 1, "otherNight": 1 }],
         "characters": characters
     });
@@ -91,10 +97,16 @@ impl Table {
     }
 
     pub fn with_luck(luck: u64) -> Self {
+        let content = content();
+        let mut session = Session::new(TELLER, 1_000_000);
+        session.use_locations(&content.locations);
         Self {
-            session: Session::new(TELLER, 1_000_000),
-            around: Around::default(),
-            content: content(),
+            session,
+            around: Around {
+                voice: true,
+                ..Around::default()
+            },
+            content,
             now: 1_000_000,
             state: luck,
         }

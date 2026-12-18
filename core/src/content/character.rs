@@ -20,6 +20,9 @@ const REPLACES: (&str, &str) = ("reveal", "replace-character");
 const SEES_BOARD: (&str, &str) = ("signal", "grimoire");
 /// The trait of characters that several players can have.
 const REPEATS: &str = "bag-duplicate";
+/// LOTS's own: while the mutator is in play, there are bluffs at any number of
+/// players.
+const GIVES_BLUFFS: &str = "gives-bluffs";
 /// The traits that let several players have the same character of one side.
 const LETS_REPEAT: [(&str, Side); 2] = [
     ("good-duplicate", Side::Good),
@@ -114,7 +117,7 @@ pub fn read(id: String, from: &Fields, teams: &[Team], problems: &mut Problems) 
         }
     };
     let (mut chooses_assignments, mut never_dealt, mut repeats) = (false, false, false);
-    let mut sees_board = false;
+    let (mut sees_board, mut gives_bluffs) = (false, false);
     let mut lets_repeat = Vec::new();
     let mut replaces_with = None;
     for (at, special) in from.list("special", 20, problems).iter().enumerate() {
@@ -127,6 +130,7 @@ pub fn read(id: String, from: &Fields, teams: &[Team], problems: &mut Problems) 
             Some(name) if name == CHOOSES_ASSIGNMENTS => chooses_assignments = true,
             Some(name) if name == NEVER_DEALT => never_dealt = true,
             Some(name) if name == REPEATS => repeats = true,
+            Some(name) if name == GIVES_BLUFFS => gives_bluffs = true,
             Some(name) if (kind.as_deref(), name.as_str()) == (Some(REPLACES.0), REPLACES.1) => {
                 replaces_with.clone_from(&first_global);
             }
@@ -158,6 +162,7 @@ pub fn read(id: String, from: &Fields, teams: &[Team], problems: &mut Problems) 
             images,
             labels,
             chooses_assignments,
+            gives_bluffs,
             changes_setup,
             never_dealt,
             replaces_with,

@@ -28,11 +28,13 @@ test("a player who reloads is back in their seat with their character", async ({
 test("leaving the session gives the seat up", async ({ page, address, guest }) => {
   const code = await sessionFor(page, address, SEATS);
   const [ada] = await sitDown(page, code, guest, ["Ada"], SEATS);
+  const id = await seat(page, "Ada").getAttribute("data-seat");
   await ada.keyboard.press("l");
   await ada.getByRole("button", { name: "Leave session" }).click();
   await ada.waitForURL("/");
   await expect(page.getByText("You have 1 session")).toHaveCount(0);
-  await expect(seat(page, "Ada")).toHaveAttribute("aria-label", "Ada, no character");
+  // The seat has its number again.
+  await expect(page.locator(`[data-seat="${id}"]`)).toHaveAttribute("aria-label", /^Seat \d+, no character$/);
 });
 
 test("everyone hears when the storyteller is away, and when the session is deleted", async ({ page, address, guest }) => {
@@ -58,11 +60,11 @@ test("everyone hears when the storyteller is away, and when the session is delet
 test("a player whose seat is freed or removed can sit down again", async ({ page, address, guest }) => {
   const code = await sessionFor(page, address, SEATS);
   const [ada] = await sitDown(page, code, guest, ["Ada"], SEATS);
-  await page.getByRole("button", { name: "Session", exact: true }).click();
+  const id = await seat(page, "Ada").getAttribute("data-seat");
+  await page.getByRole("button", { name: /^Session,/ }).click();
   const session = page.getByRole("dialog", { name: "This session" });
-  await session.getByText("Ada", { exact: true }).click();
-  await session.getByRole("button", { name: "Free the seat" }).click();
+  await session.getByRole("button", { name: "Free the seat: Ada" }).click();
   await expect(ada.getByText("Select an empty seat to sit down")).toBeVisible();
-  await seat(ada, "Ada").click();
+  await ada.locator(`[data-seat="${id}"]`).click();
   await expect(seat(ada, "Ada")).toHaveAttribute("aria-label", /your seat/);
 });

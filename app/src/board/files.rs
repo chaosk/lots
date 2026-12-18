@@ -275,15 +275,11 @@ pub fn FilesPanel() -> impl IntoView {
                 <details open=untrack(files).is_none()>
                     <summary>"Import files"</summary>
                     <Import kind=Kind::Pack pack=pack done=got_pack/>
-                    <Show
-                        when=some(packs)
-                        fallback=|| view! { <p class="note">"After that, import a script for it."</p> }
-                    >
+                    <Show when=some(packs)>
                         <Import kind=Kind::Script pack=pack done=got_script/>
                     </Show>
                 </details>
                 <Show when=move || empty>
-                    <p class="note">"Nothing to import? Try LOTS with a small game of our own."</p>
                     <button
                         type="button"
                         class="quiet"

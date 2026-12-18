@@ -278,11 +278,16 @@ fn dealing_again_replaces_the_deal() {
     let after = table.board();
     assert_ne!(before.seats, after.seats);
     assert!(after.seats.iter().all(|seat| seat.dealt == seat.character));
+    // Once the game is under way, dealing again starts the next one.
     table.tell(Command::Advance);
-    assert_eq!(table.rejected(Command::Deal), Rejection::OnlyInSetup);
-    assert_eq!(
-        table.rejected(Command::ChooseCharacters { characters: vec![] }),
-        Rejection::OnlyInSetup
+    assert_eq!(table.insist(Command::Deal), [Warning::NewGame]);
+    assert_eq!(table.board().phase, Phase::Setup);
+    assert!(
+        table
+            .board()
+            .seats
+            .iter()
+            .all(|seat| seat.character.is_some())
     );
 }
 
@@ -506,6 +511,21 @@ fn bluffs_follow_the_games_size() {
         small.rejected(bluffs(&["picker-g"])),
         Rejection::TooManyBluffs { most: 0 }
     );
+    // A mutator can give them anyway, as many as the largest size has.
+    small.tell(Command::AddMutator {
+        character: "gale".into(),
+    });
+    assert_eq!(small.board().bluffs_wanted, 2);
+    small.tell(bluffs(&["picker-g", "picker-h"]));
+    assert_eq!(small.board().bluffs, ["picker-g", "picker-h"]);
+
+    // So can a character someone has, which only the storytellers know of.
+    let mut small = Table::dealt(5);
+    let ada = small.join_at(1, "P1");
+    small.set_character("P2", "scarecrow");
+    assert_eq!(small.board().bluffs_wanted, 2);
+    assert_eq!(small.public(ada).bluffs_wanted, 0);
+    small.tell(bluffs(&["picker-g", "picker-h"]));
 }
 
 #[test]

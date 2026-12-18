@@ -58,6 +58,7 @@ fn allowed(command: &Command) -> (bool, bool, bool) {
         | StartPointer { .. }
         | PausePointer { .. }
         | ResumePointer { .. }
+        | ResetPointer { .. }
         | StartTimer { .. }
         | PauseTimer
         | ResumeTimer
@@ -78,9 +79,15 @@ fn allowed(command: &Command) -> (bool, bool, bool) {
         | AnswerBoardRequest { .. }
         | WithdrawBoard { .. }
         | StartAnotherGame
-        | SendMessage { .. } => storyteller,
+        | SendMessage { .. }
+        | AskToChat { .. }
+        | JoinNightChat { .. }
+        | CallBack
+        | AddLocation { .. }
+        | RenameLocation { .. }
+        | RemoveLocation { .. }
+        | MuteVoice { .. } => storyteller,
         LeaveSeat
-        | RaiseHand { .. }
         | SetOwnCharacter { .. }
         | SetOwnAlignment { .. }
         | SetOwnBluffs { .. }
@@ -90,9 +97,19 @@ fn allowed(command: &Command) -> (bool, bool, bool) {
         | RewriteNote { .. }
         | RemoveNote { .. }
         | OpenMessage { .. }
-        | ReplyToMessage { .. } => player,
+        | ReplyToMessage { .. }
+        | AskToJoin { .. }
+        | AskForStoryteller => player,
         Sit { .. } | AskForBoard | StopAskingForBoard => spectator,
         AnswerInvitation { .. } => (false, true, true),
+        GoTo { .. } => (true, true, true),
+        InviteToChat { .. }
+        | AnswerRequest { .. }
+        | WithdrawRequest { .. }
+        | LeaveNightChat
+        | SpeakAgain
+        | RaiseHand { .. } => (true, true, false),
+        Follow { .. } | StopFollowing => (true, false, true),
     }
 }
 
@@ -182,6 +199,7 @@ fn every_command(id: Uuid) -> Vec<Command> {
         },
         PausePointer { nomination: id },
         ResumePointer { nomination: id },
+        ResetPointer { nomination: id },
         StartTimer { seconds: 60 },
         PauseTimer,
         ResumeTimer,
@@ -245,6 +263,31 @@ fn every_command(id: Uuid) -> Vec<Command> {
             message: id,
             blocks: vec![Block::Understood],
         },
+        GoTo { to: Some(id) },
+        InviteToChat { person: id },
+        AskToJoin { chat: id },
+        AskForStoryteller,
+        AskToChat { person: id },
+        AnswerRequest {
+            request: id,
+            yes: true,
+        },
+        WithdrawRequest { request: id },
+        LeaveNightChat,
+        JoinNightChat { chat: id },
+        CallBack,
+        AddLocation {
+            name: "The well".into(),
+        },
+        RenameLocation {
+            location: id,
+            name: "The well".into(),
+        },
+        RemoveLocation { location: id },
+        MuteVoice { person: id },
+        SpeakAgain,
+        Follow { person: id },
+        StopFollowing,
     ]
 }
 
@@ -285,9 +328,10 @@ fn newcomers_watch() {
 fn someone_removed_stays_out_until_let_back_in() {
     let mut table = Table::seated(5);
     let player = table.join_at(1, "P1");
+    let seat = table.id("P1");
     table.tell(Command::RemovePerson { person: player });
     assert!(table.see(player).is_none());
-    assert_eq!(table.session.sitter(table.id("P1")), None);
+    assert_eq!(table.session.sitter(seat), None);
     assert!(table.session.enter(player, 0).is_none());
     let managing = table.board().managing.unwrap();
     assert_eq!(
@@ -348,6 +392,7 @@ fn an_invitation_counts_only_once_it_is_accepted() {
         .map(|board| board.managing.take().unwrap().owner);
     assert_eq!(owners, [false, true]);
     ours.managing = None;
+    ours.talking = theirs.talking.clone();
     assert_eq!(*theirs, ours);
 }
 
@@ -412,6 +457,7 @@ fn a_spectator_sees_the_board_only_when_let_in() {
     assert!(theirs.managing.is_none());
     let mut ours = table.board();
     ours.managing = None;
+    ours.talking = theirs.talking.clone();
     assert_eq!(*theirs, ours);
     assert_eq!(table.see(finch), quiet);
     assert_eq!(

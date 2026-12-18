@@ -12,17 +12,19 @@ use lots_core::part::Part;
 use lots_core::session::{Around, Session};
 use lots_core::view::View;
 use lots_types::ErrorCode;
-use lots_types::sessions::{Asked, CHAT_MAX, NewMessage, Told, closed};
-use tokio::sync::{broadcast, mpsc, oneshot};
+use lots_types::sessions::{Asked, CHAT_MAX, NewMessage, Told, VoiceSaid, closed};
+use tokio::sync::{broadcast, mpsc, oneshot, watch};
 use tokio::time::MissedTickBehavior;
 use uuid::Uuid;
 
 use super::chat::{self, Channel, Note, Reader};
 use super::store::{self, Saved};
 use super::sweep;
+use super::voices::{Page, Voices};
 use crate::accounts::devices;
 use crate::error::{Error, Result};
 use crate::serve::Web;
+use crate::voice::Report;
 
 /// How often everyone's access is checked, in case a notice was missed.
 /// People lose access within five seconds.
@@ -80,6 +82,10 @@ enum Request {
         message: NewMessage,
         done: oneshot::Sender<()>,
     },
+    Voice {
+        connection: u64,
+        said: VoiceSaid,
+    },
     /// Something about the session may have changed in the database.
     Look,
     /// Someone has another name or other pronouns.
@@ -119,6 +125,11 @@ impl Connection {
             done,
         })
         .await;
+    }
+
+    pub fn voice(&self, said: VoiceSaid) {
+        let connection = self.id;
+        let _ = self.session.send(Request::Voice { connection, said });
     }
 
     async fn request(&self, request: impl FnOnce(u64, oneshot::Sender<()>) -> Request) {
@@ -243,7 +254,11 @@ async fn run(
             let live = Live {
                 web: &web,
                 saved,
-                around: Around::default(),
+                around: Around {
+                    voice: web.voice.is_some(),
+                    ..Around::default()
+                },
+                voices: Voices::new(&web),
                 windows: HashMap::new(),
                 next: 0,
             };
@@ -282,19 +297,22 @@ struct Live<'a> {
     web: &'a Web,
     saved: Saved,
     around: Around,
+    /// `None` on a server without voice.
+    voices: Option<Voices>,
     windows: HashMap<u64, Window>,
     next: u64,
 }
 
 /// One connection. The same person can have several.
-struct Window {
-    viewer: Viewer,
+pub struct Window {
+    pub viewer: Viewer,
     out: mpsc::Sender<Out>,
     /// Views sent, and what the last one showed.
     sent: u64,
     last: Option<(View, String)>,
     /// Whose messages they were last sent: for whom, and of which game.
     chat: Option<(Reader, u32)>,
+    pub voice: Page,
 }
 
 impl Window {
@@ -304,7 +322,7 @@ impl Window {
     }
 
     /// False if the browser doesn't keep up.
-    fn tell(&self, told: &Told) -> bool {
+    pub fn tell(&self, told: &Told) -> bool {
         let Ok(mut text) = serde_json::to_string(told) else {
             return false;
         };
@@ -333,6 +351,7 @@ impl Live<'_> {
         let mut check = tokio::time::interval(CHECK_EVERY);
         check.set_missed_tick_behavior(MissedTickBehavior::Delay);
         check.reset();
+        let mut reports = self.voices.as_ref().map(Voices::reports);
         let mut going = match self.saved.session.reopen() {
             Some(session) => self.keep(session).await,
             None => Ok(()),
@@ -365,6 +384,8 @@ impl Live<'_> {
                     Err(_) => self.check().await,
                 },
                 () = wait => self.catch_up().await,
+                // Settling tells everyone.
+                () = another(&mut reports) => Ok(()),
                 _ = check.tick() => self.check().await,
             };
             if self.windows.is_empty() {
@@ -468,6 +489,9 @@ impl Live<'_> {
         self.around.ends_at = ends.map(|ends| ends.timestamp_millis());
         self.show();
         self.show_chat().await;
+        if let Some(voices) = &mut self.voices {
+            voices.follow(&self.saved.session, &mut self.windows);
+        }
         Ok(())
     }
 
@@ -629,6 +653,14 @@ impl Live<'_> {
                 let _ = done.send(());
                 Ok(())
             }
+            Request::Voice { connection, said } => {
+                if let (Some(voices), Some(window)) =
+                    (&mut self.voices, self.windows.get_mut(&connection))
+                {
+                    voices.hear(&mut window.voice, said);
+                }
+                Ok(())
+            }
             Request::Look => self.check().await,
             Request::Renamed(account) if self.saved.session.people.contains_key(&account) => {
                 self.learn_names().await
@@ -659,6 +691,7 @@ impl Live<'_> {
             sent: 0,
             last: None,
             chat: None,
+            voice: Page::default(),
         };
         self.windows.insert(self.next, window);
         Ok((self.next, told))
@@ -706,11 +739,16 @@ impl Live<'_> {
             .chain(&session.removed)
             .copied()
             .collect();
-        let names = async { store::names(&mut *self.web.db.get().await?, &people).await };
+        let names = async {
+            let mut conn = self.web.db.get().await?;
+            let names = store::names(&mut conn, &people).await?;
+            Ok::<_, Error>((names, store::pictures(&mut conn, &people).await?))
+        };
         match names.await {
-            Ok((names, pronouns)) => {
+            Ok(((names, pronouns), pictures)) => {
                 let before = std::mem::replace(&mut self.around.names, names);
                 self.around.pronouns = pronouns;
+                self.around.pictures = pictures;
                 let renamed = before.into_iter().filter_map(|(who, old)| {
                     let new = self.around.names.get(&who).filter(|new| **new != old)?;
                     Some((who, old, new.clone()))
@@ -883,6 +921,9 @@ impl Live<'_> {
             Ok(session) => session,
             Err(refusal) => return Ok(Some(Answer::Refused(refusal))),
         };
+        if let Some(voices) = &self.voices {
+            voices.end_night(&saved.session, &session).await;
+        }
         let mut recent = saved.recent.clone();
         recent.push(asked.command_id);
         let extra = recent.len().saturating_sub(REMEMBERED);
@@ -890,6 +931,16 @@ impl Live<'_> {
         self.save(session, recent).await?;
         Ok(Some(Answer::Accepted))
     }
+}
+
+/// Waits for the voice server's next report, or forever on a server without one.
+async fn another(reports: &mut Option<watch::Receiver<Report>>) {
+    if let Some(reports) = reports
+        && reports.changed().await.is_ok()
+    {
+        return;
+    }
+    std::future::pending().await
 }
 
 enum Answer {

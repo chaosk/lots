@@ -201,8 +201,8 @@ proptest! {
             if matches!(command, Command::MoveSeat { .. } | Command::SwapSeats { .. } | Command::ShuffleSeats) {
                 assert_eq!(attached(game), attached(before));
             }
-            // What is closed stays as it was, except by going back.
-            if !matches!(command, Command::GoBack) {
+            // What is closed stays as it was, except by going back or in a new game.
+            if !matches!(command, Command::GoBack | Command::Deal | Command::StartAnotherGame) {
                 for vote in before.nominations.iter().filter(|vote| vote.state != VoteState::Open) {
                     assert!(game.nominations.contains(vote));
                 }

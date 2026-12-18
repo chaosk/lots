@@ -27,6 +27,9 @@ pub struct Layout {
     /// Clockwise from the top.
     pub places: Vec<Point>,
     pub centre: Point,
+    /// Whether each seat has a square for a picture behind it, away from the middle.
+    /// Then `places` has the middles of the discs.
+    pub pictures: bool,
 }
 
 /// What letting go of a dragged seat would do.
@@ -59,8 +62,80 @@ const GAP: f64 = 0.1;
 /// A seat with its name below is this much taller than it is wide.
 const TALL: f64 = 1.3;
 
-/// Spreads seats evenly around the largest circle that fits.
-pub fn lay_out(count: usize, width: f64, height: f64) -> Layout {
+/// How wide a picture is next to its token. The styles have the same.
+const PICTURE: f64 = 1.25;
+/// From the middle of a picture to the middle of its token, in pictures. The token
+/// lies over the picture's edge.
+const OUT: f64 = 0.82;
+/// How far apart neighbouring pictures are at least, in pictures. Up to a dozen
+/// seats they don't touch; with more they lie a little over each other's edges,
+/// like cards in a hand, so that all stay large: a quarter at twenty.
+fn squeeze(count: usize) -> f64 {
+    let more = count.saturating_sub(12) as f64 / 8.0;
+    1.0 - 0.25 * more.min(1.0)
+}
+/// How wide a picture is at most next to the circle's radius.
+const PICTURE_OF_RADIUS: f64 = 0.45;
+/// How far a name goes over the edge of its picture, in pixels.
+const OVER: f64 = 22.0;
+/// Smaller tokens than this can't be read, so there is no place for pictures.
+const SMALLEST_WITH_PICTURES: f64 = 40.0;
+
+/// Spreads seats evenly around the largest circle that fits. With pictures they need
+/// more space, and go without when there isn't enough.
+pub fn lay_out(count: usize, width: f64, height: f64, pictures: bool) -> Layout {
+    let pictured = pictures.then(|| with_pictures(count, width, height));
+    pictured
+        .flatten()
+        .unwrap_or_else(|| without_pictures(count, width, height))
+}
+
+fn angle(seat: usize, count: usize) -> f64 {
+    seat as f64 / count as f64 * std::f64::consts::TAU
+}
+
+fn with_pictures(count: usize, width: f64, height: f64) -> Option<Layout> {
+    // Everything in proportion to the circle of pictures. Tokens may not touch
+    // their neighbours; pictures may lie over a quarter of theirs.
+    let mut picture = PICTURE_OF_RADIUS;
+    if count > 1 {
+        for seat in 0..count {
+            let (a, b) = (angle(seat, count), angle(seat + 1, count));
+            let across = (a.sin() - b.sin()).abs();
+            let down = (a.cos() - b.cos()).abs();
+            picture = picture.min(across.max(down) / squeeze(count));
+        }
+        let half = (std::f64::consts::PI / count as f64).sin();
+        picture = picture.min(2.0 * half / (1.05 / PICTURE + 2.0 * OUT * half));
+    }
+    let across = (width / 2.0 - 4.0) / (1.0 + picture / 2.0);
+    let down = (height / 2.0 - 4.0 - OVER) / (1.0 + picture / 2.0);
+    let radius = across.min(down).max(0.0);
+    let token = radius * picture / PICTURE;
+    if token < SMALLEST_WITH_PICTURES {
+        return None;
+    }
+    let centre = Point {
+        x: width / 2.0,
+        y: height / 2.0,
+    };
+    let inner = radius * (1.0 - OUT * picture);
+    let places = (0..count).map(|seat| {
+        let angle = angle(seat, count);
+        Point {
+            x: centre.x + inner * angle.sin(),
+            y: centre.y - inner * angle.cos(),
+        }
+    });
+    Some(Layout {
+        token,
+        places: places.collect(),
+        centre,
+        pictures: true,
+    })
+}
+
+fn without_pictures(count: usize, width: f64, height: f64) -> Layout {
     let centre = Point {
         x: width / 2.0,
         y: height / 2.0,
@@ -79,7 +154,7 @@ pub fn lay_out(count: usize, width: f64, height: f64) -> Layout {
     let radius = radius_for(token);
     let places = (0..count)
         .map(|seat| {
-            let angle = seat as f64 / count as f64 * std::f64::consts::TAU;
+            let angle = angle(seat, count);
             Point {
                 x: centre.x + radius * angle.sin(),
                 y: centre.y - radius * angle.cos(),
@@ -90,10 +165,30 @@ pub fn lay_out(count: usize, width: f64, height: f64) -> Layout {
         token,
         places,
         centre,
+        pictures: false,
     }
 }
 
 impl Layout {
+    /// The middle of the picture that belongs to a token here.
+    fn picture_of(&self, place: Point) -> Point {
+        let away = place.distance(self.centre).max(1.0);
+        let out = self.token * PICTURE * OUT / away;
+        Point {
+            x: place.x + (place.x - self.centre.x) * out,
+            y: place.y + (place.y - self.centre.y) * out,
+        }
+    }
+
+    /// The seat whose picture this is on.
+    fn on_picture(&self, at: Point) -> Option<usize> {
+        let half = self.token * PICTURE / 2.0;
+        self.places.iter().position(|place| {
+            let middle = self.picture_of(*place);
+            self.pictures && (middle.x - at.x).abs().max((middle.y - at.y).abs()) <= half
+        })
+    }
+
     /// What dropping the seat at place `dragged` here would do, if anything.
     pub fn landing(&self, dragged: usize, at: Point) -> Option<Landing> {
         let count = self.places.len();
@@ -106,6 +201,7 @@ impl Layout {
             (place, self.places[place].middle(next))
         });
         let (gap, middle) = nearest(&mut gaps)?;
+        let picture = self.on_picture(at);
         let from_gap = middle.distance(at) / self.token;
         let (place, spot) = nearest(&mut self.places.iter().copied().enumerate())?;
         let (right, down) = (
@@ -115,7 +211,9 @@ impl Layout {
         // The corners around the disc belong to the gaps beside the seat.
         let on_disc = right.hypot(down + DISC) <= 0.5;
         let on_name = right <= 0.5 && (0.0..=NAME).contains(&down);
-        let landing = if from_gap <= GAP {
+        let landing = if let Some(place) = picture.filter(|_| !on_disc) {
+            Landing::Swap(place)
+        } else if from_gap <= GAP {
             after(gap)
         } else if on_disc || on_name {
             if down < -TOP {
@@ -149,7 +247,7 @@ mod tests {
     fn every_number_of_seats_fits_without_overlapping() {
         for (width, height) in WINDOWS {
             for count in 1..=20 {
-                let layout = lay_out(count, width, height);
+                let layout = lay_out(count, width, height, false);
                 assert_eq!(layout.places.len(), count);
                 let half = layout.token / 2.0;
                 for (at, place) in layout.places.iter().enumerate() {
@@ -167,9 +265,49 @@ mod tests {
     }
 
     #[test]
+    fn pictures_and_tokens_have_space_for_themselves() {
+        let mut pictured = 0;
+        for (width, height) in WINDOWS {
+            for count in 1..=20 {
+                let layout = lay_out(count, width, height, true);
+                if !layout.pictures {
+                    assert_eq!(layout, lay_out(count, width, height, false));
+                    continue;
+                }
+                pictured += 1;
+                let picture = layout.token * PICTURE;
+                let half = picture / 2.0;
+                for (at, place) in layout.places.iter().enumerate() {
+                    let own = layout.picture_of(*place);
+                    assert!(own.x >= half && own.x <= width - half, "{own:?}");
+                    assert!(own.y >= half && own.y <= height - half, "{own:?}");
+                    assert_eq!(layout.on_picture(own), Some(at));
+                    for other in &layout.places[at + 1..] {
+                        assert!(place.distance(*other) >= layout.token);
+                        let theirs = layout.picture_of(*other);
+                        let apart = (own.x - theirs.x).abs().max((own.y - theirs.y).abs());
+                        assert!(
+                            apart >= picture * squeeze(count) - 1e-6,
+                            "{count} in {width} by {height}"
+                        );
+                    }
+                }
+            }
+        }
+        // A whole group on a computer, and a small one on a phone.
+        assert!(pictured > 50, "{pictured}");
+        assert!(lay_out(15, 900.0, 720.0, true).pictures);
+        assert!(lay_out(7, 375.0, 520.0, true).pictures);
+        // Dropping someone on a picture means whoever is in it.
+        let layout = lay_out(8, 900.0, 720.0, true);
+        let on = layout.picture_of(layout.places[5]);
+        assert_eq!(layout.landing(1, on), Some(Landing::Swap(5)));
+    }
+
+    #[test]
     fn seats_form_a_true_circle_in_any_window() {
         for (width, height) in WINDOWS {
-            let Layout { places, centre, .. } = lay_out(12, width, height);
+            let Layout { places, centre, .. } = lay_out(12, width, height, false);
             let radius = places[0].distance(centre);
             for place in places {
                 assert!((place.distance(centre) - radius).abs() < 0.01);
@@ -179,7 +317,7 @@ mod tests {
 
     #[test]
     fn seats_go_clockwise_from_the_top() {
-        let Layout { places, centre, .. } = lay_out(4, 800.0, 800.0);
+        let Layout { places, centre, .. } = lay_out(4, 800.0, 800.0, false);
         assert!(places[0].y < centre.y && (places[0].x - centre.x).abs() < 1.0);
         assert!(places[1].x > centre.x);
         assert!(places[2].y > centre.y);
@@ -190,7 +328,7 @@ mod tests {
     fn dropping_on_the_top_of_a_seat_moves_after_it() {
         for (width, height) in WINDOWS {
             for count in 3..=20 {
-                let layout = lay_out(count, width, height);
+                let layout = lay_out(count, width, height, false);
                 let below = |place: usize, widths: f64| Point {
                     y: layout.places[place].y + layout.token * widths,
                     ..layout.places[place]
@@ -214,7 +352,7 @@ mod tests {
 
     #[test]
     fn dropping_onto_a_seat_swaps() {
-        let layout = lay_out(8, 900.0, 720.0);
+        let layout = lay_out(8, 900.0, 720.0, false);
         assert_eq!(layout.landing(1, layout.places[5]), Some(Landing::Swap(5)));
         assert_eq!(layout.landing(1, layout.places[1]), None);
         assert_eq!(layout.landing(1, layout.centre), None);
@@ -222,7 +360,7 @@ mod tests {
 
     #[test]
     fn dropping_between_seats_moves_there() {
-        let layout = lay_out(8, 900.0, 720.0);
+        let layout = lay_out(8, 900.0, 720.0, false);
         let between = |a: usize, b: usize| layout.places[a].middle(layout.places[b]);
         // The seats in order after taking out the dragged one and putting it
         // back at the place given.
@@ -248,7 +386,7 @@ mod tests {
     fn the_middle_of_a_gap_is_never_a_swap() {
         for (width, height) in WINDOWS {
             for count in 4..=20 {
-                let layout = lay_out(count, width, height);
+                let layout = lay_out(count, width, height, false);
                 for place in 1..count - 1 {
                     let gap = layout.places[place].middle(layout.places[place + 1]);
                     // Between the discs, which are a little higher than the seats.

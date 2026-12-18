@@ -12,7 +12,7 @@ The goal is an app where new game rules are easy to add. Remote play comes first
 | 006 | Neighbour text | Private text between adjacent seats, with a public animation. Built with 003 | 003 |
 | 007 | Traits | Reusable special features that rules packs and scripts can switch on | 004, 005, 006 |
 
-A group can play a full remote game after 005. Until then they need another app for voice.
+With 005, a group can play a full remote game without another app.
 
 Behaviour for 003-007 is in [remote-play-notes.md](remote-play-notes.md).
 

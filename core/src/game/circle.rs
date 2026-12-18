@@ -7,7 +7,7 @@ use crate::command::{Rejection, Warning};
 
 const NAME_LONGEST: usize = 40;
 
-fn clean_name(name: &str) -> Result<String, Rejection> {
+pub(crate) fn clean_name(name: &str) -> Result<String, Rejection> {
     let name = name.trim();
     let good = (1..=NAME_LONGEST).contains(&name.chars().count());
     if good && !name.chars().any(char::is_control) {
@@ -18,7 +18,7 @@ fn clean_name(name: &str) -> Result<String, Rejection> {
 }
 
 /// What a seat is called until it has someone's name: by its place in the circle.
-fn numbered(number: usize) -> String {
+pub(super) fn numbered(number: usize) -> String {
     format!("Seat {number}")
 }
 

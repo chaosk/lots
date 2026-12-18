@@ -19,6 +19,7 @@ use lots::email::{Mailer, Outbox};
 use lots::serve::{self, Web};
 use lots::sessions::{self, Sessions};
 use lots::store::{self, Connection};
+use lots::voice::{Recorder, Voice};
 use lots_types::{ErrorBody, ErrorCode, Me};
 use reqwest::redirect::Policy;
 use reqwest::{Client, Method, RequestBuilder, Response};
@@ -33,6 +34,8 @@ pub struct TestApp {
     schema: String,
     address: SocketAddr,
     settings: HashMap<String, String>,
+    /// Stands in for the voice server, if there is one.
+    pub voice: Option<Recorder>,
     server: Option<(tokio::runtime::Runtime, Web)>,
 }
 
@@ -49,7 +52,15 @@ impl TestApp {
     /// Starts with some settings of the test's own. There is already an admin,
     /// so nobody else becomes one by signing in.
     pub async fn start_with(settings: &[(&str, &str)]) -> Self {
-        let app = Self::start_new(settings).await;
+        Self::with_an_admin(Self::start_new(settings).await).await
+    }
+
+    pub async fn start_with_voice() -> Self {
+        let voice = Some(Recorder::default());
+        Self::with_an_admin(Self::start_as(&[], voice).await).await
+    }
+
+    async fn with_an_admin(app: Self) -> Self {
         app.db()
             .await
             .batch_execute(&format!(
@@ -64,6 +75,10 @@ impl TestApp {
 
     /// Starts a server that nobody has signed in to.
     pub async fn start_new(settings: &[(&str, &str)]) -> Self {
+        Self::start_as(settings, None).await
+    }
+
+    async fn start_as(settings: &[(&str, &str)], voice: Option<Recorder>) -> Self {
         let schema = format!("lots_test_{}", Uuid::now_v7().simple());
         let mut conn = store::connect(&database_url(), None)
             .await
@@ -84,6 +99,7 @@ impl TestApp {
                 .iter()
                 .map(|(name, value)| (name.to_string(), value.to_string()))
                 .collect(),
+            voice,
             server: None,
         };
         app.launch(listener).await;
@@ -116,6 +132,7 @@ impl TestApp {
         let listener = listener.into_std().unwrap();
         let (clock, outbox, schema) =
             (self.clock.clone(), self.outbox.clone(), self.schema.clone());
+        let voice = self.voice.clone().map(Voice::Recorder);
         let web = runtime
             .spawn(async move {
                 let db = store::pool(&database_url(), Some(&schema)).await.unwrap();
@@ -130,6 +147,7 @@ impl TestApp {
                         .map(Discord::new)
                         .transpose()
                         .unwrap(),
+                    voice,
                     config: Arc::new(config),
                 };
                 sessions::start(&web, &database_url(), Some(&schema))

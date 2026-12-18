@@ -17,6 +17,7 @@ impl Session {
                 return None;
             }
             session.put(who, Part::Spectator, now);
+            session.keep_company(self, now);
         }
         Some(session)
     }
@@ -26,6 +27,7 @@ impl Session {
     pub fn forget(&self, who: Uuid, now: i64) -> Self {
         let mut session = self.clone();
         session.take_out(who, now);
+        session.keep_company(self, now);
         session
     }
 
@@ -71,6 +73,8 @@ impl Session {
 
     fn put(&mut self, who: Uuid, part: Part, now: i64) {
         self.leave_the_vote(who, now);
+        // A storyteller's hand goes down when they are one no longer.
+        self.game.hands.retain(|hand| *hand != who);
         self.people.insert(who, Person { part, since: now });
         if self.owner == who && part != Part::Storyteller {
             self.pass_on();
@@ -79,6 +83,7 @@ impl Session {
 
     fn take_out(&mut self, who: Uuid, now: i64) {
         self.leave_the_vote(who, now);
+        self.game.hands.retain(|hand| *hand != who);
         self.people.remove(&who);
         self.invited.remove(&who);
         self.board_access.remove(&who);
@@ -91,6 +96,17 @@ impl Session {
     fn pass_on(&mut self) {
         if let Some(next) = self.tellers().first() {
             self.owner = *next;
+        }
+    }
+
+    /// Someone gets up: the seat they leave loses their name, unless a
+    /// storyteller gave it another one.
+    fn get_up(&mut self, who: Uuid, given: &Given) {
+        if let Some(Part::Player { seat }) = self.part_of(who)
+            && let Some(name) = given.around.names.get(&who)
+            && self.game.seat(seat).is_some_and(|seat| seat.name == *name)
+        {
+            self.game.number_seat(seat);
         }
     }
 
@@ -110,6 +126,7 @@ impl Session {
         match command {
             FreeSeat { seat } => {
                 let sitter = self.sitter(*seat).ok_or(Rejection::NotHere)?;
+                self.get_up(sitter, given);
                 self.put(sitter, Part::Spectator, now);
             }
             RemovePerson { person } => {
@@ -117,6 +134,7 @@ impl Session {
                 if *person == who {
                     return Err(Rejection::NotYou);
                 }
+                self.get_up(*person, given);
                 self.take_out(*person, now);
                 self.removed.insert(*person);
             }
@@ -172,8 +190,10 @@ impl Session {
                     if away.is_none_or(|since| now - since < SEAT_KEPT_MS) {
                         return Err(Rejection::SeatTaken);
                     }
+                    self.get_up(sitter, given);
                     self.put(sitter, Part::Spectator, now);
                 }
+                self.get_up(who, given);
                 self.board_access.remove(&who);
                 self.put(who, Part::Player { seat: *seat }, now);
                 if let Some(name) = given.around.names.get(&who) {
@@ -181,7 +201,10 @@ impl Session {
                 }
                 self.take_screen(who, *seat);
             }
-            Command::LeaveSeat => self.put(who, Part::Spectator, now),
+            Command::LeaveSeat => {
+                self.get_up(who, given);
+                self.put(who, Part::Spectator, now);
+            }
             Command::AskForBoard => {
                 self.board_access.entry(who).or_insert(Access::Asked);
             }

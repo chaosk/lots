@@ -488,7 +488,6 @@ fn Pairs<'a>(content: &'a Content) -> impl IntoView {
         view! {
             <section class="card">
                 <h2>{format!("Pair rules ({})", content.pair_rules.len())}</h2>
-                <p>"These count when both characters are on the script."</p>
                 <ul class="pair-rules">{rules}</ul>
             </section>
         }
@@ -509,7 +508,6 @@ fn Messages<'a>(content: &'a Content) -> impl IntoView {
         view! {
             <section class="card">
                 <h2>{format!("Night messages ({})", all.len())}</h2>
-                <p>"Storytellers can start a message to a player from these."</p>
                 <ul>{names.collect_view()}</ul>
             </section>
         }

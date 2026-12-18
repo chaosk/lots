@@ -140,8 +140,18 @@ fn explain(desk: Desk, warning: &Warning) -> String {
             "This clears the game. Everyone keeps their seat and name, and everything else goes."
                 .into()
         }
+        Warning::NewGame => "This ends the game and starts a new one. Everyone keeps their seat \
+                             and is sent a new character; deaths, reminder tokens and votes go."
+            .into(),
         Warning::CharactersSeen => {
             "Players have already seen their characters. They would be sent new ones.".into()
+        }
+        Warning::NightChats { seats } => {
+            let names: Vec<String> = seats.iter().map(name).collect();
+            format!(
+                "{} would be cut off from a private chat with a storyteller.",
+                listed(&names)
+            )
         }
         Warning::UnopenedMessages { seats } => {
             let names: Vec<String> = seats.iter().map(name).collect();

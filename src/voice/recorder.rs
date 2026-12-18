@@ -1,0 +1,55 @@
+//! Stands in for the voice server in tests, and remembers what it was told.
+
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use lots_core::talk::Sends;
+use uuid::Uuid;
+
+use super::Removal;
+use crate::error::{Error, Result};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Order {
+    Open(String),
+    Close(String),
+    Allow(String, Uuid, Sends),
+    Remove(String, Uuid, Removal),
+}
+
+#[derive(Clone, Default)]
+pub struct Recorder(Arc<Mutex<Inner>>);
+
+#[derive(Default)]
+struct Inner {
+    orders: Vec<Order>,
+    down: bool,
+}
+
+impl Recorder {
+    fn inner(&self) -> MutexGuard<'_, Inner> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(super) fn note(&self, order: Order) -> Result<()> {
+        let mut inner = self.inner();
+        if inner.down {
+            return Err(Error::Internal("the voice server is down".into()));
+        }
+        inner.orders.push(order);
+        Ok(())
+    }
+
+    pub(super) fn pass(&self, conversation: &str, who: Uuid, shown: bool) -> String {
+        format!("{conversation} {who} {shown}")
+    }
+
+    /// Everything it was told so far.
+    pub fn orders(&self) -> Vec<Order> {
+        self.inner().orders.clone()
+    }
+
+    /// While down, it refuses everything.
+    pub fn set_down(&self, down: bool) {
+        self.inner().down = down;
+    }
+}

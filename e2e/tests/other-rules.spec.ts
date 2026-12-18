@@ -35,7 +35,8 @@ test("a pack changes how votes go, and names the sides", async ({ page, address,
 
   // The dead have no vote to keep or to use.
   await expect(seat(page, "Ada")).toHaveAttribute("aria-label", /, dead, no vote/);
-  await expect(page.getByRole("button", { name: "Final vote of Ada" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Take the final vote: Ada" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Bring back to life: Ada" })).toHaveCount(1);
   await openVote(page, "Dee", "Eli");
   await expect(ada.getByText("The dead don't vote")).toBeVisible();
   await expect(ada.getByRole("button", { name: "Raise hand" })).toBeDisabled();
@@ -45,9 +46,6 @@ test("a pack changes how votes go, and names the sides", async ({ page, address,
 
   // A second nomination, of the same player, is as usual as the first.
   await vote(page, "Dee", "Eli");
-  await nominate(page, "Dee", "Eli");
-  await expect(page.getByText("Dee has already nominated as often as the rules allow today.")).toBeVisible();
-  await page.getByRole("dialog", { name: "Confirm" }).getByRole("button", { name: "Cancel" }).click();
 
   // The sides have the pack's names wherever there are any.
   await page.keyboard.press("Escape");
@@ -60,7 +58,7 @@ test("a pack changes how votes go, and names the sides", async ({ page, address,
   await page.getByRole("button", { name: "Reveal the winner" }).click();
   for (const them of [page, ada]) await expect(them.locator(".winner")).toHaveText("Raiders");
   await page.getByRole("button", { name: "End game" }).click();
-  await expect(page.getByRole("heading", { name: "The game has ended" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "In between games" })).toBeVisible();
 
   await page.goto("/");
   await expect(page.getByText("Ended, Raiders won")).toBeVisible();

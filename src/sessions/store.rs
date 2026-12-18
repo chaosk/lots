@@ -15,7 +15,9 @@ use uuid::Uuid;
 
 use super::chat;
 use crate::error::{Error, Result};
-use crate::schema::{accounts, content, last_choices, library, session_members, sessions};
+use crate::schema::{
+    accounts, content, last_choices, library, pictures, session_members, sessions,
+};
 use crate::store::Connection;
 
 /// How sessions are written now. Raise it when an older LOTS couldn't read them.
@@ -191,6 +193,17 @@ async fn note_members(conn: &mut Connection, id: Uuid, session: &Session) -> Res
     Ok(())
 }
 
+/// When the pictures of those who have one last changed.
+pub async fn pictures(conn: &mut Connection, people: &[Uuid]) -> Result<BTreeMap<Uuid, i64>> {
+    let rows: Vec<(Uuid, DateTime<Utc>)> = pictures::table
+        .filter(pictures::account_id.eq_any(people))
+        .select((pictures::account_id, pictures::changed_at))
+        .load(conn)
+        .await?;
+    let changed = rows.into_iter().map(|(id, at)| (id, at.timestamp_millis()));
+    Ok(changed.collect())
+}
+
 /// What these people are called now, and their pronouns if they gave any.
 pub async fn names(conn: &mut Connection, people: &[Uuid]) -> Result<(Names, Names)> {
     let rows: Vec<(Uuid, Option<String>, Option<String>)> = accounts::table
@@ -214,6 +227,8 @@ pub struct Played {
     pub pack: Vec<u8>,
     pub script: Vec<u8>,
     pub script_name: String,
+    /// The rules pack's, where people can go to talk by day.
+    pub locations: Vec<String>,
 }
 
 /// Adds a session. False if another one has the code.
@@ -226,7 +241,10 @@ pub async fn create(
 ) -> Result<bool> {
     let files = files.as_ref();
     let id = Uuid::new_v4();
-    let session = Session::new(owner, now.timestamp_millis());
+    let mut session = Session::new(owner, now.timestamp_millis());
+    if let Some(files) = files {
+        session.use_locations(&files.locations);
+    }
     let added = diesel::insert_into(sessions::table)
         .values((
             sessions::id.eq(id),

@@ -4,7 +4,7 @@
 use uuid::Uuid;
 
 use super::{Aim, Game, MOST_SEATS, Nomination, Outcome, Table, VoteKind, VoteState};
-use crate::command::{Rejection, Warning};
+use crate::command::Rejection;
 use crate::content::{Content, DeadVotes, Ties};
 
 const MOST_VOTES: usize = 300;
@@ -148,26 +148,8 @@ impl Table<'_, '_> {
         if self.game.nominations.len() >= MOST_VOTES {
             return Err(Rejection::TooManyVotes);
         }
-        if kind == VoteKind::Execution {
-            let today = self.game.nominations.iter().filter(|vote| {
-                vote.day == day
-                    && vote.kind == VoteKind::Execution
-                    && vote.state != VoteState::Cancelled
-            });
-            let made = today.clone().filter(|vote| vote.nominator == nominator);
-            let received = today.filter(|vote| vote.nominee == nominee);
-            let reached =
-                |limit: Option<u32>, count| limit.is_some_and(|limit| count >= limit as usize);
-            let limits = self.content.votes.nominations;
-            let (made, received) = (made.count(), received.count());
-            if reached(limits.made, made) {
-                self.warnings
-                    .push(Warning::HasNominated { seat: nominator });
-            }
-            if reached(limits.received, received) {
-                self.warnings.push(Warning::WasNominated { seat: nominee });
-            }
-        }
+        // Who nominated or was nominated today already is the storyteller's to
+        // know: the app doesn't ask.
         let needed = self.game.needed(self.content, day, kind);
         let vote = Nomination {
             id: self.new_id(),
@@ -204,7 +186,8 @@ impl Table<'_, '_> {
         if vote.kind != VoteKind::Execution {
             return Err(Rejection::OnlyExecutions);
         }
-        if !vote.is_over() {
+        // Before the pointer starts, or once it is done: not while it goes round.
+        if vote.pointer.is_some() && !vote.is_over() {
             return Err(Rejection::NotDoneYet);
         }
         let nominee = vote.nominee;

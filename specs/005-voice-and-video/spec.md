@@ -148,7 +148,7 @@ Spectators and storytellers follow a player from conversation to conversation.
 - **FR-002**: Players and storytellers MUST be able to use a microphone and camera. Both MUST be off on entering and turned on only by their owner.
 - **FR-003**: People MUST be able to choose and test their devices, and set each other person's volume for themselves.
 - **FR-004**: Sound and pictures MUST be sent only to people in the same conversation. Hiding them after sending does not count.
-- **FR-005**: The app MUST show who is speaking in one's own conversation.
+- **FR-005**: The app MUST show who is speaking in one's own conversation, and how loud they are.
 - **FR-006**: The rest of the game MUST keep working when voice does not.
 - **FR-007**: LOTS MUST NOT record or store sound or pictures.
 - **FR-008**: Talking MUST NOT reveal people's network addresses to each other.
@@ -187,7 +187,7 @@ Spectators and storytellers follow a player from conversation to conversation.
 **Layout**
 
 - **FR-025**: With cameras, each seat of the circle MUST be a square picture, with its name plate on the outer edge ("Seat N" and "Click to claim" while empty). The seat's round character token sits beside it, towards the middle of the circle, so that tokens stay separate from pictures. The storyteller's picture is in the top left corner, with their name below it. The trays stay on the left edge, the character list and the night orders on the right, and how the game stands in the bottom right corner.
-- **FR-026**: Without cameras, the board stays as it is in 002 and 003. Using it for a game played in person is out of scope.
+- **FR-026**: On a server with voice, the squares are there from the start, also while nobody's camera is on. Each person can switch them off for themselves, and a window too small for them does without. On a server without voice, the board stays as it is in 002 and 003. Using it for a game played in person is out of scope.
 
 ### Who can do what
 
@@ -235,4 +235,8 @@ Spectators and storytellers follow a player from conversation to conversation.
   night chat can leave no trace for others, that moving is fast enough, and that the app can drive it from Rust. See
   [research.md](./research.md).
 - During a night chat, the two people do not hear the main circle, as the owner confirmed.
+- After a night chat, a microphone stays off in the main circle until its owner turns it on, so that nobody hears the end
+  of a private sentence.
+- "The device they used last" is the page that was opened last, or where they pressed "Use it here".
+- With cameras, a vote's card is below the circle on a phone, where there is no space between the pictures.
 - Neighbour text is feature 006. Screen sharing, recording and background effects are not planned.

@@ -35,7 +35,8 @@ test("people come in by link or code, and sit down", async ({ page, address, gue
   await seat(dee, "Dee").click();
   await dee.getByRole("button", { name: "Leave your seat" }).click();
   await expect(dee.getByText("Select an empty seat to sit down")).toBeVisible();
-  await expect(seat(cy, "Dee")).toHaveAttribute("aria-label", /empty/);
+  // The seat has its number again.
+  await expect(seat(cy, "Seat 1")).toHaveAttribute("aria-label", /empty/);
 });
 
 test("someone new gets to the session after signing up, and learns nothing before", async ({
@@ -70,11 +71,10 @@ test("a storyteller removes someone, and lets them back in", async ({ page, addr
   await expect(seat(page, "Cy")).toBeVisible();
 
   const session = page.getByRole("dialog", { name: "This session" });
-  await page.getByRole("button", { name: "Session", exact: true }).click();
-  await session.getByText("Cy", { exact: true }).click();
-  await session.getByRole("button", { name: "Remove from the session" }).click();
+  await page.getByRole("button", { name: /^Session,/ }).click();
+  await session.getByRole("button", { name: "Remove from the session: Cy" }).click();
   await expect(cy.getByRole("heading", { name: "You were removed from this session" })).toBeVisible();
-  await expect(seat(page, "Cy")).toHaveAttribute("aria-label", /^Cy, no character/);
+  await expect(seat(page, "Seat 1")).toHaveAttribute("aria-label", /^Seat 1, no character/);
   await cy.goto(`/sessions/${code}`);
   await expect(cy.getByRole("heading", { name: "You were removed from this session" })).toBeVisible();
   await session.getByRole("button", { name: "Let Cy back in" }).click();
@@ -89,7 +89,7 @@ test("a new code replaces the old one, and everyone stays", async ({ page, addre
   await cy.goto(`/sessions/${code}`);
   await expect(seat(cy, "Seat 1")).toBeVisible();
 
-  await page.getByRole("button", { name: "Session", exact: true }).click();
+  await page.getByRole("button", { name: /^Session,/ }).click();
   const session = page.getByRole("dialog", { name: "This session" });
   await session.getByRole("button", { name: "Change the code" }).click();
   await session.getByRole("button", { name: "Make one up" }).click();

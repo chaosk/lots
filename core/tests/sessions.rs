@@ -127,8 +127,10 @@ fn only_people_in_their_places_can_be_kept() {
     table.tell(Command::RemoveSeat { seat });
     table.tell(Command::ShuffleSeats);
     assert!(!table.session.game.has_begun());
+    // A new game keeps the characters chosen, so choosing them loses nothing.
     table.choose(5, 2);
-    assert!(table.session.game.has_begun());
+    assert!(!table.session.game.has_begun());
+    assert_ne!(table.session.game, table.session.game.start_over());
     assert!(Table::by_day(8).session.game.has_begun());
     assert!(!Table::by_day(8).session.game.start_over().has_begun());
 }

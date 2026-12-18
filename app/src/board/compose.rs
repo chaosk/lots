@@ -243,6 +243,19 @@ const EVIL: Sign = (
     Some(Gap::Side),
 );
 
+const CLOCKWISE: Sign = (
+    "Clockwise",
+    Icon::Clockwise,
+    || Block::Direction { clockwise: true },
+    None,
+);
+const ANTICLOCKWISE: Sign = (
+    "Anticlockwise",
+    Icon::Anticlockwise,
+    || Block::Direction { clockwise: false },
+    None,
+);
+
 /// The message so far, and everything to make it of.
 #[component]
 pub fn Compose(
@@ -306,7 +319,7 @@ pub fn Compose(
     };
     let signs = if runs {
         view! {
-            {[UNDERSTOOD, YES, NO, GOOD, EVIL].map(sign).collect_view()}
+            {[UNDERSTOOD, YES, NO, GOOD, EVIL, CLOCKWISE, ANTICLOCKWISE].map(sign).collect_view()}
             {(0..=5).map(number).collect_view()}
         }
         .into_any()
@@ -322,16 +335,7 @@ pub fn Compose(
             {move || {
                 // Not with `empty`, which comes from it. See `from_centre` in the circle.
                 let parts = parts.get();
-                if parts.is_empty() {
-                    let hint = if runs {
-                        "Press what you want to show."
-                    } else {
-                        "Press what you want to answer."
-                    };
-                    view! { <p class="note">{hint}</p> }.into_any()
-                } else {
-                    view! { <Blocks blocks=parts take_out/> }.into_any()
-                }
+                (!parts.is_empty()).then(|| view! { <Blocks blocks=parts take_out/> })
             }}
             <button
                 type="button"
@@ -528,14 +532,45 @@ pub fn PickCharacter() -> impl IntoView {
     };
     let players = desk.teams(TeamKind::Player).into_iter();
     let teams = players.chain(desk.teams(TeamKind::Traveller));
+    // Typing narrows them down, and Enter takes the first that is left.
+    let query = RwSignal::new(String::new());
+    let matches = move |name: &str| {
+        query.with(|query| name.to_lowercase().contains(&query.trim().to_lowercase()))
+    };
+    let order = StoredValue::new(Vec::<(String, String)>::new());
+    let search = NodeRef::<Input>::new();
+    Effect::new(move |_| {
+        if let Some(search) = search.get() {
+            // After the dialog itself takes the keyboard.
+            request_animation_frame(move || _ = search.focus());
+        }
+    });
+    let first = move |event: leptos::ev::KeyboardEvent| {
+        if event.key() != "Enter" {
+            return;
+        }
+        event.prevent_default();
+        let found = order.with_value(|order| {
+            let mut all = order.iter();
+            all.find(|(_, name)| matches(name))
+                .map(|(id, _)| id.clone())
+        });
+        if let Some(id) = found {
+            writing.chose(Block::Characters {
+                characters: vec![id],
+            });
+        }
+    };
     let tile = move |character: Character| {
         let (id, about) = (character.id.clone(), character.ability.clone());
+        let name = character.name.clone();
+        order.update_value(|order| order.push((id.clone(), name.clone())));
         let choose = move |_| {
             let characters = vec![id.clone()];
             writing.chose(Block::Characters { characters });
         };
         view! {
-            <li>
+            <li hidden=move || !matches(&name)>
                 <button type="button" class="tile" title=about on:click=choose>
                     <span class="disc">
                         <Printed character/>
@@ -548,9 +583,11 @@ pub fn PickCharacter() -> impl IntoView {
         characters.retain(|one| one.on_script || in_play(&one.id));
         let team = characters.first()?.team.clone();
         let color = desk.content().team(&team).map(|team| team.color.clone());
+        let names: Vec<String> = characters.iter().map(|one| one.name.clone()).collect();
+        let none = move || !names.iter().any(|name| matches(name));
         let tiles = characters.into_iter().map(tile).collect_view();
         Some(view! {
-            <section class="team" style:--team=color>
+            <section class="team" style:--team=color hidden=none>
                 <h3>{name}</h3>
                 <ul class="tiles">{tiles}</ul>
             </section>
@@ -559,7 +596,21 @@ pub fn PickCharacter() -> impl IntoView {
     let teams = teams.collect_view();
     view! {
         <Place title="Select a character">
+            <input
+                type="search"
+                class="find"
+                placeholder="Search"
+                aria-label="Search characters"
+                autocomplete="off"
+                node_ref=search
+                prop:value=move || query.get()
+                on:input=move |event| query.set(event_target_value(&event))
+                on:keydown=first
+            />
             <div class="all-teams">{teams}</div>
+            <Show when=move || order.with_value(|order| !order.iter().any(|(_, name)| matches(name)))>
+                <p class="note">"No character has that name."</p>
+            </Show>
         </Place>
     }
 }
@@ -593,7 +644,6 @@ pub fn PrepareBoard() -> impl IntoView {
         <Place title="What they will see">
             <CopyEditor copying/>
             <div class="go">
-                <p class="note">"Only this copy changes, not your board."</p>
                 <button type="button" on:click=add>
                     "Add to the message"
                 </button>

@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 use super::art::{Icon, RaisedHand, Small};
 use super::desk::{Desk, find, open_vote};
+use super::keys;
 use super::seen::Kind;
 
 /// How many votes it takes, and how many to tie with an earlier vote.
@@ -54,35 +55,33 @@ pub fn OpenVote(id: Uuid) -> impl IntoView {
         let pointing = desk.pointing.get()?;
         (pointing.countdown > 0).then_some(pointing.countdown)
     });
-    let done = move || {
-        let vote = vote.get()?;
-        vote.is_over().then(|| votes(vote.total()))
-    };
     let exile =
         move || vote.with(|vote| vote.as_ref().map(|vote| vote.kind)) == Some(VoteKind::Exile);
     // A player sees only how many it takes, and their own hand.
-    if desk.kind == Kind::Player {
-        return view! {
-            <p class="aim">{move || vote.with(|vote| vote.as_ref().map(aim))}</p>
-            <Hand id/>
+    let plays = Memo::new(move |_| desk.kind() == Kind::Player);
+    move || {
+        if plays.get() {
+            return view! {
+                <p class="aim">{move || vote.with(|vote| vote.as_ref().map(aim))}</p>
+                <Hand id/>
+            }
+            .into_any();
         }
-        .into_any();
+        view! {
+            <h2 class:exile=exile>{title}</h2>
+            <Needed id/>
+            {move || {
+                countdown
+                    .get()
+                    .map(|left| view! { <strong class="countdown" role="timer">{left}</strong> })
+            }}
+            {match desk.kind() {
+                Kind::Storyteller => Some(view! { <RunVote id/> }.into_any()),
+                Kind::Player | Kind::Watcher | Kind::Spectator => None,
+            }}
+        }
+        .into_any()
     }
-    view! {
-        <h2 class:exile=exile>{title}</h2>
-        <strong class="total" role="status">{done}</strong>
-        <Needed id/>
-        {move || {
-            countdown
-                .get()
-                .map(|left| view! { <strong class="countdown" role="timer">{left}</strong> })
-        }}
-        {match desk.kind {
-            Kind::Storyteller => Some(view! { <RunVote id/> }.into_any()),
-            Kind::Player | Kind::Watcher | Kind::Spectator => None,
-        }}
-    }
-    .into_any()
 }
 
 /// How many it takes. The storyteller can decide otherwise for this vote.
@@ -203,7 +202,13 @@ fn RunVote(id: Uuid) -> impl IntoView {
                     .into_any()
             }}
             <Show when=move || now.get().is_some()>
-                <button type="button" class="quiet" disabled=locked on:click=start>
+                <button
+                    type="button"
+                    class="quiet"
+                    disabled=locked
+                    title="Back to before the vote started"
+                    on:click=send(Command::ResetPointer { nomination: id })
+                >
                     "Reset"
                 </button>
             </Show>
@@ -212,7 +217,7 @@ fn RunVote(id: Uuid) -> impl IntoView {
             <Show when=move || execution.get()>
                 <button
                     type="button"
-                    disabled=move || locked() || !now.get().is_some_and(|(_, done)| done)
+                    disabled=move || locked() || now.get().is_some_and(|(_, done)| !done)
                     title="Marks them for execution, and closes the vote"
                     on:click=send(Command::Mark { nomination: id })
                 >
@@ -304,26 +309,28 @@ fn Hand(id: Uuid) -> impl IntoView {
             <button
                 type="button"
                 class="down"
+                aria-label="Lower hand"
                 aria-pressed=move || (!raised.get()).to_string()
                 disabled=shut
-                aria-keyshortcuts=move || desk.shortcuts.get().then_some("Space")
+                aria-keyshortcuts=move || keys::hint(desk, keys::Action::Hand)
                 on:click=set(false)
             >
                 <span class="lowered">
                     <RaisedHand/>
                 </span>
-                "Lower hand"
+                "Lower"
             </button>
             <button
                 type="button"
                 class="up"
+                aria-label="Raise hand"
                 aria-pressed=move || raised.get().to_string()
                 disabled=shut
-                aria-keyshortcuts=move || desk.shortcuts.get().then_some("Space")
+                aria-keyshortcuts=move || keys::hint(desk, keys::Action::Hand)
                 on:click=set(true)
             >
                 <RaisedHand/>
-                "Raise hand"
+                "Raise"
             </button>
         </div>
         <strong class="said unseen" role="status">{said}</strong>
@@ -335,7 +342,7 @@ fn Hand(id: Uuid) -> impl IntoView {
 #[component]
 pub fn AskToSpeak() -> impl IntoView {
     let desk: Desk = expect_context();
-    let own = desk.own_seat();
+    let own = Memo::new(move |_| desk.own_hand());
     let up = Memo::new(move |_| {
         own.get()
             .is_some_and(|own| desk.board().hands.contains(&own))
@@ -351,7 +358,7 @@ pub fn AskToSpeak() -> impl IntoView {
                 type="button"
                 class="quiet asking"
                 aria-pressed=move || up.get().to_string()
-                aria-keyshortcuts=move || desk.shortcuts.get().then_some("Space")
+                aria-keyshortcuts=move || keys::hint(desk, keys::Action::Hand)
                 title=move || {
                     if at_night.get() {
                         "Only the storyteller sees it at night"
@@ -367,9 +374,10 @@ pub fn AskToSpeak() -> impl IntoView {
             >
                 <RaisedHand/>
                 {move || if up.get() { "Lower hand" } else { "Raise hand" }}
-                <Show when=move || desk.shortcuts.get()>
-                    <kbd aria-hidden="true">"Space"</kbd>
-                </Show>
+                {move || {
+                    keys::hint(desk, keys::Action::Hand)
+                        .map(|key| view! { <kbd aria-hidden="true">{key}</kbd> })
+                }}
             </button>
         </Show>
     }
@@ -388,7 +396,7 @@ pub fn Idle() -> impl IntoView {
         let board = desk.board();
         let mut seats = board.seats.iter();
         let free = seats.any(|seat| desk.is_free(seat.id));
-        desk.kind == Kind::Spectator && !desk.you().has_seen_the_board && free
+        desk.kind() == Kind::Spectator && !desk.you().has_seen_the_board && free
     });
     view! {
         <Winner/>

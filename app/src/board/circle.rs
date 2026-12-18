@@ -38,6 +38,9 @@ pub fn Circle(
     label: Callback<Uuid, String>,
     #[prop(into)] name: Callback<Uuid, String>,
     #[prop(into)] class: Callback<Uuid, String>,
+    /// How loud whoever sits there speaks, from 0 to 1.
+    #[prop(into)]
+    loud: Callback<Uuid, Memo<String>>,
     #[prop(into)] chosen: Signal<Option<Uuid>>,
     /// What else belongs to a seat and can be pressed on its own.
     #[prop(optional, into)]
@@ -55,13 +58,16 @@ pub fn Circle(
     /// Told how wide the tokens are.
     #[prop(optional)]
     measured: Option<RwSignal<f64>>,
+    /// Whether every seat has a square for a picture too.
+    #[prop(optional, into)]
+    pictures: Signal<bool>,
     children: Children,
 ) -> impl IntoView {
     let ring = NodeRef::<Div>::new();
     let size = size_of(ring);
     let layout = Memo::new(move |_| {
         let (width, height) = size.get();
-        geometry::lay_out(seats.with(Vec::len), width, height)
+        geometry::lay_out(seats.with(Vec::len), width, height, pictures.get())
     });
     if let Some(measured) = measured {
         let token = Memo::new(move |_| layout.with(|layout| layout.token));
@@ -239,6 +245,18 @@ pub fn Circle(
                 "0.5"
             }
         };
+        // Without space for the popover there, it takes the middle of the circle.
+        let cramped = move || {
+            let (at, centre) = from_centre();
+            let token = layout.with(|layout| layout.token);
+            let width = size.get().0;
+            let beside = if at.x <= centre.x + 1.0 {
+                at.x
+            } else {
+                width - at.x
+            };
+            beside - token / 2.0 < POPOVER_REM * rem()
+        };
         let room = move || {
             let centre = layout.with(|layout| layout.centre);
             format!("{:.0}px", spot.get().distance(centre))
@@ -259,6 +277,7 @@ pub fn Circle(
                 ("dragged", dragged()),
                 ("target", target()),
                 ("chosen", chosen.get() == Some(id)),
+                ("cramped", cramped()),
             ];
             let own = own.into_iter().filter(|(_, on)| *on).map(|(name, _)| name);
             let all = ["seat".to_string(), class.run(id)].into_iter();
@@ -266,9 +285,11 @@ pub fn Circle(
                 .collect::<Vec<_>>()
                 .join(" ")
         };
+        let loud = loud.run(id);
         view! {
             <div
                 class=classes
+                style:--loud=move || loud.get()
                 style:left=move || from_middle(spot.get().x, size.get().0)
                 style:top=move || from_middle(spot.get().y, size.get().1)
                 style:--layer=layer
@@ -355,20 +376,21 @@ pub fn Circle(
     let party = move |which: fn((usize, usize)) -> usize| {
         move || turned(parties.get().map(which).unwrap_or_default() as f64)
     };
-    // From the middle to where the seats begin.
+    // From the middle to the edge of the seats' tokens.
     let reach = move || {
         layout.with(|layout| {
             let top = layout
                 .places
                 .first()
                 .map_or(0.0, |top| layout.centre.y - top.y);
-            format!("{:.1}px", (top - layout.token * 0.68).max(0.0))
+            format!("{:.1}px", (top - layout.token * 0.5).max(0.0))
         })
     };
     view! {
         <div
             class="ring"
             class:editing=move || editing.get()
+            class:pictured=move || layout.with(|layout| layout.pictures)
             node_ref=ring
             style:--token=move || format!("{:.1}px", layout.with(|layout| layout.token))
         >
@@ -414,6 +436,19 @@ pub fn Circle(
 
 /// A place along one side of the circle's box, measured from its middle. What is
 /// opened beside the circle moves the middle, and `slide` follows that for all.
+/// How wide a seat's popover is beside its token, with the gap before it and a
+/// little to spare, in rem. See `.popover` in the styles.
+const POPOVER_REM: f64 = 16.0;
+
+/// How many pixels a rem is.
+fn rem() -> f64 {
+    let root = document().document_element();
+    let style = root.and_then(|root| window().get_computed_style(&root).ok().flatten());
+    let size = style.and_then(|style| style.get_property_value("font-size").ok());
+    let size = size.and_then(|size| size.trim_end_matches("px").parse().ok());
+    size.unwrap_or(16.0)
+}
+
 fn from_middle(at: f64, side: f64) -> String {
     format!("calc(50% + {:.1}px)", at - side / 2.0)
 }
@@ -452,18 +487,30 @@ fn middle_of(ring: &HtmlElement) -> (Point, Point) {
 /// already has. It may still be on its way to the one before. This uses no
 /// transform, because Safari can show the start again for a moment at the end.
 fn slide(ring: &HtmlElement, before: Point, now: Point) {
-    let off = on_the_way(ring);
-    let style = ring.style();
+    let by = Point {
+        x: before.x - now.x,
+        y: before.y - now.y,
+    };
+    shift(ring, by);
+    // What is chosen from lies over the circle, and goes along with it.
+    let stage = ring.closest(".stage").ok().flatten();
+    let over = stage.and_then(|stage| stage.query_selector(".choosing-over").ok().flatten());
+    if let Some(over) = over.and_then(|over| over.dyn_into::<HtmlElement>().ok()) {
+        shift(&over, by);
+    }
+}
+
+/// Puts something back by this much at once, to go from there to where it is.
+fn shift(element: &HtmlElement, by: Point) {
+    let off = on_the_way(element);
+    let style = element.style();
     // At once, but the seats may go on changing their size.
     let _ = style.set_property("transition", "--token 0.25s");
-    for (side, from) in [
-        ("left", before.x - now.x + off.x),
-        ("top", before.y - now.y + off.y),
-    ] {
+    for (side, from) in [("left", by.x + off.x), ("top", by.y + off.y)] {
         let _ = style.set_property(side, &format!("{from:.1}px"));
     }
     // Reading this makes the browser start from there.
-    let _ = ring.offset_width();
+    let _ = element.offset_width();
     for name in ["transition", "left", "top"] {
         let _ = style.remove_property(name);
     }

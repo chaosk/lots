@@ -11,6 +11,11 @@ pub struct PageState {
     pub discord: bool,
 }
 
+/// Where browsers get sound and pictures, on a server with voice. The page's policy
+/// has to allow it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct VoiceAddress(pub Option<String>);
+
 /// The id of the element that holds it.
 pub const ELEMENT: &str = "lots-state";
 
@@ -59,6 +64,7 @@ mod tests {
                 pronouns: None,
                 admin: false,
                 methods: Vec::new(),
+                picture: None,
             }),
             discord: true,
         };

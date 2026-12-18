@@ -10,7 +10,7 @@ use lots_types::sessions::{
 };
 use lots_types::{
     ConfirmLinkRequest, Device, EmailLinkRequest, ErrorBody, ErrorCode, LinkUsed, Me, Member,
-    MemberDetails, Members, Overview, ServerSettings, UpdateMe, UpdateMember,
+    MemberDetails, Members, Overview, ServerSettings, UpdateMe, UpdateMember, VoiceTraffic,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -44,6 +44,20 @@ pub async fn set_profile(display_name: String, pronouns: Option<String>) -> Answ
         pronouns,
     };
     send("PATCH", "/api/me", Some(&profile)).await
+}
+
+/// A small square picture, as the browser made it.
+pub async fn set_picture(bytes: Vec<u8>) -> Answer<()> {
+    send_bytes("PUT", "/api/me/picture", bytes).await
+}
+
+pub async fn remove_picture() -> Answer<()> {
+    send_empty("DELETE", "/api/me/picture").await
+}
+
+/// Where someone's picture is, as it was when it last changed.
+pub fn picture_path(person: Uuid, changed: i64) -> String {
+    format!("/api/people/{person}/picture?v={changed}")
 }
 
 pub async fn add_address(address: String) -> Answer<()> {
@@ -85,6 +99,10 @@ pub async fn member(id: Uuid) -> Answer<MemberDetails> {
 
 pub async fn sign_out_member(id: Uuid) -> Answer<()> {
     send_empty("DELETE", &format!("/api/admin/accounts/{id}/devices")).await
+}
+
+pub async fn voice_traffic() -> Answer<Option<VoiceTraffic>> {
+    send_empty("GET", "/api/admin/voice-traffic").await
 }
 
 pub async fn overview() -> Answer<Overview> {
@@ -219,6 +237,45 @@ fn session(id: Uuid, rest: &str) -> String {
 
 async fn send_empty<T: DeserializeOwned>(method: &str, path: &str) -> Answer<T> {
     send(method, path, None::<&()>).await
+}
+
+#[cfg(feature = "hydrate")]
+async fn send_bytes(method: &str, path: &str, bytes: Vec<u8>) -> Answer<()> {
+    use gloo_net::http::{Method, RequestBuilder};
+
+    let failed = |message: &str| Problem {
+        code: ErrorCode::ServerError,
+        message: message.into(),
+        retry_after_seconds: None,
+        errors: Vec::new(),
+    };
+    let offline = |_| failed("LOTS can't be reached. Check your connection and try again.");
+    let method = if method == "PUT" {
+        Method::PUT
+    } else {
+        Method::POST
+    };
+    let body = js_sys::Uint8Array::from(&bytes[..]);
+    let request = RequestBuilder::new(path)
+        .method(method)
+        .header("Content-Type", "application/octet-stream")
+        .body(body)
+        .map_err(offline)?;
+    let response = request.send().await.map_err(offline)?;
+    if response.ok() {
+        return Ok(());
+    }
+    let text = response.text().await.map_err(offline)?;
+    let problem = serde_json::from_str(&text).unwrap_or_else(|_| failed("Something went wrong."));
+    if problem.code == ErrorCode::SignedOut {
+        reload();
+    }
+    Err(problem)
+}
+
+#[cfg(not(feature = "hydrate"))]
+async fn send_bytes(_: &str, _: &str, _: Vec<u8>) -> Answer<()> {
+    unreachable!("the server doesn't send itself requests")
 }
 
 /// Someone whose device was signed out, because they were blocked or signed out

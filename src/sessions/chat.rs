@@ -28,6 +28,7 @@ const EVERYONE: &str = "everyone";
 const SPECTATORS: &str = "spectators";
 const STORYTELLERS: &str = "storytellers";
 const DIRECT: &str = "direct";
+const TELLERS: &str = "tellers";
 
 /// What someone is, as far as messages are concerned.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -85,6 +86,8 @@ impl Channel {
                 }
             }
             (Talk::Between { .. }, _) => Err("Only the two players can write there."),
+            (Talk::Tellers, Reader::Storyteller) => channel(TELLERS, None),
+            (Talk::Tellers, _) => Err("Only storytellers can write there."),
             (Talk::Storytellers | Talk::Player { .. }, _) => Err("Only players can write there."),
         }
     }
@@ -99,6 +102,7 @@ impl Channel {
         match (self.kind, reader) {
             (EVERYONE, _) => Some(Talk::Everyone),
             (SPECTATORS, Reader::Storyteller | Reader::Spectator) => Some(Talk::Spectators),
+            (TELLERS, Reader::Storyteller) => Some(Talk::Tellers),
             (STORYTELLERS, Reader::Storyteller) => Some(Talk::Player { person: self.with? }),
             (STORYTELLERS, Reader::Player) if self.with == Some(who) => Some(Talk::Storytellers),
             (DIRECT, Reader::Player) if from == who => Some(Talk::Player { person: self.with? }),
@@ -196,7 +200,7 @@ pub async fn history(
         .into_iter()
         .rev()
         .filter_map(|(id, from, kind, with, text, at)| {
-            let kinds = [EVERYONE, SPECTATORS, STORYTELLERS, DIRECT];
+            let kinds = [EVERYONE, SPECTATORS, STORYTELLERS, DIRECT, TELLERS];
             let kind = kinds.into_iter().find(|one| *one == kind)?;
             Some(Note {
                 id,

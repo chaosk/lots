@@ -450,6 +450,17 @@
         "maxLength": 60
       }
     },
+    "locations": {
+      "description": "Where people can go to talk by day, each name once.",
+      "type": "array",
+      "maxItems": 12,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40
+      }
+    },
     "messages": {
       "type": "array",
       "maxItems": 50,

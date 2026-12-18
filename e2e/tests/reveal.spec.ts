@@ -38,7 +38,7 @@ test("everyone watches the reveal, and plays again", async ({ page, address, gue
   // Everyone is back at the board, now with every character, and their own notes.
   for (const them of [page, ada, wes]) {
     await expect(them.getByRole("region", { name: "The circle" })).toBeVisible();
-    await expect(them.getByRole("heading", { name: "The game has ended" })).toBeVisible();
+    await expect(them.getByRole("heading", { name: "In between games" })).toBeVisible();
     await expect(them.getByText("has won")).toBeVisible();
   }
   await expect(seat(ada, "Hal")).toHaveAttribute("aria-label", `Hal, ${hals}, empty, reminder tokens: Odd`);
@@ -47,7 +47,12 @@ test("everyone watches the reveal, and plays again", async ({ page, address, gue
   await expect(ada.getByLabel("Character", { exact: true })).toHaveCount(0);
   await expect(wes.getByRole("button", { name: "Ask to see the board" })).toHaveCount(0);
 
+  // Another game is set up over this one, which stays until it is cleared.
   await page.getByRole("button", { name: "Start another game" }).click();
+  await expect(page.getByRole("heading", { name: "Characters in play" })).toBeVisible();
+  await expect(seat(page, "Hal")).not.toHaveAttribute("aria-label", /no character/);
+  await page.getByRole("button", { name: "Circle", exact: true }).click();
+  await page.getByRole("button", { name: "Clear the board" }).click();
   await page.getByRole("button", { name: "Do it anyway" }).click();
   for (const them of [page, ada, wes]) await expect(them.getByRole("heading", { name: "Between games" })).toBeVisible();
   await expect(seat(ada, "Ada")).toHaveAttribute("aria-label", "Ada, your seat");
@@ -72,7 +77,7 @@ test("someone who really was another character is revealed as that one", async (
   }
   await page.getByRole("button", { name: "End game" }).click();
   for (const them of [page, wes]) {
-    await expect(them.getByRole("heading", { name: "The game has ended" })).toBeVisible();
+    await expect(them.getByRole("heading", { name: "In between games" })).toBeVisible();
     await expect(seat(them, "Bo")).toHaveAttribute("aria-label", /^Bo, Understudy/);
   }
 });

@@ -10,6 +10,7 @@ use super::presets::{self, Preset};
 use super::{
     About, Counted, DeadVotes, PACK_BYTES, Problem, Side, Sides, Size, Team, TeamKind, Ties, Votes,
 };
+use crate::talk::{LOCATION_LONGEST, MOST_LOCATIONS};
 
 /// A rules pack that passed every check.
 #[derive(Debug)]
@@ -22,11 +23,29 @@ pub struct Pack {
     pub(super) sides: Sides,
     pub(super) steps: Vec<Step>,
     pub(super) death_reminders: Vec<String>,
+    /// Where people can go to talk by day.
+    pub(super) locations: Vec<String>,
     pub(super) footnote: Option<String>,
     pub(super) characters: Vec<Entry>,
     pub(super) messages: Vec<Preset>,
     /// Fields of the pack itself that LOTS doesn't know.
     pub(super) unsupported: Vec<String>,
+}
+
+/// Where people can go to talk by day: as many and as long as storytellers can
+/// make them, and each one once.
+fn locations(file: &Fields, problems: &mut Problems) -> Vec<String> {
+    let names = file.texts("locations", MOST_LOCATIONS, LOCATION_LONGEST, problems);
+    let names: Vec<String> = names.iter().map(|name| name.trim().to_string()).collect();
+    for (at, name) in names.iter().enumerate() {
+        if names[..at].contains(name) {
+            problems.add(
+                format!("locations[{at}]"),
+                "Each location needs a name of its own.",
+            );
+        }
+    }
+    names
 }
 
 /// A night step that isn't a character's.
@@ -39,7 +58,7 @@ pub(super) struct Step {
     pub other: Option<f64>,
 }
 
-const KNOWN: [&str; 14] = [
+const KNOWN: [&str; 15] = [
     "format",
     "formatVersion",
     "name",
@@ -52,6 +71,7 @@ const KNOWN: [&str; 14] = [
     "sides",
     "nightSteps",
     "deathReminders",
+    "locations",
     "footnote",
     "messages",
 ];
@@ -89,6 +109,7 @@ impl Pack {
         let sides = sides(&file, &mut problems);
         let steps = steps(&file, &mut problems);
         let death_reminders = file.texts("deathReminders", 20, 60, &mut problems);
+        let locations = locations(&file, &mut problems);
         let footnote = file.text("footnote", 200, &mut problems);
         let characters = characters(&file, &teams, &steps, &mut problems);
         let mut mentions = Vec::new();
@@ -116,6 +137,7 @@ impl Pack {
                 sides,
                 steps,
                 death_reminders,
+                locations,
                 footnote: footnote.filter(|text| !text.is_empty()),
                 characters,
                 messages,

@@ -79,6 +79,7 @@ impl Table<'_, '_> {
         } else {
             seat.dead = becomes_dead;
             seat.settle();
+            seat.come_back();
         }
         Ok(())
     }
@@ -88,6 +89,7 @@ impl Table<'_, '_> {
         let seat = self.seat(seat)?;
         let change = seat.settle().ok_or(Rejection::NothingToAnnounce)?;
         seat.dead = change == Change::Death;
+        seat.come_back();
         Ok(())
     }
 

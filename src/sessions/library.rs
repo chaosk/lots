@@ -341,5 +341,6 @@ pub async fn to_play_with(conn: &mut Connection, owner: Uuid, files: Files) -> R
         pack,
         script,
         script_name: content.script.name,
+        locations: content.locations,
     })
 }

@@ -48,6 +48,9 @@ pub struct Content {
     pub other_night: Vec<NightStep>,
     /// Labels that stand for a death.
     pub death_reminders: Vec<String>,
+    /// Where people can go to talk by day, from the rules pack.
+    #[serde(default)]
+    pub locations: Vec<String>,
     /// What a mark in the characters' text means, under the list of them.
     #[serde(default)]
     pub footnote: Option<String>,
@@ -249,6 +252,9 @@ pub struct Character {
     pub labels: Vec<String>,
     /// While it is in play, the storyteller may choose who gets which character.
     pub chooses_assignments: bool,
+    /// While this mutator is in play, there are bluffs whatever the number of players.
+    #[serde(default)]
+    pub gives_bluffs: bool,
     /// It changes how many characters each team gets. Its ability says how.
     pub changes_setup: bool,
     /// Nobody draws it. The storyteller gives it to someone by hand.
@@ -375,6 +381,11 @@ impl Content {
     }
 
     /// The named size for this many players, if the pack has one.
+    /// The most bluffs any number of players has.
+    pub fn most_bluffs(&self) -> u32 {
+        self.sizes.iter().map(|size| size.bluffs).max().unwrap_or(0)
+    }
+
     pub fn size(&self, players: u32) -> Option<&Size> {
         self.sizes
             .iter()

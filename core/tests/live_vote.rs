@@ -230,6 +230,22 @@ fn each_vote_counts_as_the_pointer_passes() {
 }
 
 #[test]
+fn a_storyteller_asks_to_speak_but_never_votes() {
+    let mut vote = Vote::new(5);
+    let nomination = vote.id;
+    assert_eq!(
+        vote.table.rejected(Command::RaiseHand { raised: true }),
+        Rejection::NotAllowed
+    );
+    vote.table.tell(Command::CloseVote { nomination });
+    vote.table.tell(Command::RaiseHand { raised: true });
+    assert_eq!(vote.table.board().hands, [TELLER]);
+    assert_eq!(vote.table.public(vote.people[0]).hands, [TELLER]);
+    vote.table.tell(Command::RaiseHand { raised: false });
+    assert!(vote.table.board().hands.is_empty());
+}
+
+#[test]
 fn a_hand_outside_a_vote_only_asks_for_attention() {
     let mut vote = Vote::new(5);
     let hands = |vote: &Vote, player: usize| {
@@ -323,24 +339,43 @@ fn the_pack_says_whether_the_dead_vote() {
 }
 
 #[test]
+fn taking_a_final_vote_lowers_a_hand_that_has_not_counted_yet() {
+    let mut vote = Vote::new(8);
+    for name in ["P3", "P5"] {
+        vote.table.mark(name);
+    }
+    vote.start();
+    vote.raise(3, true).unwrap();
+    vote.raise(5, true).unwrap();
+    vote.wait(3_700);
+    for name in ["P3", "P5"] {
+        let seat = vote.table.id(name);
+        vote.table.tell(Command::SetFinalVote { seat, spent: true });
+    }
+    assert_eq!(vote.voters(), ["P3"], "the counted hand stays");
+    assert_eq!(vote.raise(5, true), Err(Rejection::NoVoteLeft));
+}
+
+#[test]
 fn a_hand_goes_down_when_its_player_leaves_unless_it_is_locked() {
     let mut vote = Vote::started(8);
     vote.raise(3, true).unwrap();
     vote.raise(5, true).unwrap();
     vote.raise(6, true).unwrap();
     vote.wait(3_700);
+    let seat = vote.table.id("P5");
     for player in [3, 5] {
         let who = vote.people[player - 1];
         vote.table.tell_as(who, Command::LeaveSeat);
     }
-    assert_eq!(vote.voters(), ["P3", "P6"]);
+    // The seats they left have their numbers again.
+    assert_eq!(vote.voters(), ["P6", "Seat 3"]);
     // Whoever sits down next can still choose.
     let wren = vote.table.join(50, "P5");
-    let seat = vote.table.id("P5");
     vote.table.tell_as(wren, Command::Sit { seat });
     vote.table
         .tell_as(wren, Command::RaiseHand { raised: true });
-    assert_eq!(vote.voters(), ["P3", "P5", "P6"]);
+    assert_eq!(vote.voters(), ["P5", "P6", "Seat 3"]);
 }
 
 #[test]

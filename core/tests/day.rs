@@ -2,7 +2,7 @@
 
 mod support;
 
-use lots_core::command::{Command, Rejection, Warning};
+use lots_core::command::{Command, Rejection};
 use lots_core::content::{DeadVotes, Limits, Ties};
 use lots_core::game::{Aim, Timer, VoteState};
 use support::Table;
@@ -174,8 +174,8 @@ fn the_pack_says_how_often_someone_nominates() {
         table.finish();
         table.tell(Command::CloseVote { nomination });
     }
-    let warnings = table.insist(again);
-    assert_eq!(warnings, [Warning::HasNominated { seat: nominator }]);
+    // Nor does a third: the storyteller keeps to the pack, not the app.
+    table.tell(again);
 }
 
 #[test]
@@ -215,11 +215,19 @@ fn the_storyteller_can_choose_how_many_it_takes() {
 }
 
 #[test]
+fn marking_can_skip_the_vote() {
+    let mut table = Table::by_day(5);
+    let nomination = table.nominate("P1", "P2");
+    table.tell(Command::Mark { nomination });
+    assert_eq!(table.board().marked, Some(table.id("P2")));
+    assert_eq!(table.board().votes[0].state, VoteState::Closed);
+}
+
+#[test]
 fn marking_waits_for_everyone_and_kills_nobody() {
     let mut table = Table::by_day(5);
     let first = table.nominate("P1", "P2");
     let mark = |nomination| Command::Mark { nomination };
-    assert_eq!(table.rejected(mark(first)), Rejection::NotDoneYet);
     table.voted(first, "P1");
     assert_eq!(table.rejected(mark(first)), Rejection::NotDoneYet);
     table.finish();
@@ -265,22 +273,20 @@ fn a_mark_goes_with_the_day_and_the_seat() {
 }
 
 #[test]
-fn nominating_twice_warns() {
+fn nominating_twice_asks_nothing() {
     let mut table = Table::by_day(8);
     table.vote("P1", "P2", 2);
     let (one, two, three) = (table.id("P1"), table.id("P2"), table.id("P3"));
-    let again = table.insist(Command::Nominate {
+    table.tell(Command::Nominate {
         nominator: one,
         nominee: three,
     });
-    assert_eq!(again, [Warning::HasNominated { seat: one }]);
     let vote = table.board().votes[1].id;
     table.tell(Command::CloseVote { nomination: vote });
-    let again = table.insist(Command::Nominate {
+    table.tell(Command::Nominate {
         nominator: three,
         nominee: two,
     });
-    assert_eq!(again, [Warning::WasNominated { seat: two }]);
 }
 
 #[test]

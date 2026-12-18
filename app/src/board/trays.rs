@@ -6,11 +6,12 @@ use leptos::html::{Div, Section};
 use leptos::prelude::*;
 use lots_types::sessions::content::TeamKind;
 
-use super::chat;
 use super::desk::{Desk, Picking, Tab};
 use super::faces::Printed;
+use super::keys::{self, Action};
 use super::seen::Kind;
 use super::slide::{Panel, Slides};
+use super::{chat, voice};
 
 /// Only there while this game has something for them.
 #[component]
@@ -39,8 +40,9 @@ pub fn Trays() -> impl IntoView {
         }
     });
     let texts = Memo::new(move |_| chat::is_there(desk));
+    let voices = desk.voice.is_there();
     view! {
-        <Show when=move || bluffs.get() || mutators.get() || texts.get()>
+        <Show when=move || bluffs.get() || mutators.get() || texts.get() || voices.get()>
             <div class="trays" node_ref=all role="group" aria-label="This game">
                 <Show when=move || bluffs.get()>
                     <Tray name="Bluffs" open=sheets.bluffs>
@@ -52,6 +54,9 @@ pub fn Trays() -> impl IntoView {
                         <Mutators/>
                     </Tray>
                 </Show>
+                <Show when=move || voices.get()>
+                    <Voices/>
+                </Show>
                 <Show when=move || texts.get()>
                     <Texts/>
                 </Show>
@@ -61,11 +66,22 @@ pub fn Trays() -> impl IntoView {
 }
 
 #[component]
+fn Voices() -> impl IntoView {
+    let desk: Desk = expect_context();
+    let waiting = voice::waiting(desk);
+    view! {
+        <Tray name="Voice" open=desk.sheets.voices class="text voice" waiting>
+            <voice::VoicePane/>
+        </Tray>
+    }
+}
+
+#[component]
 fn Texts() -> impl IntoView {
     let desk: Desk = expect_context();
     let waiting = chat::waiting(desk);
     view! {
-        <Tray name="Text" open=desk.texts.open class="text" waiting key="T">
+        <Tray name="Text" open=desk.texts.open class="text" waiting>
             <chat::TextPane/>
         </Tray>
     }
@@ -79,11 +95,11 @@ fn Tray(
     /// How many things in it are new.
     #[prop(optional, into)]
     waiting: Signal<usize>,
-    #[prop(optional)] key: &'static str,
+    #[prop(optional)] key: Option<Action>,
     children: ChildrenFn,
 ) -> impl IntoView {
     let desk: Desk = expect_context();
-    let hint = move || (!key.is_empty() && desk.shortcuts.get()).then_some(key);
+    let hint = move || key.and_then(|key| keys::hint(desk, key));
     let children = StoredValue::new(children);
     let (whole, inside) = (NodeRef::<Div>::new(), NodeRef::<Section>::new());
     let slides: Slides = expect_context();
@@ -115,8 +131,15 @@ fn Tray(
 fn Bluffs() -> impl IntoView {
     let desk: Desk = expect_context();
     let bluffs = desk.part(|board| board.bluffs.clone());
-    let wanted = desk.part(|board| board.bluffs_wanted as usize);
-    let fixed = Signal::derive(move || desk.kind == Kind::Watcher || desk.runs() && desk.ended());
+    // A player notes as many as any game can have.
+    let wanted = Memo::new(move |_| {
+        if desk.kind() == Kind::Player {
+            desk.content().most_bluffs() as usize
+        } else {
+            desk.board().bluffs_wanted as usize
+        }
+    });
+    let fixed = Signal::derive(move || desk.kind() == Kind::Watcher || desk.runs() && desk.ended());
     // Each token is one bluff, and choosing it changes only that one.
     let select = move |place: usize| {
         desk.chosen.set(None);
@@ -160,7 +183,7 @@ fn Mutators() -> impl IntoView {
     let desk: Desk = expect_context();
     let here = desk.part(|board| board.mutators.clone());
     let reading = RwSignal::new(None::<String>);
-    let changes = Memo::new(move |_| desk.runs() && !desk.ended());
+    let changes = Memo::new(move |_| desk.runs());
     let ordered = move || {
         let teams = desk.teams(TeamKind::Mutator).into_iter();
         let characters = teams.flat_map(|(_, characters)| characters);

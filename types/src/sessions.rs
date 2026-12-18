@@ -9,7 +9,7 @@ use lots_core::view::View;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-pub use lots_core::{command, content, game, messages, part, session, view};
+pub use lots_core::{command, content, game, messages, part, session, talk, view};
 
 /// A rules pack to import. `text` is the file itself.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -114,6 +114,41 @@ pub enum Said {
     },
     Asked(Asked),
     Chat(NewMessage),
+    Voice(VoiceSaid),
+}
+
+/// What a page says about its sound.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "voice", rename_all = "camelCase")]
+pub enum VoiceSaid {
+    /// This page wants the person's sound, and no other.
+    Here,
+    /// It is connected, and may be let speak.
+    Arrived { conversation: String },
+    /// The voice server let go.
+    Lost { conversation: String },
+}
+
+/// How a page gets into a conversation.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Entry {
+    pub conversation: String,
+    pub url: String,
+    /// Good once, soon, and only to listen.
+    pub pass: String,
+    /// Whether the others can see that they are there. It takes a new connection to
+    /// change that.
+    pub shown: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum VoiceState {
+    Working,
+    /// The voice server doesn't answer.
+    Missing,
+    /// Another page of theirs has the sound.
+    Elsewhere,
 }
 
 /// Who someone writes with, as they see it.
@@ -132,6 +167,8 @@ pub enum Talk {
     /// What two players write to each other, as storytellers read it. Nobody
     /// writes here.
     Between { one: Uuid, other: Uuid },
+    /// Storytellers among themselves. Nobody else knows that it is there.
+    Tellers,
 }
 
 /// Something to write.
@@ -224,6 +261,17 @@ pub enum Told {
     Pong {
         ping: i64,
         now: i64,
+    },
+    /// Where this page should be connected for sound and pictures.
+    Voice {
+        state: VoiceState,
+        /// The main circle, a location or a chat.
+        here: Option<Entry>,
+        /// A night chat, besides the main circle.
+        aside: Option<Entry>,
+        /// By day, away from the circle: its cameras, to look at only.
+        #[serde(default)]
+        watch: Option<Entry>,
     },
     Accepted {
         command_id: Uuid,

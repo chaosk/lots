@@ -1,5 +1,8 @@
 /target/
 node_modules/
+# Built by scripts/voice.
+/app/public/voice.js
+/app/public/voice-gate.js
 /e2e/test-results/
 /e2e/playwright-report/
 .env

@@ -20,6 +20,7 @@ mod email_links;
 pub mod limits;
 mod methods;
 pub mod origin;
+mod pictures;
 mod profile;
 pub mod store;
 
@@ -37,6 +38,13 @@ pub fn routes() -> Router<Web> {
                 .patch(profile::update)
                 .delete(delete_account::delete),
         )
+        .route(
+            "/api/me/picture",
+            axum::routing::put(pictures::change)
+                .delete(pictures::remove)
+                .layer(axum::extract::DefaultBodyLimit::max(pictures::LARGEST + 1)),
+        )
+        .route("/api/people/{id}/picture", get(pictures::show))
         .route("/api/me/methods/email", post(email_links::ask_to_add))
         .route("/api/me/methods/{id}", delete(methods::remove))
         .route(
@@ -51,6 +59,7 @@ pub fn routes() -> Router<Web> {
         )
         .route("/api/admin/accounts/{id}/devices", delete(admin::sign_out))
         .route("/api/admin/overview", get(admin::overview))
+        .route("/api/admin/voice-traffic", get(admin::voice_traffic))
         .route(
             "/api/admin/settings",
             get(admin::settings).patch(admin::change_settings),
