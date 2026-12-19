@@ -27,6 +27,8 @@ pub enum Pane {
 /// Where a browser remembers the preferences, so that they are there at once,
 /// before the account's arrive.
 const STORED: &str = "lots-preferences";
+/// There while a change may not have reached the account.
+const UNSAVED: &str = "lots-preferences-unsaved";
 /// Where it remembered each of them before accounts kept them.
 const OLD: [&str; 4] = [
     "lots-night-numbers",
@@ -53,6 +55,22 @@ pub fn remembered() -> Preferences {
         keys: keys
             .and_then(|text| serde_json::from_str::<BTreeMap<_, _>>(&text).ok())
             .unwrap_or_default(),
+    }
+}
+
+/// Whether this browser has a change that the account may not have yet.
+fn unsaved() -> bool {
+    let storage = window().local_storage().ok().flatten();
+    storage.is_some_and(|storage| storage.get_item(UNSAVED).ok().flatten().is_some())
+}
+
+fn set_unsaved(unsaved: bool) {
+    if let Some(storage) = window().local_storage().ok().flatten() {
+        let _ = if unsaved {
+            storage.set_item(UNSAVED, "1")
+        } else {
+            storage.remove_item(UNSAVED)
+        };
     }
 }
 
@@ -89,6 +107,9 @@ fn apply(desk: Desk, chosen: Preferences) {
 pub fn fetch(desk: Desk) {
     spawn_local(async move {
         match api::preferences().await {
+            // A change that this browser didn't finish sending, such as before a
+            // reload, is newer than what the account has.
+            Ok(Some(_)) if unsaved() => save(desk),
             Ok(Some(kept)) => {
                 remember(&kept);
                 apply(desk, kept);
@@ -106,6 +127,7 @@ pub fn save(desk: Desk) {
         return;
     };
     remember(&chosen);
+    set_unsaved(true);
     let busy = desk.saving.get_value();
     desk.saving.set_value((true, busy.0));
     if busy.0 {
@@ -114,13 +136,16 @@ pub fn save(desk: Desk) {
     spawn_local(async move {
         let mut chosen = chosen;
         loop {
-            let _ = api::change_preferences(chosen).await;
+            let sent = api::change_preferences(chosen).await.is_ok();
             let again = desk.saving.try_update_value(|(busy, again)| {
                 let more = *again;
                 *again = false;
                 *busy = more;
                 more
             });
+            if sent && again == Some(false) {
+                set_unsaved(false);
+            }
             match (again, gathered(desk)) {
                 (Some(true), Some(now)) => chosen = now,
                 _ => break,

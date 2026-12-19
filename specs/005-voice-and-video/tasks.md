@@ -62,6 +62,6 @@ Tests come first, as the constitution asks. `[P]` tasks touch different files an
 - [X] T026 Pass accessibility checks and keyboard-only use, in light and dark, on desktop and phone
 - [X] T027 LiveKit in `Dockerfile` and `SELF-HOSTING.md`, with ports, addresses and how much a server sends
 - [X] T028 Update the roadmap, the shortcuts and trays of 002, and `quickstart.md`
-- [ ] T029 Run `scripts/check`
+- [X] T029 Run `scripts/check`
 - [ ] T030 Try real iPhones, Android phones and Safari
 - [ ] T031 Rehearse with a real group, with a night chat that the others try to spot

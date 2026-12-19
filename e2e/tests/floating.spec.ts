@@ -4,6 +4,7 @@ import { EIGHT, sessionFor, sitDown } from "./board";
 import { expect, expectAccessible, test } from "./support";
 
 test("a tray is dragged out, moved, resized, remembered, and put back", async ({ page, address, guest }) => {
+  test.skip(page.viewportSize()!.width <= 992, "On narrow screens nothing floats.");
   // Text is there once someone else is.
   const code = await sessionFor(page, address);
   await sitDown(page, code, guest, ["Ada"], EIGHT);

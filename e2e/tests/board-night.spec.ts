@@ -36,7 +36,8 @@ test("the night is run in the order of the files", async ({ page, address }) => 
   await steps.filter({ hasText: "Lampkeeper" }).getByRole("button", { name: "Ada" }).click();
   await expect(popover(page, "Ada")).toBeVisible();
   await page.keyboard.press("Escape");
-  await markDead(page, "Ada");
+  // The wide sheet lies over part of the circle.
+  await markDead(page, "Ada", { keyboard: true });
   await expect(steps.filter({ hasText: "Lampkeeper" })).toContainText("Died, secret");
 
   // Whoever has it open keeps it by day, and then sees the order of the next night.

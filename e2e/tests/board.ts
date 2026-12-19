@@ -67,8 +67,9 @@ export async function addPlayers(page: Page, names: string[]) {
 }
 
 /** Its name may be followed by more, such as its character. */
+/** A seat in the circle, not in a copy of the board. */
 export const seat = (page: Page, name: string) =>
-  page.locator(`[data-seat]:is([aria-label="${name}"], [aria-label^="${name},"])`);
+  page.locator(`[data-seat]:is([aria-label="${name}"], [aria-label^="${name},"]):not(.copied [data-seat])`);
 
 /** People who come in by link and sit down in the seats with these names, which then have theirs. */
 export async function sitDown(page: Page, code: string, guest: (name: string) => Promise<Page>, names: string[], seats: string[]) {
@@ -182,10 +183,13 @@ export async function setSide(page: Page, name: string, side: "Good" | "Evil") {
 }
 
 /** Marks a death with the shroud. At night, it doesn't ask for the cause. */
-export async function markDead(page: Page, name: string) {
-  await page.getByRole("button", { name: `Mark dead: ${name}` }).click();
+/** With `keyboard`, it works where a wide sheet lies over the seat. */
+export async function markDead(page: Page, name: string, { keyboard = false } = {}) {
+  const mark = page.getByRole("button", { name: `Mark dead: ${name}` });
+  if (keyboard) await mark.press("Enter");
+  else await mark.click();
   const skip = page.getByRole("region", { name: "Cause of death" }).getByRole("button", { name: "Skip" });
-  if (await skip.isVisible()) await skip.click();
+  if (await skip.isVisible()) await (keyboard ? skip.press("Enter") : skip.click());
   await expect(seat(page, name)).toHaveAttribute("aria-label", /, (dead|death not announced)/);
 }
 
