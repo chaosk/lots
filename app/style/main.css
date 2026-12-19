@@ -316,7 +316,9 @@ body:has(.board, .opening) header.site { display: none; }
 /* In the same place as the circle. The stage itself must not be positioned: the circle's own way to its
    place is counted from the board. */
 .ring-under > .ring, .choosing-over { grid-area: 1 / 1; }
-.choosing-over { position: relative; left: 0px; top: 0px; transition: left 0.25s, top 0.25s; container-type: size; z-index: 3; min-width: 0; min-height: 0; margin-bottom: 0.5rem; display: grid; place-items: center; }
+/* Its own layer, so that sliding with the circle moves the picture of every
+   tile rather than painting them all again in each frame. */
+.choosing-over { position: relative; container-type: size; z-index: 3; min-width: 0; min-height: 0; margin-bottom: 0.5rem; display: grid; place-items: center; }
 .choosing-over:not(.going) .picker { animation: open 0.2s ease-out; }
 .picker { overflow-y: auto; max-width: 100%; max-height: 100%; padding: 0.5rem 1rem; background: var(--card); border: 1px solid var(--line); border-radius: 1rem; box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 0.35); }
 .picker header { position: sticky; z-index: 3; top: -0.5rem; display: flex; align-items: center; gap: 0.75rem; min-height: 2.75rem; margin: -0.5rem -1rem 0; padding: 0.4rem 1rem; background: var(--card); }
@@ -339,9 +341,13 @@ body:has(.board, .opening) header.site { display: none; }
 .tile:not(:disabled, [aria-pressed="true"]):hover .disc { outline: 2px solid var(--line); outline-offset: 2px; }
 .tile[aria-pressed="true"] .disc { outline: 4px solid var(--accent); outline-offset: 3px; }
 /* Among all of them, the chosen ones stand out: the others fade, and each chosen one has a tick. */
-.picker .tile:not([aria-pressed="true"]) .disc { opacity: 0.55; filter: grayscale(0.75); transition: opacity 0.15s, filter 0.15s; }
-.picker .tile:not([aria-pressed="true"], :disabled):hover .disc { opacity: 0.9; filter: none; }
-.picker .tile[aria-pressed="true"]::after { content: ""; position: absolute; z-index: 2; top: 2%; right: 6%; width: max(1.3rem, calc(var(--token) * 0.26)); aspect-ratio: 1; border: 2px solid var(--card); border-radius: 50%; background: var(--accent) center / 62% no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); box-shadow: 0 1px 3px rgb(0 0 0 / 0.3); }
+/* Choosing one brings it forward with a little bounce, and its tick pops in;
+   leaving it out lets it sink back. */
+.picker .tile .disc { transition: opacity 0.2s, filter 0.2s, scale 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.picker .tile:not([aria-pressed="true"]) .disc { opacity: 0.55; filter: grayscale(0.75); scale: 0.92; }
+.picker .tile:not([aria-pressed="true"], :disabled):hover .disc { opacity: 0.9; filter: none; scale: 0.96; }
+.picker .tile::after { content: ""; position: absolute; z-index: 2; top: 2%; right: 6%; width: max(1.3rem, calc(var(--token) * 0.26)); aspect-ratio: 1; border: 2px solid var(--card); border-radius: 50%; background: var(--accent) center / 62% no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); box-shadow: 0 1px 3px rgb(0 0 0 / 0.3); scale: 0; opacity: 0; transition: scale 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.15s; }
+.picker .tile[aria-pressed="true"]::after { scale: 1; opacity: 1; }
 .tile:focus-visible { outline: none; }
 .tile:focus-visible .disc { outline: 3px solid var(--text); outline-offset: 2px; }
 /* How many, under the name on the lower edge. */
@@ -547,6 +553,8 @@ input[type="range"] { min-height: 2rem; padding: 0; border: 0; background: none;
 /* Trying the microphone and camera. */
 .devices { display: grid; gap: 1rem; width: min(24rem, 100vw - 5rem); }
 .devices section { display: grid; gap: 0.5rem; }
+.devices .quality { display: flex; gap: 0.5rem; }
+.devices .quality select { flex: 1; min-width: 0; }
 .devices :is(h2, p) { margin: 0; }
 .devices video { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--ground); border-radius: 0.75rem; }
 .mirrored { transform: scaleX(-1); }
@@ -649,7 +657,8 @@ dialog:has(.wake.mine .copied) { width: min(52rem, 100vw - 1.5rem); }
   .standing { right: -0.5rem; bottom: -0.5rem; }
 }
 @media (min-width: 62.01rem) and (min-height: 44rem) {
-  .standing { z-index: 5; }
+  /* Over the lists' tabs, which are over windows taken out. */
+  .standing { z-index: 7; }
   .board:has(> .sheets:not(.open, .ghost)) .standing { right: -4.25rem; }
   /* A list at its widest reaches over it: it goes to the corner, as with every list
      closed, behind the list. That is past the tabs and the list's usual width. */
@@ -720,6 +729,20 @@ dialog:has(.wake.mine .copied) { width: min(52rem, 100vw - 1.5rem); }
 .talk-to button[aria-disabled="true"] { opacity: 0.55; cursor: default; }
 .talk-to svg { width: 62%; height: 62%; }
 .tellers li:has(.talk-to) .teller-disc svg:not(.marks svg) { visibility: hidden; }
+/* What a storyteller holds: a smaller token on the edge of theirs, and reminder tokens below. */
+.tellers li { --whole: var(--token); }
+.tellers .held { --token: calc(var(--whole) * 0.5); position: absolute; z-index: 5; top: calc(var(--whole) * -0.08); right: calc(var(--whole) * -0.28); width: var(--token); min-height: 0; margin: 0; padding: 0; background: none; border: 0; border-radius: 50%; }
+.tellers .held .disc { padding: 4%; }
+.tellers .held[aria-disabled="true"] { cursor: default; }
+.tellers .held.empty { opacity: 0; pointer-events: none; transition: opacity 0.15s; }
+.tellers .held.empty .disc { background: color-mix(in srgb, var(--card) 70%, transparent); border: 2px dashed var(--accent); box-shadow: none; }
+@media (hover: hover) { .tellers li:hover .held.empty { opacity: 1; pointer-events: auto; } }
+.tellers .held.empty:focus-visible { opacity: 1; }
+@media (hover: none) { .tellers .held.empty { opacity: 0.6; pointer-events: auto; } }
+/* Down from under the character a storyteller holds, whose middle is there. */
+.tellers .reminders { --inward-x: 0; --inward-y: 1; --room: calc(var(--whole) * 2); --from: calc(var(--whole) * 0.25 + 0.35rem); top: calc(var(--whole) * 0.17); left: calc(100% + var(--whole) * 0.03); }
+@media (hover: hover) { .tellers li:hover > .reminders .add { visibility: visible; opacity: 1; pointer-events: auto; } }
+@media (hover: none) { .tellers .reminders .add { visibility: visible; opacity: 0.6; pointer-events: auto; } }
 /* Two to a row, all as wide; one alone fills its row. */
 .state .vote-actions { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
 .vote-actions button { justify-self: stretch; width: 100%; min-width: 0; margin: 0; padding-inline: 0.5rem; white-space: nowrap; }
@@ -980,7 +1003,10 @@ body:has(.board.revealing) { --ground: #0a0e1c; --card: #151b31; --line: #39426a
 .gallery-over { container-type: size; position: relative; z-index: 3; grid-area: 1 / 1; min-width: 0; min-height: 0; display: grid; place-items: start center; pointer-events: none; }
 .gallery { --cols: round(up, sqrt(var(--count)), 1); --rows: round(up, calc(var(--count) / var(--cols)), 1); display: grid; gap: 0.5rem; width: min(100cqw, calc((100cqh - 3.5rem) / var(--rows) * 4 / 3 * var(--cols) + 1.5rem), calc(var(--cols) * 48rem)); max-height: 100cqh; padding: 0.6rem 1.1rem 1.1rem 0.75rem; view-transition-name: gallery; animation: open 0.2s ease-out; background: var(--card); border: 1px solid var(--line); border-radius: 1rem; box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 0.35); pointer-events: auto; }
 /* It grows and shrinks with the room it has, as the circle does. */
-.gallery { transition: width 0.25s ease; }
+.gallery { transition: width 0.25s ease; cursor: zoom-out; }
+.gallery.small { cursor: zoom-in; }
+.gallery :is(.popover, .reminders) { cursor: auto; }
+.gallery button { cursor: pointer; }
 .gallery header { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
 .gallery h2 { margin: 0; overflow: hidden; font-size: 1rem; text-overflow: ellipsis; white-space: nowrap; }
 .gallery header button { margin: 0; padding: 0.2rem 0.7rem; min-height: 0; }
@@ -995,6 +1021,8 @@ body:has(.board.revealing) { --ground: #0a0e1c; --card: #151b31; --line: #39426a
 /* As if it sat on the right of the circle: reminder tokens go left, and so does what opens. */
 .gallery .seat.beside { --token: clamp(3.5rem, 28cqmin, 8rem); --inward-x: -1; --inward-y: 0; --inward: 180deg; --outside: -1; --align: 1; --room: calc(var(--token) * 2.4); z-index: 2; top: auto; left: auto; right: calc(var(--token) * -0.14); bottom: calc(var(--token) * -0.14); transform: none; animation: none; }
 .gallery .seat.beside .disc { box-shadow: 0 2px 8px rgb(0 0 0 / 0.4); }
+/* Its reminder tokens go up the side of the picture, clear of what opens beside it. */
+.gallery .seat.beside > .reminders { --inward-x: 0; --inward-y: -1; }
 .gallery li:has(.seat.chosen, .reminders:hover, .reminders:focus-within) { z-index: 2; }
 .gallery li { container-type: size; }
 /* A storyteller's mark in the same corner: their eyes on a night sky, in a thin double rim. */
@@ -1004,7 +1032,7 @@ body:has(.board.revealing) { --ground: #0a0e1c; --card: #151b31; --line: #39426a
 .gallery.small :is(.seat.beside, .teller-badge) { display: none; }
 .gallery .name { z-index: 1; max-width: calc(100% - 0.8rem - clamp(3.5rem, 28cqmin, 8rem) * 0.86); }
 .gallery.small .name { max-width: calc(100% - 0.8rem); }
-.gallery.small { position: absolute; right: 0.5rem; bottom: 0.5rem; width: auto; max-width: min(40rem, calc(100cqw - 1rem)); padding: 0.4rem 0.5rem 0.5rem; }
+.gallery.small { position: absolute; top: 50%; left: 50%; translate: -50% -50%; width: auto; max-width: min(40rem, calc(100cqw - 1rem)); padding: 0.4rem 0.5rem 0.5rem; }
 .gallery.small ul { gap: 0.5rem; }
 .gallery.small li video { border-radius: calc(0.6rem - 2px); }
 /* Between large and small it moves and grows; the browser draws the steps. */
@@ -1016,10 +1044,11 @@ body:has(.board.revealing) { --ground: #0a0e1c; --card: #151b31; --line: #39426a
 .gallery.small .name { font-size: 0.75rem; }
 @media (prefers-reduced-motion: reduce) { .gallery li.speaking { --loud: 0.5; } }
 /* Connection statistics, out of the way and not in the way of pointers. */
-.numbers { position: fixed; z-index: 60; bottom: 0.5rem; left: 0.5rem; display: grid; gap: 0.4rem; max-width: min(26rem, calc(100vw - 1rem)); max-height: 45dvh; overflow: auto; padding: 0.4rem 0.6rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.5rem; box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 0.25); font: 0.72rem/1.35 ui-monospace, monospace; font-variant-numeric: tabular-nums; pointer-events: none; }
+.numbers { position: fixed; z-index: 60; bottom: 0.5rem; left: 0.5rem; display: grid; gap: 0.4rem; max-width: calc(100vw - 1rem); max-height: 45dvh; overflow: auto; padding: 0.4rem 0.6rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.5rem; box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 0.25); font: 0.72rem/1.35 ui-monospace, monospace; font-variant-numeric: tabular-nums; pointer-events: none; }
 .numbers table { border-collapse: collapse; }
 .numbers caption { text-align: left; font-weight: 700; }
-.numbers :is(th, td) { padding: 0 0.5rem 0 0; text-align: right; white-space: nowrap; }
+.numbers :is(th, td) { padding: 0 0.5rem 0 0; border-top: 0; color: inherit; font-size: inherit; text-align: right; white-space: nowrap; }
+.numbers thead th { color: var(--soft); }
 .numbers :is(th[scope="row"], thead th:first-child) { overflow: hidden; max-width: 9rem; text-align: left; text-overflow: ellipsis; font-weight: 400; }
 .numbers tfoot td { text-align: left; }
 .numbers p { margin: 0; }
@@ -1033,8 +1062,6 @@ body:has(.board.revealing) { --ground: #0a0e1c; --card: #151b31; --line: #39426a
 .marks { position: absolute; z-index: 1; bottom: 5%; left: 5%; display: flex; gap: 2px; pointer-events: auto; }
 .marks .mark { display: grid; place-items: center; width: max(1.1rem, calc(var(--token) * 0.2)); aspect-ratio: 1; border-radius: 50%; background: rgb(12 16 20 / 0.72); color: #f3f7fa; }
 .marks .mark .line { width: 70%; height: 70%; stroke-width: 2; fill: none; }
-.cam .marks .line path { fill: none; }
-/* Without cameras, the same marks sit under the name. */
 /* Each hand the pointer counts lights up as it is counted. */
 .reverse .count:not(.none) { animation: tallied 0.9s ease-out; }
 @keyframes tallied { 0% { scale: 0.3; box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 80%, transparent); } 40% { scale: 1.35; } 100% { scale: 1; box-shadow: 0 0 0 1.1rem transparent; } }
@@ -1046,7 +1073,7 @@ body:has(.board.revealing) { --ground: #0a0e1c; --card: #151b31; --line: #39426a
 .ask.called-back p { flex: 1; margin: 0; font-weight: 600; }
 .call-back.called { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); animation: called 1.2s ease-out 2; }
 @keyframes called { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); } 100% { box-shadow: 0 0 0 0.8rem transparent; } }
-/* Without cameras, the same marks are in the name plate, under the name. */
+/* The marks are in the name plate, beside the name, with cameras or without. */
 .player:has(> .marks) { grid-template-columns: minmax(0, auto) auto; align-items: center; column-gap: 0.3em; }
 .player > .marks { position: static; grid-row: 1; grid-column: 2; gap: 0.15em; }
 .player:has(> .marks) > small { grid-column: 1 / -1; }
@@ -1217,6 +1244,9 @@ dialog:has(> .cast) { width: min(62rem, 100vw - 1.5rem); overflow: hidden; }
 .all-teams .disc { --token: 4.75rem; }
 .asking { display: inline-flex; align-items: center; gap: 0.35rem; }
 .asking svg { width: 1.2rem; height: 1.2rem; }
+.both { display: inline-grid; }
+.both > * { grid-area: 1 / 1; }
+.both > .unshown { visibility: hidden; }
 .bar .asking[aria-pressed="true"] { background: var(--warn); border-color: var(--warn); color: var(--ground); }
 
 /* Dialogs come and go. */
@@ -1323,3 +1353,40 @@ button, .button { transition: background-color 0.15s, border-color 0.15s, color 
   .draft .blocks { order: 2; flex-basis: 100%; }
   .timer { margin-left: 0; }
 }
+/* Its holder in the board takes no place in its grid. */
+.board > div:has(> .floating) { display: contents; }
+/* What slides in beside the circle goes over windows taken out. */
+.board > :is(.side, .sheets) { z-index: 6; }
+/* Taken out of its place: a window over the circle, moved by its name, resized
+   by its corner, and put back with its button. See floating.rs. */
+.floating { --token: 5.75rem; position: fixed; z-index: 5; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--card); border: 1px solid var(--line); border-radius: 0.75rem; box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 0.4); animation: open 0.15s ease-out; }
+.floating.shut { height: auto !important; }
+.floating > header { flex: none; display: flex; align-items: center; gap: 0.25rem; padding: 0.2rem 0.3rem 0.2rem 0.4rem; border-bottom: 1px solid var(--line); cursor: grab; touch-action: none; user-select: none; }
+.floating.shut > header { border-bottom: 0; }
+.floating > header:active { cursor: grabbing; }
+.floating > header .title { flex: 1; justify-content: flex-start; min-width: 0; min-height: 0; margin: 0; padding: 0.25rem 0.4rem; overflow: hidden; background: none; border: 0; color: var(--text); font-weight: 700; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: inherit; }
+.floating > header .title:hover { color: var(--accent); }
+.floating .put-back { flex: none; min-width: 0; min-height: 0; margin: 0; padding: 0.3rem; line-height: 0; }
+.floating .put-back .line { width: 1.1rem; height: 1.1rem; }
+.floating .inside { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: auto; }
+.floating .inside > section { flex: 1; min-height: 0; }
+.floating .resize { position: absolute; right: 0; bottom: 0; width: 1.1rem; height: 1.1rem; background: linear-gradient(135deg, transparent 55%, var(--line) 55%); border-bottom-right-radius: 0.75rem; cursor: nwse-resize; touch-action: none; }
+.tray.floating section { max-width: none; align-content: flex-start; justify-content: center; padding: 0.5rem; }
+.tray.floating.text section { width: auto; }
+.floating .gallery.floated { position: static; translate: none; width: auto; max-width: none; max-height: none; padding: 0.5rem; overflow: auto; background: none; border: 0; border-radius: 0; box-shadow: none; animation: none; cursor: zoom-in; view-transition-name: none; }
+/* The cameras as large as the window lets them be: in a column when it is tall,
+   in a row when it is wide, and otherwise as square as they go. */
+.gallery-window .inside { container: floated / size; display: grid; place-items: center; overflow: hidden; }
+.floating .gallery.floated { --gap: 0.5rem; width: min(100cqw, calc((100cqh - var(--gap) * (var(--rows) + 1)) / var(--rows) * 4 / 3 * var(--cols) + var(--gap) * (var(--cols) + 1))); padding: var(--gap); overflow: hidden; }
+@container floated (aspect-ratio < 1) { .floating .gallery.floated { --cols: 1; } }
+@container floated (aspect-ratio > 2.4) { .floating .gallery.floated { --cols: var(--count); } }
+.floating .gallery.floated ul { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: var(--gap); overflow: visible; }
+.floating .gallery.floated li { width: auto; }
+/* What can be dragged out, where there is space for it. */
+@media (min-width: 62.01rem) {
+  .trays .tray > button, .gallery.small > header { touch-action: none; }
+  .gallery.small > header { cursor: grab; }
+}
+@media (prefers-reduced-motion: reduce) { .floating { animation: none; } .picker .tile .disc, .picker .tile::after { transition: none; } }
+/* While a window is dragged or resized, nothing else is selected. */
+html.dragging, html.dragging * { user-select: none !important; -webkit-user-select: none !important; }

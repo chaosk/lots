@@ -349,6 +349,11 @@ impl Live {
     /// Eight players with characters, in the first day.
     pub async fn play_to_day(&mut self) {
         self.seat_players(8).await;
+        self.deal_to_day().await;
+    }
+
+    /// Deals characters to the eight seats there are, and goes to the first day.
+    pub async fn deal_to_day(&mut self) {
         let characters = [
             "lampkeeper",
             "cook",

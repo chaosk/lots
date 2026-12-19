@@ -18,12 +18,12 @@ use super::chat::TalkTo;
 use super::circle::Circle;
 use super::compose::NameSomeone;
 use super::day::{Idle, OpenVote};
-use super::desk::{Desk, find, open_vote, phase_name, revealing, time, voting};
+use super::desk::{Desk, find, held, open_vote, phase_name, revealing, time, voting};
 use super::geometry::Landing;
 use super::lid::{FinalVote, Lid, Shroud};
 use super::motion::{last, linger};
 use super::night::{self, Nameable, Wakes};
-use super::reminders::{Cause, Stack, words};
+use super::reminders::{Cause, Stack, changes, words};
 use super::reveal;
 use super::seat::{Popover, TakeAway};
 use super::seen::Kind;
@@ -193,6 +193,7 @@ pub fn Tellers() -> impl IntoView {
                 <For each=each key=Clone::clone let:((id, name))>
                     <li class:apart=move || apart.with(|apart| apart.contains(&id))>
                         <TellerCamera teller=id/>
+                        <Holding teller=id/>
                         <span class="player">
                             <span>{name.clone()}</span>
                             <TellerPlateMarks teller=id/>
@@ -210,6 +211,60 @@ pub fn Tellers() -> impl IntoView {
                 </For>
             </ul>
         </Show>
+    }
+}
+
+/// What a storyteller holds: a character of their own, which some abilities give
+/// them, and reminder tokens. Storytellers see the true ones, and players their notes.
+#[component]
+fn Holding(teller: Uuid) -> impl IntoView {
+    let desk: Desk = expect_context();
+    let id = desk.part(move |board| held(board, teller).and_then(|held| held.character.clone()));
+    let character = Memo::new(move |_| {
+        let id = id.get()?;
+        let content = desk.content();
+        let character = content.character(&id)?.clone();
+        let team = content.team_of(&id);
+        Some((
+            character,
+            team.map(|team| team.color.clone()).unwrap_or_default(),
+        ))
+    });
+    let title = Signal::derive(move || {
+        character.with(|now| {
+            now.as_ref()
+                .map(|(one, _)| one.name.clone())
+                .unwrap_or_default()
+        })
+    });
+    let may = Memo::new(move |_| changes(desk));
+    let name = move || desk.name(teller);
+    let label = move || match character.get() {
+        Some((one, _)) if may.get() => format!("{}'s character: {}. Change it", name(), one.name),
+        Some((one, _)) => format!("{}'s character: {}", name(), one.name),
+        None => format!("Choose a character for {}", name()),
+    };
+    view! {
+        <Show when=move || may.get() || character.with(Option::is_some)>
+            <button
+                type="button"
+                class="held"
+                class:empty=move || character.with(Option::is_none)
+                aria-label=label
+                title=label
+                aria-disabled=move || (!may.get()).then_some("true")
+                on:click=move |_| {
+                    if may.get_untracked() {
+                        desk.changing.set(Some(teller));
+                    }
+                }
+            >
+                <span class="disc" style:--team=move || character.get().map(|(_, color)| color)>
+                    <Design character title/>
+                </span>
+            </button>
+        </Show>
+        <Stack seat=teller/>
     }
 }
 
@@ -359,7 +414,7 @@ fn describe(desk: Desk, id: Uuid) -> String {
         said.push("hand up".into());
     }
     said.extend(night::standing(desk, id).map(|standing| standing.words().into()));
-    if !seat.markers.is_empty() {
+    if !seat.reminders.is_empty() {
         said.push(format!("reminder tokens: {}", says_of(seat)));
     }
     said.join(", ")
@@ -441,11 +496,16 @@ fn Waiting(
 
 /// Where each character in play wakes in a night's order, from 1.
 fn night_ranks(board: &Board, steps: &[NightStep]) -> BTreeMap<String, usize> {
-    let held: BTreeSet<&String> = board
+    // With players, and with storytellers.
+    let seats = board
         .seats
         .iter()
-        .filter_map(|seat| seat.character.as_ref())
-        .collect();
+        .filter_map(|seat| seat.character.as_ref());
+    let tellers = board
+        .held
+        .values()
+        .filter_map(|held| held.character.as_ref());
+    let held: BTreeSet<&String> = seats.chain(tellers).collect();
     let mut ranks = BTreeMap::new();
     let waking = steps
         .iter()
@@ -629,9 +689,9 @@ pub fn unannounced(change: Change) -> &'static str {
 
 fn says_of(seat: &Seat) -> String {
     let says: Vec<&str> = seat
-        .markers
+        .reminders
         .iter()
-        .map(|marker| words(&marker.says))
+        .map(|reminder| words(&reminder.says))
         .collect();
     says.join(", ")
 }

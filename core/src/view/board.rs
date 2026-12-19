@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::content::{Content, Side};
-use crate::game::{Before, Nomination, Phase, Seat, Timer};
+use crate::game::{Before, Held, Nomination, Phase, Seat, Timer};
 use crate::messages::Message;
 use crate::part::Part;
 use crate::session::{Access, Around, Session};
@@ -67,6 +67,9 @@ pub struct Board {
     /// In order of their names.
     #[serde(default)]
     pub storytellers: Vec<Teller>,
+    /// What storytellers hold, by their account.
+    #[serde(default)]
+    pub held: BTreeMap<Uuid, Held>,
     pub ends_at: Option<i64>,
     /// For those who can change things. Without it, the board is only to look at.
     pub managing: Option<Managing>,
@@ -185,11 +188,23 @@ impl Session {
             pronouns: pronouns.collect(),
             spectators: self.spectators(around),
             storytellers: self.storytellers(around),
+            held: self.held(),
             ends_at: around.ends_at,
             managing,
             invited: false,
             talking: None,
         }
+    }
+
+    /// What those who are storytellers now hold, and nothing empty.
+    fn held(&self) -> BTreeMap<Uuid, Held> {
+        let held = self.game.held.iter();
+        held.filter(|(id, held)| {
+            self.part_of(**id) == Some(Part::Storyteller)
+                && (held.character.is_some() || !held.reminders.is_empty())
+        })
+        .map(|(id, held)| (*id, held.clone()))
+        .collect()
     }
 
     pub(super) fn managing(&self, who: Uuid, around: &Around) -> Managing {

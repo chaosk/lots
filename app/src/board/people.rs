@@ -4,7 +4,7 @@ use leptos::prelude::*;
 use lots_types::sessions::command::Command;
 use lots_types::sessions::game::Phase;
 
-use super::desk::{Desk, voting};
+use super::desk::{Desk, in_sentence, voting};
 
 #[component]
 pub fn People() -> impl IntoView {
@@ -15,7 +15,7 @@ pub fn People() -> impl IntoView {
     let can_set_up = Memo::new(move |_| !voting.get() && desk.way_back() == Some(Phase::Setup));
     let few = desk.part(|board| board.seats.iter().filter(|seat| seat.is_named()).count() < 2);
     view! {
-        <h2>"The circle"</h2>
+        <h2>{format!("The {}", in_sentence(desk.terms().circle()))}</h2>
         <Show
             when=move || !voting.get()
             fallback=|| view! { <p class="note">"The circle can't change while a vote is open."</p> }

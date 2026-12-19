@@ -27,7 +27,26 @@ pub struct Kept {
     pub small_gallery: bool,
     /// In percent, for those who aren't as loud as they are.
     pub volumes: BTreeMap<Uuid, u32>,
+    /// How many lines the camera's pictures have, and how many a second.
+    pub height: u32,
+    pub rate: u32,
+    /// What they last had on in the circle, to have again after a reload and in
+    /// the next game.
+    pub microphone_on: bool,
+    pub camera_on: bool,
+    pub deaf: bool,
 }
+
+/// The sizes and rates of pictures to choose from.
+pub const HEIGHTS: [(u32, &str); 6] = [
+    (360, "360p"),
+    (480, "480p"),
+    (720, "720p"),
+    (1080, "1080p"),
+    (1440, "1440p"),
+    (2160, "4K"),
+];
+pub const RATES: [u32; 4] = [15, 24, 30, 60];
 
 impl Default for Kept {
     fn default() -> Self {
@@ -41,6 +60,11 @@ impl Default for Kept {
             numbers: false,
             small_gallery: false,
             volumes: BTreeMap::new(),
+            height: 720,
+            rate: 30,
+            microphone_on: false,
+            camera_on: false,
+            deaf: false,
         }
     }
 }

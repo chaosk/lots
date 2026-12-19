@@ -93,7 +93,8 @@ pub struct CopiedSeat {
     pub alignment: Option<Side>,
     pub dead: bool,
     pub final_vote_spent: bool,
-    pub markers: Vec<Says>,
+    #[serde(alias = "markers")]
+    pub reminders: Vec<Says>,
 }
 
 /// A message, as storytellers see it.
@@ -161,10 +162,10 @@ impl BoardCopy {
             alignment: seat.alignment,
             dead: seat.dead,
             final_vote_spent: seat.final_vote_spent,
-            markers: seat
-                .markers
+            reminders: seat
+                .reminders
                 .iter()
-                .map(|marker| marker.says.clone())
+                .map(|reminder| reminder.says.clone())
                 .collect(),
         });
         Self {
@@ -178,9 +179,9 @@ impl BoardCopy {
         let seat = |seat: &CopiedSeat| {
             (1..=LONGEST_NAME).contains(&seat.name.chars().count())
                 && seat.character.iter().all(known)
-                && seat.markers.len() <= crate::game::MOST_MARKERS
+                && seat.reminders.len() <= crate::game::MOST_REMINDERS
                 && seat
-                    .markers
+                    .reminders
                     .iter()
                     .all(|says| says.checked(content).is_ok())
         };

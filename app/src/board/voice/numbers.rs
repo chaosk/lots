@@ -38,7 +38,13 @@ fn picture(numbers: &adapter::Numbers) -> String {
         (Some(width), Some(height)) => {
             let fps = numbers
                 .fps
-                .map(|fps| format!(" {fps:.0} fps"))
+                .map(|fps| {
+                    if fps < 0.5 {
+                        " paused".into()
+                    } else {
+                        format!(" {fps:.0} fps")
+                    }
+                })
                 .unwrap_or_default();
             format!("{width}×{height}{fps}")
         }

@@ -2,7 +2,7 @@
 //! mouse, pen or finger. Everything dragging does is also in the seat's menu.
 
 use leptos::ev::PointerEvent;
-use leptos::html::Div;
+use leptos::html::{Div, Section};
 use leptos::prelude::*;
 use leptos::web_sys::{Element, HtmlElement, ResizeObserver};
 use uuid::Uuid;
@@ -210,7 +210,7 @@ pub fn Circle(
             let centre = layout.with(|layout| layout.centre);
             (spot.get(), centre)
         };
-        // Towards the middle, where a seat's markers have space.
+        // Towards the middle, where a seat's reminders have space.
         let inward = move |part: fn(Point) -> f64| {
             move || {
                 let (at, centre) = from_centre();
@@ -523,11 +523,83 @@ fn slide(ring: &HtmlElement, before: Point, now: Point) {
         y: before.y - now.y,
     };
     shift(ring, by);
-    // What is chosen from lies over the circle, and goes along with it.
+}
+
+/// What is chosen from lies over the circle, as large as their space lets it be.
+/// When that space changes, it goes from where and how large it was by moving and
+/// scaling only what is drawn, so that its many tokens aren't drawn again on
+/// every step of the way.
+pub fn keep_up(picker: NodeRef<Section>) {
+    let watching = StoredValue::new_local(None::<(ResizeObserver, Closure<dyn FnMut()>)>);
+    Effect::new(move |_| {
+        let Some(picker) = picker.get() else {
+            return;
+        };
+        let followed = picker.clone();
+        let follow = Closure::<dyn FnMut()>::new(move || follow(&followed));
+        if let Ok(observer) = ResizeObserver::new(follow.as_ref().unchecked_ref()) {
+            observer.observe(&picker);
+            watching.set_value(Some((observer, follow)));
+        }
+    });
+    on_cleanup(move || {
+        if let Some((observer, _)) = watching.try_update_value(Option::take).flatten() {
+            observer.disconnect();
+        }
+    });
+}
+
+/// The same, for the one over this circle, which may only have moved.
+fn picker_over(ring: &HtmlElement) {
     let stage = ring.closest(".stage").ok().flatten();
-    let over = stage.and_then(|stage| stage.query_selector(".choosing-over").ok().flatten());
-    if let Some(over) = over.and_then(|over| over.dyn_into::<HtmlElement>().ok()) {
-        shift(&over, by);
+    let picker = stage.and_then(|stage| stage.query_selector(".choosing-over .picker").ok());
+    if let Some(picker) = picker
+        .flatten()
+        .and_then(|one| one.dyn_into::<HtmlElement>().ok())
+    {
+        follow(&picker);
+    }
+}
+
+/// Where its middle is on the page, how wide it is, and how large the window is.
+/// Its own movement isn't counted, as what is around it doesn't move.
+fn follow(picker: &HtmlElement) {
+    let Some(around) = picker.closest(".choosing-over").ok().flatten() else {
+        return;
+    };
+    let around = around.get_bounding_client_rect();
+    let (width, height) = (
+        f64::from(picker.offset_width()),
+        f64::from(picker.offset_height()),
+    );
+    let (_, window) = middle_of(picker);
+    let now = [
+        around.left() + f64::from(picker.offset_left()) + width / 2.0,
+        around.top() + f64::from(picker.offset_top()) + height / 2.0,
+        width,
+        window.x,
+        window.y,
+    ];
+    let was = picker.get_attribute("data-was").and_then(|was| {
+        let mut parts = was.split(' ').filter_map(|part| part.parse::<f64>().ok());
+        Some([
+            parts.next()?,
+            parts.next()?,
+            parts.next()?,
+            parts.next()?,
+            parts.next()?,
+        ])
+    });
+    let kept = now.map(|part| format!("{part:.1}")).join(" ");
+    let _ = picker.set_attribute("data-was", &kept);
+    // Someone who resizes the window is changing it themselves.
+    let Some(was) = was.filter(|was| was[3..] == now[3..] && width > 0.0) else {
+        return;
+    };
+    let by = (was[0] - now[0], was[1] - now[1]);
+    let scale = was[2] / width;
+    if by.0.abs() > 0.5 || by.1.abs() > 0.5 || (scale - 1.0).abs() > 0.005 {
+        super::slide::grow_from(picker, by, scale);
     }
 }
 
@@ -574,6 +646,7 @@ fn size_of(element: NodeRef<Div>) -> ReadSignal<(f64, f64)> {
                 }
                 Some(_) => {}
             }
+            picker_over(&measured);
             let now = (
                 f64::from(measured.client_width()),
                 f64::from(measured.client_height()),

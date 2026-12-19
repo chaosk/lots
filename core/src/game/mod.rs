@@ -20,7 +20,7 @@ use crate::session::Around;
 
 pub(crate) use circle::clean_name;
 pub use live_vote::{PACE_MS, Pointer, Run};
-pub use seats::MOST_MARKERS;
+pub use seats::MOST_REMINDERS;
 
 /// The most people a circle holds.
 pub const MOST_SEATS: usize = 20;
@@ -77,6 +77,19 @@ pub struct Game {
     pub timer: Timer,
     pub reveal: Option<Reveal>,
     pub way_back: Option<WayBack>,
+    /// What each storyteller holds, by their account.
+    #[serde(default)]
+    pub held: BTreeMap<Uuid, Held>,
+}
+
+/// A character a storyteller has in play themselves, as some abilities allow, and
+/// reminder tokens beside it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Held {
+    pub character: Option<String>,
+    #[serde(alias = "markers")]
+    pub reminders: Vec<Reminder>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -125,7 +138,9 @@ pub struct Seat {
     /// What only storytellers see yet.
     pub unannounced: Option<Change>,
     pub final_vote_spent: bool,
-    pub markers: Vec<Marker>,
+    // Sessions saved before the rename called them markers.
+    #[serde(alias = "markers")]
+    pub reminders: Vec<Reminder>,
 }
 
 impl Seat {
@@ -148,7 +163,7 @@ impl Seat {
             dead: false,
             unannounced: None,
             final_vote_spent: false,
-            markers: Vec::new(),
+            reminders: Vec::new(),
         }
     }
 }
@@ -161,7 +176,7 @@ pub enum Change {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Marker {
+pub struct Reminder {
     pub id: Uuid,
     pub says: Says,
     /// Upside down, because it doesn't count for now.
@@ -287,6 +302,7 @@ impl Game {
             timer: Timer::Stopped,
             reveal: None,
             way_back: None,
+            held: BTreeMap::new(),
         }
     }
 
@@ -461,9 +477,17 @@ impl Game {
     /// give them too.
     pub fn bluffs_in_truth(&self, content: &Content) -> u32 {
         let dealt = self.seats.iter().filter_map(|seat| seat.character.as_ref());
+        let held = self
+            .held
+            .values()
+            .filter_map(|held| held.character.as_ref());
         self.bluffs_given_by(
             content,
-            self.mutators.iter().chain(&self.chosen).chain(dealt),
+            self.mutators
+                .iter()
+                .chain(&self.chosen)
+                .chain(dealt)
+                .chain(held),
         )
     }
 
@@ -552,6 +576,10 @@ impl Table<'_, '_> {
             Deal => self.deal(),
             SetBluffs { characters } => self.set_bluffs(characters),
 
+            // Anything else is a storyteller, as the session has checked.
+            SetCharacter { seat, character } if !self.is_seat(*seat) => {
+                self.hold(*seat, character.as_deref())
+            }
             SetCharacter { seat, character } => self.set_character(*seat, character.as_deref()),
             SetAlignment { seat, alignment } => {
                 self.seat(*seat)?.alignment = *alignment;
@@ -582,13 +610,16 @@ impl Table<'_, '_> {
             Unmark { seat } => self.unmark(*seat),
             Announce { seat } => self.announce(*seat),
 
-            AddMarker { seat, says, cause } => self.add_marker(*seat, says, *cause),
-            TurnMarker { marker, turned } => {
-                self.marker(*marker)?.turned = *turned;
+            AddReminder { seat, says, .. } if !self.is_seat(*seat) => {
+                self.add_held_reminder(*seat, says)
+            }
+            AddReminder { seat, says, cause } => self.add_reminder(*seat, says, *cause),
+            TurnReminder { reminder, turned } => {
+                self.reminder(*reminder)?.turned = *turned;
                 Ok(())
             }
-            RewriteMarker { marker, text } => self.marker(*marker)?.says.rewrite(text),
-            RemoveMarker { marker } => self.remove_marker(*marker),
+            RewriteReminder { reminder, text } => self.reminder(*reminder)?.says.rewrite(text),
+            RemoveReminder { reminder } => self.remove_reminder(*reminder),
 
             Advance => self.advance(),
             GoBack => self.go_back(),
@@ -632,6 +663,10 @@ impl Table<'_, '_> {
             // For people, not for the game. See `Session::handle`.
             _ => Err(Rejection::NotAllowed),
         }
+    }
+
+    fn is_seat(&self, id: Uuid) -> bool {
+        self.game.seats.iter().any(|seat| seat.id == id)
     }
 
     fn seat(&mut self, id: Uuid) -> Result<&mut Seat, Rejection> {

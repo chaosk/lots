@@ -37,32 +37,32 @@ fn phases_follow_each_other() {
 }
 
 #[test]
-fn markers_can_come_from_any_character_or_say_anything() {
+fn reminders_can_come_from_any_character_or_say_anything() {
     let mut table = table();
     let seat = table.id("P2");
     // Crow c isn't in play.
-    table.tell(Command::AddMarker {
+    table.tell(Command::AddReminder {
         seat,
         says: label("crow-c", "Pecked"),
         cause: false,
     });
-    table.tell(Command::AddMarker {
+    table.tell(Command::AddReminder {
         seat,
         says: custom(" Ask about the map "),
         cause: false,
     });
     let says: Vec<_> = table
         .seat("P2")
-        .markers
+        .reminders
         .into_iter()
-        .map(|marker| marker.says)
+        .map(|reminder| reminder.says)
         .collect();
     assert_eq!(
         says,
         [label("crow-c", "Pecked"), custom("Ask about the map")]
     );
     assert_eq!(
-        table.rejected(Command::AddMarker {
+        table.rejected(Command::AddReminder {
             seat,
             says: label("crow-c", "Ripe"),
             cause: false
@@ -70,7 +70,7 @@ fn markers_can_come_from_any_character_or_say_anything() {
         Rejection::NoSuchLabel
     );
     assert_eq!(
-        table.rejected(Command::AddMarker {
+        table.rejected(Command::AddReminder {
             seat,
             says: label("nobody", "Ripe"),
             cause: false
@@ -79,7 +79,7 @@ fn markers_can_come_from_any_character_or_say_anything() {
     );
     for text in ["", "  ", &"x".repeat(101)] {
         assert_eq!(
-            table.rejected(Command::AddMarker {
+            table.rejected(Command::AddReminder {
                 seat,
                 says: custom(text),
                 cause: false
@@ -90,10 +90,10 @@ fn markers_can_come_from_any_character_or_say_anything() {
 }
 
 #[test]
-fn markers_stay_until_removed() {
+fn reminders_stay_until_removed() {
     let mut table = table();
     let seat = table.id("P2");
-    table.tell(Command::AddMarker {
+    table.tell(Command::AddReminder {
         seat,
         says: label("crow-a", "Pecked"),
         cause: false,
@@ -102,22 +102,22 @@ fn markers_stay_until_removed() {
     for _ in 0..4 {
         table.tell(Command::Advance);
     }
-    let marker = table.seat("P2").markers[0].id;
-    table.tell(Command::TurnMarker {
-        marker,
+    let reminder = table.seat("P2").reminders[0].id;
+    table.tell(Command::TurnReminder {
+        reminder,
         turned: true,
     });
-    assert!(table.seat("P2").markers[0].turned);
+    assert!(table.seat("P2").reminders[0].turned);
     let text = "Other words".to_string();
     assert_eq!(
-        table.rejected(Command::RewriteMarker { marker, text }),
+        table.rejected(Command::RewriteReminder { reminder, text }),
         Rejection::NotYourWords
     );
-    table.tell(Command::RemoveMarker { marker });
-    assert!(table.seat("P2").markers.is_empty());
+    table.tell(Command::RemoveReminder { reminder });
+    assert!(table.seat("P2").reminders.is_empty());
     assert_eq!(
-        table.rejected(Command::RemoveMarker { marker }),
-        Rejection::NoSuchMarker
+        table.rejected(Command::RemoveReminder { reminder }),
+        Rejection::NoSuchReminder
     );
 }
 
@@ -125,38 +125,38 @@ fn markers_stay_until_removed() {
 fn own_words_can_be_rewritten() {
     let mut table = table();
     let seat = table.id("P2");
-    table.tell(Command::AddMarker {
+    table.tell(Command::AddReminder {
         seat,
         says: custom("Saw a light"),
         cause: false,
     });
-    let marker = table.seat("P2").markers[0].id;
-    let write = |text: &str| Command::RewriteMarker {
-        marker,
+    let reminder = table.seat("P2").reminders[0].id;
+    let write = |text: &str| Command::RewriteReminder {
+        reminder,
         text: text.into(),
     };
     table.tell(write("  Saw two lights "));
-    assert_eq!(table.seat("P2").markers[0].says, custom("Saw two lights"));
+    assert_eq!(table.seat("P2").reminders[0].says, custom("Saw two lights"));
     assert_eq!(table.rejected(write(" ")), Rejection::BadText);
 }
 
 #[test]
-fn a_seat_holds_only_so_many_markers() {
+fn a_seat_holds_only_so_many_reminders() {
     let mut table = table();
     let seat = table.id("P2");
     for number in 0..30 {
-        table.tell(Command::AddMarker {
+        table.tell(Command::AddReminder {
             seat,
             says: custom(&number.to_string()),
             cause: false,
         });
     }
     assert_eq!(
-        table.rejected(Command::AddMarker {
+        table.rejected(Command::AddReminder {
             seat,
             says: custom("31"),
             cause: false
         }),
-        Rejection::TooManyMarkers
+        Rejection::TooManyReminders
     );
 }

@@ -40,6 +40,8 @@ pub struct Content {
     pub votes: Votes,
     #[serde(default)]
     pub sides: Sides,
+    #[serde(default)]
+    pub terms: Terms,
     /// The script's, then the pack's other travellers and mutators.
     pub characters: Vec<Character>,
     /// Only for characters that are both on the script.
@@ -100,6 +102,28 @@ pub enum TeamKind {
 pub enum Side {
     Good,
     Evil,
+}
+
+/// What the pack calls some parts of the board, in place of LOTS's own words.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Terms {
+    /// The seats with their tokens, which storytellers arrange.
+    pub circle: Option<String>,
+    /// Characters that belong to nobody and change the rules.
+    pub mutators: Option<String>,
+}
+
+impl Terms {
+    pub const FIELDS: [&str; 2] = ["circle", "mutators"];
+
+    pub fn circle(&self) -> &str {
+        self.circle.as_deref().unwrap_or("Circle")
+    }
+
+    pub fn mutators(&self) -> &str {
+        self.mutators.as_deref().unwrap_or("Mutators")
+    }
 }
 
 /// What the pack calls the two sides.
@@ -248,7 +272,7 @@ pub struct Character {
     /// other side, or for a traveller one for each side.
     #[serde(default)]
     pub images: Vec<String>,
-    /// What its markers can say.
+    /// What its reminders can say.
     pub labels: Vec<String>,
     /// While it is in play, the storyteller may choose who gets which character.
     pub chooses_assignments: bool,
@@ -260,7 +284,7 @@ pub struct Character {
     pub changes_setup: bool,
     /// Nobody draws it. The storyteller gives it to someone by hand.
     pub never_dealt: bool,
-    /// Whoever has a marker with this label really is this character, whatever
+    /// Whoever has a reminder with this label really is this character, whatever
     /// they played as. The final reveal shows it.
     #[serde(default)]
     pub replaces_with: Option<String>,

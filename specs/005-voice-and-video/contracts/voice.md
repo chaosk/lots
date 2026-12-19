@@ -17,9 +17,6 @@ Extends [sessions](../../003-remote-sessions/contracts/sessions.md). Views gain 
 | Anyone in a night chat | `leaveNightChat` | |
 | Storyteller | `joinNightChat` | Conversation ID |
 | Storyteller | `callBack` | Sends the signal. Moves nobody |
-| Storyteller | `addLocation`, `renameLocation`, `removeLocation` | |
-| Storyteller | `muteVoice` | Account ID |
-| Whoever was muted | `speakAgain` | Sent when they turn their microphone on |
 | Spectator, storyteller | `follow`, `stopFollowing` | Account ID of a player |
 
 | Refusal | When |

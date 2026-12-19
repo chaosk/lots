@@ -1,0 +1,51 @@
+// Trays beside the circle can be dragged out, moved, resized and put back, and
+// the browser remembers where.
+import { EIGHT, sessionFor, sitDown } from "./board";
+import { expect, expectAccessible, test } from "./support";
+
+test("a tray is dragged out, moved, resized, remembered, and put back", async ({ page, address, guest }) => {
+  // Text is there once someone else is.
+  const code = await sessionFor(page, address);
+  await sitDown(page, code, guest, ["Ada"], EIGHT);
+  const label = page.getByRole("group", { name: "This game" }).getByRole("button", { name: /^Text/ });
+  const from = (await label.boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 200, from.y + 40, { steps: 8 });
+  await page.mouse.move(from.x + 400, from.y + 60, { steps: 8 });
+  await page.mouse.up();
+
+  const window = page.locator(".floating");
+  await expect(window).toBeVisible();
+  await expect(window.getByRole("region", { name: "Text" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "This game" }).getByRole("button", { name: /^Text/ })).toHaveCount(0);
+  const moved = (await window.boundingBox())!;
+  expect(moved.x).toBeGreaterThan(from.x + 300);
+
+  // Its corner makes it larger.
+  const corner = (await window.locator(".resize").boundingBox())!;
+  await page.mouse.move(corner.x + 5, corner.y + 5);
+  await page.mouse.down();
+  await page.mouse.move(corner.x + 105, corner.y + 85, { steps: 8 });
+  await page.mouse.up();
+  const larger = (await window.boundingBox())!;
+  expect(larger.width).toBeGreaterThan(moved.width + 80);
+  expect(larger.height).toBeGreaterThan(moved.height + 60);
+
+  // Pressing its name without dragging closes and opens it.
+  await window.getByRole("button", { name: "Text", exact: true }).click();
+  await expect(window.getByRole("region", { name: "Text" })).toHaveCount(0);
+  await window.getByRole("button", { name: "Text", exact: true }).click();
+  await expect(window.getByRole("region", { name: "Text" })).toBeVisible();
+  await expectAccessible(page);
+
+  await page.reload();
+  await expect(window).toBeVisible();
+  const again = (await window.boundingBox())!;
+  expect(Math.abs(again.x - larger.x)).toBeLessThan(2);
+  expect(Math.abs(again.width - larger.width)).toBeLessThan(2);
+
+  await window.getByRole("button", { name: "Put Text back" }).click();
+  await expect(window).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "This game" }).getByRole("button", { name: /^Text/ })).toBeVisible();
+});

@@ -36,11 +36,10 @@ async fn a_player_comes_back_to_their_seat_and_screen() {
     );
     let code = ada.start_session().await;
     let mut board = ada.open(&code).await;
-    board.play_to_day().await;
+    board.seat_players(8).await;
     let mut there = bo.open(&code).await;
     let seat = there.sit("P1").await;
-    // They sat down after characters were assigned.
-    board.tell(Command::SendCharacters).await;
+    board.deal_to_day().await;
     there
         .sees(|view| matches!(view, View::Player(view) if view.own.character.is_some()))
         .await;

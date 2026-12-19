@@ -4,7 +4,9 @@
 use std::collections::BTreeSet;
 
 use leptos::prelude::*;
+use leptos::web_sys::Element;
 use uuid::Uuid;
+use wasm_bindgen::JsCast;
 
 use super::devices::OwnPicture;
 use super::pictures::{Shown, Theirs, shown};
@@ -12,6 +14,7 @@ use super::{Voice, part};
 use crate::board::art::{Eyes, Icon, Small};
 use crate::board::desk::Desk;
 use crate::board::faces::TokenOf;
+use crate::board::floating::Floating;
 use crate::board::motion;
 
 /// Where this person talks outside the circle, and who else is there.
@@ -65,7 +68,7 @@ pub fn Gallery() -> impl IntoView {
     let voice = desk.voice;
     let chat = chat(voice);
     let small = move || voice.kept.with(|kept| kept.small_gallery);
-    let turn = move |_| {
+    let turn = move |_: leptos::ev::MouseEvent| {
         motion::transition(move || {
             voice
                 .kept
@@ -108,11 +111,78 @@ pub fn Gallery() -> impl IntoView {
         })
     };
     let count = move || chat.with(|chat| chat.as_ref().map_or(0, |chat| chat.people.len()));
+    // Small, it can be taken out and put anywhere.
+    let float = desk.floats.gallery;
+    let out = Memo::new(move |_| small() && float.is_out());
+    let tiles = move || {
+        view! {
+            <ul>
+                <For each=people key=Clone::clone let:((who, name, seat))>
+                    <Tile voice who name seat/>
+                </For>
+            </ul>
+        }
+    };
+    let section = NodeRef::<leptos::html::Section>::new();
+    let larger = move || {
+        motion::transition(move || {
+            voice.kept.update(|kept| kept.small_gallery = false);
+            voice.kept.with_untracked(super::kept::Kept::write);
+        });
+    };
     view! {
-        <Show when=move || shown.get()>
+        <Show when=move || shown.get() && small()>
+            <Floating
+                float
+                title=Signal::derive(title)
+                class="gallery-window"
+                press=Callback::new(move |()| larger())
+            >
+                // A press on it makes it large again, as in its place.
+                <section
+                    class="gallery small floated"
+                    aria-label=title
+                    style:--count=move || count().to_string()
+                    on:click=move |event: leptos::ev::MouseEvent| {
+                        if !on_something(&event) {
+                            larger();
+                        }
+                    }
+                >
+                    {tiles()}
+                </section>
+            </Floating>
+        </Show>
+        <Show when=move || shown.get() && !out.get()>
             <div class="gallery-over">
-            <section class:going=move || !there.get() class="gallery" class:small=small aria-label=title style:--count=move || count().to_string()>
-                <header>
+            // A press anywhere on it, other than on what can be pressed, makes it
+            // smaller or larger. The button does the same from the keyboard.
+            <section
+                class:going=move || !there.get()
+                class="gallery"
+                class:small=small
+                aria-label=title
+                style:--count=move || count().to_string()
+                node_ref=section
+                on:click=move |event: leptos::ev::MouseEvent| {
+                    if float.was_dragged() {
+                        return;
+                    }
+                    if !on_something(&event) {
+                        turn(event);
+                    }
+                }
+            >
+                <header on:pointerdown=move |event| {
+                    // Only the small one moves.
+                    if small() {
+                        let from = section.get_untracked().map(|section| {
+                            let element: &Element = &section;
+                            element.clone()
+                        });
+                        float.drag_out(&event, from);
+                    }
+                }>
                     <h2>{title}</h2>
                     <button
                         type="button"
@@ -123,15 +193,22 @@ pub fn Gallery() -> impl IntoView {
                         {move || if small() { "Larger" } else { "Smaller" }}
                     </button>
                 </header>
-                <ul>
-                    <For each=people key=Clone::clone let:((who, name, seat))>
-                        <Tile voice who name seat/>
-                    </For>
-                </ul>
+                {tiles()}
             </section>
             </div>
         </Show>
     }
+}
+
+/// Whether a press is on something that does something of its own.
+fn on_something(event: &leptos::ev::MouseEvent) -> bool {
+    let target = event
+        .target()
+        .and_then(|one| one.dyn_into::<Element>().ok());
+    let pressable = "button, a, input, textarea, .seat, .popover, .reminders, dialog";
+    target
+        .and_then(|target| target.closest(pressable).ok().flatten())
+        .is_some()
 }
 
 #[component]

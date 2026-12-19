@@ -176,6 +176,7 @@ fn Camera(voice: Voice) -> impl IntoView {
         <section>
             <h2>"Camera"</h2>
             <Choose voice camera=true/>
+            <Quality voice/>
             <Show when=move || !voice.is_on().camera>
                 <p class="note">"Your camera is off: nobody sees you."</p>
             </Show>
@@ -249,6 +250,55 @@ fn Choose(voice: Voice, camera: bool) -> impl IntoView {
                 }}
             </select>
         </Show>
+    }
+}
+
+/// How large and smooth this person's picture is. Others get smaller copies where
+/// they show it small, so more mostly costs this person's upload.
+#[component]
+fn Quality(voice: Voice) -> impl IntoView {
+    let height = move || voice.kept.with(|kept| kept.height);
+    let rate = move || voice.kept.with(|kept| kept.rate);
+    let change = move |with: &dyn Fn(&mut super::kept::Kept)| {
+        voice.kept.update(|kept| with(kept));
+        voice.kept.with_untracked(super::kept::Kept::write);
+        let chosen = voice.kept.with_untracked(|kept| kept.chosen(true));
+        voice.choose(true, chosen);
+    };
+    let sizes = super::kept::HEIGHTS.map(|(lines, name)| {
+        view! { <option value=lines.to_string() selected=move || height() == lines>{name}</option> }
+    });
+    let rates = super::kept::RATES.map(|one| {
+        view! { <option value=one.to_string() selected=move || rate() == one>{format!("{one} fps")}</option> }
+    });
+    view! {
+        <div class="quality">
+            <select
+                aria-label="Picture size"
+                prop:value=move || height().to_string()
+                on:change=move |event| {
+                    if let Ok(lines) = event_target_value(&event).parse() {
+                        change(&|kept| kept.height = lines);
+                    }
+                }
+            >
+                {sizes}
+            </select>
+            <select
+                aria-label="Pictures a second"
+                prop:value=move || rate().to_string()
+                on:change=move |event| {
+                    if let Ok(one) = event_target_value(&event).parse() {
+                        change(&|kept| kept.rate = one);
+                    }
+                }
+            >
+                {rates}
+            </select>
+        </div>
+        <p class="note">
+            "If your camera can't do it, it does what is nearest. Others get a smaller copy where your picture is small."
+        </p>
     }
 }
 

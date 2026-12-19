@@ -6,8 +6,9 @@ use leptos::html::{Div, Section};
 use leptos::prelude::*;
 use lots_types::sessions::content::TeamKind;
 
-use super::desk::{Desk, Picking, Tab};
+use super::desk::{Desk, Picking, Tab, in_sentence};
 use super::faces::Printed;
+use super::floating::Floating;
 use super::keys::{self, Action};
 use super::seen::Kind;
 use super::slide::{Panel, Slides};
@@ -50,7 +51,11 @@ pub fn Trays() -> impl IntoView {
                     </Tray>
                 </Show>
                 <Show when=move || mutators.get()>
-                    <Tray name="Mutators" open=sheets.mutators>
+                    <Tray
+                        name="Mutators"
+                        label=desk.terms().mutators().to_string()
+                        open=sheets.mutators
+                    >
                         <Mutators/>
                     </Tray>
                 </Show>
@@ -70,7 +75,7 @@ fn Voices() -> impl IntoView {
     let desk: Desk = expect_context();
     let waiting = voice::waiting(desk);
     view! {
-        <Tray name="Voice" open=desk.sheets.voices class="text voice" waiting>
+        <Tray name="Rooms" open=desk.sheets.voices class="text voice" waiting>
             <voice::VoicePane/>
         </Tray>
     }
@@ -90,6 +95,9 @@ fn Texts() -> impl IntoView {
 #[component]
 fn Tray(
     name: &'static str,
+    /// What it is called, if the pack calls it something else.
+    #[prop(optional, into)]
+    label: Option<String>,
     open: RwSignal<bool>,
     #[prop(optional)] class: &'static str,
     /// How many things in it are new.
@@ -101,27 +109,70 @@ fn Tray(
     let desk: Desk = expect_context();
     let hint = move || key.and_then(|key| keys::hint(desk, key));
     let children = StoredValue::new(children);
+    let label = label.unwrap_or_else(|| name.to_string());
     let (whole, inside) = (NodeRef::<Div>::new(), NodeRef::<Section>::new());
     let slides: Slides = expect_context();
     slides.watch(whole);
+    // Dragging its name takes it out of its place, open.
+    let float = desk.floats.tray(name);
+    let out = Memo::new(move |_| float.is_out());
+    Effect::new(move |before: Option<bool>| {
+        let now = out.get();
+        if now && before == Some(false) {
+            open.set(true);
+        }
+        now
+    });
+    let take_out = move |event: leptos::ev::PointerEvent| {
+        let from = whole.get_untracked().map(|whole| {
+            let element: &leptos::web_sys::Element = &whole;
+            element.clone()
+        });
+        float.drag_out(&event, from);
+    };
+    let in_place = {
+        let label = label.clone();
+        move || {
+            let label = label.clone();
+            view! {
+                <div class=format!("tray {class}") class:open=open data-tray=name node_ref=whole>
+                    <span class="shape"></span>
+                    <button
+                        type="button"
+                        aria-expanded=move || open.get().to_string()
+                        aria-keyshortcuts=hint
+                        title="Drag it out to move it anywhere"
+                        on:pointerdown=take_out
+                        on:click=move |_| {
+                            if !float.was_dragged() {
+                                desk.sheets.toggle(open);
+                            }
+                        }
+                    >
+                        <span>{label.clone()}</span>
+                        <chat::Count count=waiting/>
+                        {move || hint().map(|key| view! { <kbd aria-hidden="true">{key}</kbd> })}
+                    </button>
+                    <Show when=move || open.get()>
+                        {slides.away(Panel::Tray(name.into()), inside)}
+                        <section aria-label=label.clone() node_ref=inside>{children.with_value(|children| children())}</section>
+                    </Show>
+                </div>
+            }
+        }
+    };
+    let title = label.clone();
     view! {
-        <div class=format!("tray {class}") class:open=open data-tray=name node_ref=whole>
-            <span class="shape"></span>
-            <button
-                type="button"
-                aria-expanded=move || open.get().to_string()
-                aria-keyshortcuts=hint
-                on:click=move |_| desk.sheets.toggle(open)
-            >
-                <span>{name}</span>
-                <chat::Count count=waiting/>
-                {move || hint().map(|key| view! { <kbd aria-hidden="true">{key}</kbd> })}
-            </button>
-            <Show when=move || open.get()>
-                {slides.away(Panel::Tray(name.into()), inside)}
-                <section aria-label=name node_ref=inside>{children.with_value(|children| children())}</section>
-            </Show>
-        </div>
+        <Show when=move || !out.get()>{in_place.clone()}</Show>
+        <Floating
+            float
+            title=title.clone()
+            class=format!("tray tray-window {class}")
+            press=Callback::new(move |()| open.update(|open| *open = !*open))
+            open=open
+        >
+            <section aria-label=label.clone()>{children.with_value(|children| children())}</section>
+        </Floating>
     }
 }
 
@@ -205,9 +256,9 @@ fn Mutators() -> impl IntoView {
             }
         };
         let does = if changes.get() {
-            "change mutators"
+            format!("change {}", in_sentence(desk.terms().mutators()))
         } else {
-            "what it does"
+            "what it does".to_string()
         };
         view! { <Token id does press/> }
     };
@@ -236,7 +287,8 @@ fn Mutators() -> impl IntoView {
 fn Token(
     id: String,
     /// What pressing it is for.
-    does: &'static str,
+    #[prop(into)]
+    does: String,
     #[prop(optional)] fixed: Signal<bool>,
     press: impl Fn() + 'static,
 ) -> impl IntoView {

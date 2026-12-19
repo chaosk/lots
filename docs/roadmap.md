@@ -57,7 +57,7 @@ Behaviour for 003-007 is in [remote-play-notes.md](remote-play-notes.md).
 | Exile | The vote to remove a traveller. It is separate from execution |
 | Mutator | A public entry in a script or rules pack that changes the rules and belongs to no player |
 | Bluffs | Good characters not in play, shown to an evil player. The rules pack sets how many |
-| Reminder token | `Marker` in the code. A reminder on a seat, tied to a script character or written freely. Storytellers and players each have their own |
+| Reminder token | `Reminder` in the code. A reminder on a seat, tied to a script character or written freely. Storytellers and players each have their own |
 | Night communication | Private messages between storytellers and players at night, made of building blocks |
 | Final vote | The single vote a player keeps after dying |
 | Night order | The ordered steps for the current night |

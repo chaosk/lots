@@ -16,6 +16,7 @@ mod dialogs;
 mod faces;
 mod fields;
 mod files;
+mod floating;
 mod geometry;
 mod history;
 mod kept_open;
@@ -133,7 +134,16 @@ fn Board(link: Link, voice: Voice, kind: Signal<Kind>) -> impl IntoView {
         Phase::Setup => desk.show_controls(),
         _ => desk.hide(),
     };
-    follow(phase.get_untracked());
+    // Once characters are assigned, the circle is what to look at, also when the
+    // page is opened again.
+    let dealt = untrack(|| {
+        let board = desk.board();
+        let mut seats = board.seats.iter();
+        seats.any(|seat| !seat.traveller && seat.character.is_some())
+    });
+    if !(phase.get_untracked() == Phase::Setup && dealt) {
+        follow(phase.get_untracked());
+    }
     Effect::new(move |before: Option<Phase>| {
         let now = phase.get();
         if before.is_some_and(|before| before != now) {
@@ -191,7 +201,8 @@ fn Table() -> impl IntoView {
     slides.watch(stage);
     let shown = Memo::new(move |_| desk.tab.get().is_some());
     let arranged = Memo::new(move |_| desk.arranges() && desk.chosen.get().is_some());
-    desk.sheets.make_space(shown, move || desk.hide());
+    desk.sheets
+        .make_space(shown, desk.floats, move || desk.hide());
     // On a phone they open below the circle.
     Effect::new(move |before: Option<bool>| {
         let open = desk.tab.get().is_some();
@@ -255,7 +266,15 @@ fn Table() -> impl IntoView {
         <section
             class="stage"
             node_ref=stage
-            aria-label=move || if revealing.get() { "The final reveal" } else { "The circle" }
+            aria-label=move || {
+                if revealing.get() {
+                    "The final reveal".to_string()
+                } else {
+                    let content = desk.link.content.get();
+                    let circle = content.as_ref().map_or("Circle", |content| content.terms.circle());
+                    format!("The {}", desk::in_sentence(circle))
+                }
+            }
         >
             // What is chosen from lies over it, and then nothing under that can be pressed.
             <div class="ring-under" inert=move || picking.get().is_some()>
@@ -368,7 +387,11 @@ fn Bar(children: Children) -> impl IntoView {
                     type="button"
                     class="quiet icon-only"
                     aria-label="Settings"
-                    title="Settings"
+                    title=move || match keys::hint(desk, keys::Action::Settings) {
+                        Some(key) => format!("Settings ({key})"),
+                        None => "Settings".to_string(),
+                    }
+                    aria-keyshortcuts=move || keys::hint(desk, keys::Action::Settings)
                     on:click=move |_| desk.settings.set(Some(settings::Pane::Sound))
                 >
                     <Small icon=Icon::Gear/>
@@ -505,7 +528,7 @@ fn Tabs() -> impl IntoView {
             None => focus(CONTROLS),
         }
     };
-    let tab = move |which: Tab, name: &'static str, action: keys::Action| {
+    let tab = move |which: Tab, name: String, action: keys::Action| {
         let shown = move || keys::hint(desk, action);
         view! {
             <button
@@ -522,11 +545,13 @@ fn Tabs() -> impl IntoView {
     view! {
         <div class="switch" role="group" aria-label="Show">
             // A game that has ended stays as it is, until another is set up.
-            <Show when=move || !ended.get()>{tab(Tab::Circle, "Circle", keys::Action::Circle)}</Show>
-            {tab(Tab::Game, "Game", keys::Action::Rules)}
             <Show when=move || !ended.get()>
-                {tab(Tab::Mutators, "Mutators", keys::Action::Mutators)}
-                {tab(Tab::Characters, "Characters", keys::Action::Characters)}
+                {tab(Tab::Circle, desk.terms().circle().to_string(), keys::Action::Circle)}
+            </Show>
+            {tab(Tab::Game, "Game".into(), keys::Action::Rules)}
+            <Show when=move || !ended.get()>
+                {tab(Tab::Mutators, desk.terms().mutators().to_string(), keys::Action::Mutators)}
+                {tab(Tab::Characters, "Characters".into(), keys::Action::Characters)}
             </Show>
         </div>
         <fieldset disabled=move || !desk.live()>

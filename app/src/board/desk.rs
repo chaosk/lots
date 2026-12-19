@@ -6,8 +6,8 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use lots_types::sessions::VoteSettings;
 use lots_types::sessions::command::Command;
-use lots_types::sessions::content::{Character, Content, Side, TeamKind};
-use lots_types::sessions::game::{Before, Nomination, Phase, Seat, VoteState};
+use lots_types::sessions::content::{Character, Content, Side, TeamKind, Terms};
+use lots_types::sessions::game::{Before, Held, Nomination, Phase, Reminder, Seat, VoteState};
 use lots_types::sessions::session::SEAT_KEPT_MS;
 use lots_types::sessions::view::{Board, Sitter};
 use uuid::Uuid;
@@ -58,7 +58,7 @@ pub struct Desk {
     pub chosen: RwSignal<Option<Uuid>>,
     /// What the storyteller last started to choose. `picks` has what is on the screen.
     pub picking: RwSignal<Option<Picking>>,
-    /// Someone just marked dead, whose cause may be worth a marker.
+    /// Someone just marked dead, whose cause may be worth a reminder.
     pub cause: RwSignal<Option<Uuid>>,
     /// Which reminder tokens are open.
     pub opened: Opened,
@@ -66,13 +66,17 @@ pub struct Desk {
     pub reminding: RwSignal<Option<Reminding>>,
     /// Whose character is being chosen.
     pub changing: RwSignal<Option<Uuid>>,
-    /// Whether keyboard shortcuts work, and the keys chosen in this browser.
+    /// Whether keyboard shortcuts work, and the keys chosen instead.
     pub shortcuts: RwSignal<bool>,
     pub keys: RwSignal<super::keys::Chosen>,
     /// Whether storytellers see the night order beside each token.
     pub night_numbers: RwSignal<bool>,
     /// A player who wants a list of bluffs to note, whatever their character.
     pub show_bluffs: RwSignal<bool>,
+    /// Whether the preferences are being saved, and whether to save again after.
+    pub saving: StoredValue<(bool, bool)>,
+    /// What is taken out of its place, and where it is.
+    pub floats: super::floating::Floats,
     /// Which tab of the settings is open, if they are.
     pub settings: RwSignal<Option<super::settings::Pane>>,
     /// Whether the session's details are open.
@@ -102,13 +106,12 @@ pub struct Desk {
 impl Desk {
     pub fn new(link: Link, voice: Voice, kind: Signal<Kind>) -> Self {
         let pace = RwSignal::new(VoteSettings::default());
-        if kind.get_untracked() == Kind::Storyteller {
-            spawn_local(async move {
-                if let Ok(theirs) = api::vote_settings().await {
-                    pace.try_set(theirs);
-                }
-            });
-        }
+        spawn_local(async move {
+            if let Ok(theirs) = api::vote_settings().await {
+                pace.try_set(theirs);
+            }
+        });
+        let chosen = super::settings::remembered();
         let texts = Texts::new(kind.get_untracked());
         let letters = Letters::new(link);
         let hand = pointer::follow(link);
@@ -126,11 +129,13 @@ impl Desk {
             opened: Opened::new(),
             reminding: RwSignal::new(None),
             changing: RwSignal::new(None),
-            shortcuts: RwSignal::new(super::keys::wanted()),
-            keys: RwSignal::new(super::keys::Chosen::read()),
+            shortcuts: RwSignal::new(chosen.hotkeys),
+            keys: RwSignal::new(super::keys::Chosen(chosen.keys)),
+            saving: StoredValue::new((false, false)),
+            floats: super::floating::Floats::new(),
             settings: RwSignal::new(None),
-            night_numbers: RwSignal::new(super::settings::night_numbers()),
-            show_bluffs: RwSignal::new(super::settings::show_bluffs()),
+            night_numbers: RwSignal::new(chosen.night_numbers),
+            show_bluffs: RwSignal::new(chosen.show_bluffs),
             about: RwSignal::new(false),
             history: RwSignal::new(false),
             ending: RwSignal::new(false),
@@ -144,6 +149,7 @@ impl Desk {
             letters,
         };
         super::kept_open::keep(desk);
+        super::settings::fetch(desk);
         desk
     }
 
@@ -398,6 +404,14 @@ impl Desk {
             .map_or_else(|| character.to_string(), |character| character.name.clone())
     }
 
+    /// What the pack calls some parts of the board, before any pack too.
+    pub fn terms(self) -> Terms {
+        let content = self.link.content.get_untracked();
+        content
+            .map(|content| content.terms.clone())
+            .unwrap_or_default()
+    }
+
     /// What the pack calls a side.
     pub fn side_name(self, side: Side) -> String {
         self.content().sides.name(side).to_string()
@@ -468,10 +482,50 @@ pub fn find(board: &Board, id: Uuid) -> Option<&Seat> {
 }
 
 pub fn name(board: &Board, id: Uuid) -> String {
+    let teller = || board.storytellers.iter().find(|one| one.id == id);
     find(board, id)
         .map(|seat| seat.name.clone())
+        .or_else(|| teller().map(|one| one.name.clone()))
         .or_else(|| board.gone.get(&id).cloned())
         .unwrap_or_else(|| "Someone".into())
+}
+
+/// A word from the pack as it goes in a sentence: "Circle" as "circle", but
+/// "NPCs" as it is.
+pub fn in_sentence(term: &str) -> String {
+    let mut letters = term.chars();
+    match letters.next() {
+        Some(first) if !letters.clone().any(char::is_uppercase) => {
+            first.to_lowercase().chain(letters).collect()
+        }
+        _ => term.to_string(),
+    }
+}
+
+/// What a storyteller holds, as this desk knows it.
+pub fn held(board: &Board, teller: Uuid) -> Option<&Held> {
+    board.held.get(&teller)
+}
+
+/// The reminder tokens of a seat, or of a storyteller.
+pub fn reminders(board: &Board, id: Uuid) -> Vec<Reminder> {
+    find(board, id)
+        .map(|seat| seat.reminders.clone())
+        .or_else(|| held(board, id).map(|held| held.reminders.clone()))
+        .unwrap_or_default()
+}
+
+/// Every character in play: with a player, beside the circle, or with a storyteller.
+pub fn in_play(board: &Board) -> Vec<String> {
+    let seats = board.seats.iter().filter_map(|seat| seat.character.clone());
+    let held = board
+        .held
+        .values()
+        .filter_map(|held| held.character.clone());
+    seats
+        .chain(board.mutators.iter().cloned())
+        .chain(held)
+        .collect()
 }
 
 pub fn phase_name(board: &Board) -> String {

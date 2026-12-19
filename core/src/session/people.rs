@@ -60,7 +60,7 @@ impl Session {
     }
 
     /// Storytellers, the longest-serving first.
-    fn tellers(&self) -> Vec<Uuid> {
+    pub(super) fn tellers(&self) -> Vec<Uuid> {
         let mut tellers: Vec<_> = self
             .people
             .iter()

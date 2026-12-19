@@ -83,7 +83,6 @@ fn an_absent_players_seat_is_kept_for_three_minutes() {
     let ada = table.join_at(1, "P1");
     let wren = table.join(2, "Wren");
     let seat = table.id("P1");
-    table.tell(Command::SendCharacters);
     table.tell_as(
         ada,
         Command::AddNote {
@@ -115,11 +114,12 @@ fn an_absent_players_seat_is_kept_for_three_minutes() {
 
 #[test]
 fn a_screen_waits_for_its_player_until_someone_else_sits_there() {
-    let mut table = Table::dealt(5);
+    let mut table = Table::seated(5);
     let ada = table.join_at(1, "P1");
     let wren = table.join(2, "Wren");
     let (seat, other) = (table.id("P1"), table.id("P2"));
-    table.tell(Command::SendCharacters);
+    table.choose(4, 1);
+    table.tell(Command::Deal);
     let before = table.player(ada).own;
     assert!(before.character.is_some());
 

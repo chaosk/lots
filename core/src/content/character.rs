@@ -14,7 +14,7 @@ const CHOOSES_ASSIGNMENTS: &str = "distribute-roles";
 /// The trait of characters that nobody draws.
 const NEVER_DEALT: &str = "bag-disabled";
 /// The trait of characters that take another one's place in the final reveal. The
-/// marker that does it is the first of its `remindersGlobal`.
+/// reminder that does it is the first of its `remindersGlobal`.
 const REPLACES: (&str, &str) = ("reveal", "replace-character");
 /// The trait of characters whose player is shown the board at night.
 const SEES_BOARD: (&str, &str) = ("signal", "grimoire");

@@ -2,15 +2,8 @@
 
 use leptos::prelude::*;
 use lots_types::sessions::content::PairRule;
-use lots_types::sessions::view::Board;
 
-use super::desk::Desk;
-
-/// Everything in play, with a player or beside the circle.
-fn in_play(board: &Board) -> Vec<String> {
-    let held = board.seats.iter().filter_map(|seat| seat.character.clone());
-    held.chain(board.mutators.iter().cloned()).collect()
-}
+use super::desk::{Desk, in_play};
 
 fn names(desk: Desk, rule: &PairRule) -> String {
     let [one, other] = &rule.characters;

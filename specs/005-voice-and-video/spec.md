@@ -85,8 +85,7 @@ Storytellers visit conversations, call everyone back and set up the locations.
 2. **Given** people are in several conversations, **When** a storyteller calls everyone back, **Then** everyone sees and hears a signal, and nobody is moved by it.
 3. **Given** people are in several conversations, **When** a storyteller starts a nomination, for an execution or an exile, **Then** all other conversations end and everyone is moved to the main circle.
 4. **Given** a nomination is open, **When** someone tries to go elsewhere, **Then** they are told to wait until it is finished or cancelled.
-5. **Given** a game, **When** a storyteller adds, renames or removes locations, **Then** everyone sees the change. People in a removed location return to the main circle.
-6. **Given** someone disturbs the game, **When** a storyteller mutes them, **Then** their microphone is off for everyone. They can turn it on again themselves, and nobody else can turn it on.
+5. **Given** a rules pack that lists locations, **When** a session uses it, **Then** everyone sees those locations. People in a location the new pack lacks return to the main circle.
 
 ---
 
@@ -170,8 +169,8 @@ Spectators and storytellers follow a player from conversation to conversation.
 
 - **FR-016**: Storytellers MUST be able to enter any conversation without asking, and MUST always be shown to the people in it.
 - **FR-017**: Storytellers MUST be able to send a signal that calls everyone back. It MUST NOT move anyone. Starting a nomination MUST end all other conversations, move everyone to the main circle and keep them there until the nomination is finished or cancelled.
-- **FR-018**: Storytellers MUST be able to add, rename and remove public locations. LOTS supplies a few with plain, original names.
-- **FR-019**: Storytellers MUST be able to mute someone. Nobody MUST be able to turn on another person's microphone or camera.
+- **FR-018**: Public locations MUST come from the rules pack. LOTS supplies a few with plain, original names. Nobody changes them during a session.
+- **FR-019**: Nobody MUST be able to turn another person's microphone or camera on or off.
 
 **Spectators and following**
 
@@ -199,7 +198,7 @@ Spectators and storytellers follow a player from conversation to conversation.
 | Enter a private chat by day | Freely, and seen | After an invitation or being let in | Freely, shown as the eye |
 | Ask for a private chat at night | With a player | With a storyteller | No |
 | Enter another's night chat | Yes, and seen | No | No |
-| Call everyone back, change locations, mute someone | Yes | No | No |
+| Call everyone back | Yes | No | No |
 | Follow a player | Yes | No | Yes |
 
 ### Key Entities
@@ -235,8 +234,9 @@ Spectators and storytellers follow a player from conversation to conversation.
   night chat can leave no trace for others, that moving is fast enough, and that the app can drive it from Rust. See
   [research.md](./research.md).
 - During a night chat, the two people do not hear the main circle, as the owner confirmed.
-- After a night chat, a microphone stays off in the main circle until its owner turns it on, so that nobody hears the end
-  of a private sentence.
+- After a night chat, a microphone in the main circle is on only if it was on both before the chat and at its end, as
+  the owner decided on 2026-12-19. Unmuting in the chat doesn't unmute the circle, and muting there keeps it muted. It
+  changes only once the chat is over for both the session and the voice server, and they are told which it is.
 - "The device they used last" is the page that was opened last, or where they pressed "Use it here".
 - With cameras, a vote's card is below the circle on a phone, where there is no space between the pictures.
 - Neighbour text is feature 006. Screen sharing, recording and background effects are not planned.

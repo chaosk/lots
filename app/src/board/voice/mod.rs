@@ -156,6 +156,10 @@ impl Line {
     }
 }
 
+/// How long after a night chat the circle may hear a microphone again: longer
+/// than the noise gate stays open after a sound. See `HOLD` in gate.js.
+const AFTER_A_CHAT: std::time::Duration = std::time::Duration::from_millis(1000);
+
 /// What someone turned on. Both begin switched off.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct On {
@@ -173,9 +177,9 @@ struct Opened {
 /// Something to know, which goes by itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Note {
-    MutedByTeller,
     /// After a night chat, what is said isn't heard by everyone at once.
-    BackInTheCircle,
+    /// Whether their microphone is on there, as it was before.
+    BackInTheCircle(bool),
     MicrophoneGone,
     CameraGone,
     NotSent,
@@ -207,6 +211,8 @@ pub struct Voice {
     said_muted: RwSignal<(bool, bool)>,
     /// Whether their microphone was on before, and for a night chat or not.
     before_deaf: StoredValue<Option<(bool, bool)>>,
+    /// Whether their microphone was on in the circle before a night chat.
+    before_chat: StoredValue<Option<bool>>,
     held_back: RwSignal<bool>,
     shaky: RwSignal<bool>,
     note: RwSignal<Option<Note>>,
@@ -257,6 +263,7 @@ impl Voice {
             deaf: RwSignal::new(false),
             said_muted: RwSignal::new((true, true)),
             before_deaf: StoredValue::new(None),
+            before_chat: StoredValue::new(None),
             held_back: RwSignal::new(false),
             shaky: RwSignal::new(false),
             note: RwSignal::new(None),
@@ -479,12 +486,16 @@ impl Voice {
         });
         // Whoever doesn't speak any more has neither on.
         let speaks = Memo::new(move |_| me.with(Option::is_some));
-        Effect::new(move |_| {
-            if !speaks.get() {
+        Effect::new(move |before: Option<bool>| {
+            let now = speaks.get();
+            if !now {
                 self.on.set(On::default());
                 self.on_aside.set(On::default());
                 self.checking.set(None);
+            } else if before != Some(true) {
+                untrack(|| self.as_before());
             }
+            now
         });
         Effect::new(move |before: Option<bool>| {
             let now = private.get();
@@ -496,32 +507,38 @@ impl Voice {
                         microphone,
                         camera: false,
                     });
-                    // It stays off afterwards, so that nothing that was meant for
-                    // one is heard by all.
+                    // Off in the circle meanwhile. Once they are back, on only if it
+                    // was on both before and at the end of the chat.
+                    self.before_chat.set_value(Some(microphone));
                     self.on.update(|on| on.microphone = false);
                 }
                 Some(true) if !now => {
                     let was = self.on_aside.get_untracked().microphone;
                     self.on_aside.set(On::default());
-                    if was {
-                        self.say(Note::BackInTheCircle);
-                    }
+                    let before = self.before_chat.get_value().unwrap_or(false);
+                    self.before_chat.set_value(None);
+                    // The noise gate stays open a moment after the last word, and
+                    // the circle mustn't get the end of it.
+                    set_timeout(
+                        move || {
+                            // Not if the board has gone.
+                            let (Some(private), Some(deaf)) = (
+                                self.private.try_get_untracked(),
+                                self.deaf.try_get_untracked(),
+                            ) else {
+                                return;
+                            };
+                            let microphone = before && was && !deaf && !private;
+                            self.on.try_update(|on| on.microphone = microphone);
+                            self.said_muted.try_update(|said| said.0 = !microphone);
+                            if was {
+                                self.say(Note::BackInTheCircle(microphone));
+                            }
+                        },
+                        AFTER_A_CHAT,
+                    );
                 }
                 _ => {}
-            }
-            now
-        });
-        let muted = Memo::new(move |_| me.with(|me| me.as_ref().is_some_and(|me| me.muted)));
-        Effect::new(move |before: Option<bool>| {
-            let now = muted.get();
-            if now && before == Some(false) {
-                let was = self.on.get_untracked().microphone;
-                let was = was || self.on_aside.get_untracked().microphone;
-                self.on.update(|on| on.microphone = false);
-                self.on_aside.update(|on| on.microphone = false);
-                if was {
-                    self.say(Note::MutedByTeller);
-                }
             }
             now
         });
@@ -660,9 +677,10 @@ impl Voice {
         }
         self.refusal.set(None);
         let chosen = self.kept.with_untracked(|kept| kept.chosen(camera));
+        let (height, rate) = self.kept.with_untracked(|kept| (kept.height, kept.rate));
         spawn_local(async move {
             let answer = if camera {
-                adapter::open_camera(chosen).await
+                adapter::open_camera(chosen, height, rate).await
             } else {
                 adapter::open_microphone(chosen).await
             };
@@ -943,6 +961,8 @@ impl Voice {
         if self.deaf.get_untracked() {
             self.deaf.set(false);
             self.before_deaf.set_value(None);
+            self.kept.update(|kept| kept.deaf = false);
+            self.kept.with_untracked(Kept::write);
         }
         if on && !self.kept.with_untracked(|kept| kept.checked) {
             return self.check(On {
@@ -954,14 +974,32 @@ impl Voice {
     }
 
     fn turn_microphone(self, on: bool) {
-        let muted = self
-            .me
-            .with_untracked(|me| me.as_ref().is_some_and(|me| me.muted));
-        if on && muted {
-            self.link.send(Command::SpeakAgain);
-        }
         self.current().update(|now| now.microphone = on);
         self.say_muted(!on);
+        self.keep(|kept| kept.microphone_on = on);
+    }
+
+    /// Remembers what they chose in the circle. What a night chat changes, and
+    /// what changes by itself, it forgets.
+    fn keep(self, change: impl FnOnce(&mut Kept)) {
+        if self.private.get_untracked() {
+            return;
+        }
+        self.kept.update(change);
+        self.kept.with_untracked(Kept::write);
+    }
+
+    /// What they had on last time, once they may speak again. Only what they have
+    /// tried here, and in the dark the camera waits for the day.
+    fn as_before(self) {
+        let kept = self.kept.get_untracked();
+        let private = self.private.get_untracked();
+        let deaf = kept.deaf;
+        let microphone = kept.microphone_on && kept.checked && !deaf && !private;
+        let camera = kept.camera_on && kept.looked && kept.pictures;
+        self.deaf.set(deaf);
+        self.on.set(On { microphone, camera });
+        self.said_muted.update(|said| said.0 = !microphone);
     }
 
     /// Tells the others where this person is now whether they chose to be muted.
@@ -986,19 +1024,21 @@ impl Voice {
             self.on.update(|on| on.microphone = false);
             self.on_aside.update(|on| on.microphone = false);
             self.deaf.set(true);
+            self.kept.update(|kept| kept.deaf = true);
+            self.kept.with_untracked(Kept::write);
             return;
         }
         self.deaf.set(false);
+        self.kept.update(|kept| kept.deaf = false);
+        self.kept.with_untracked(Kept::write);
         let before = self.before_deaf.get_value();
         self.before_deaf.set_value(None);
-        let muted = self
-            .me
-            .with_untracked(|me| me.as_ref().is_some_and(|me| me.muted));
         let same =
             before.is_some_and(|(private, was)| was && private == self.private.get_untracked());
-        if same && !muted && self.is_usable() {
+        if same && self.is_usable() {
             self.current().update(|now| now.microphone = true);
             self.say_muted(false);
+            self.keep(|kept| kept.microphone_on = true);
         }
     }
 
@@ -1025,6 +1065,7 @@ impl Voice {
 
     fn turn_camera(self, on: bool) {
         self.current().update(|now| now.camera = on);
+        self.keep(|kept| kept.camera_on = on);
     }
 
     /// Opens the window for trying the microphone and camera. Nobody hears or sees

@@ -73,6 +73,10 @@ pub fn routes() -> Router<Web> {
             "/api/me/vote-settings",
             get(settings::show).patch(settings::change),
         )
+        .route(
+            "/api/me/preferences",
+            get(settings::preferences).patch(settings::change_preferences),
+        )
         .route("/api/sessions", get(list).post(create))
         // `session` is a code here, and everywhere else an ID, which stays the
         // same when the code changes.

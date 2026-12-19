@@ -429,6 +429,25 @@ fn a_pack_can_name_the_sides() {
 }
 
 #[test]
+fn a_pack_can_name_the_circle_and_mutators() {
+    let mut own = pack();
+    let usual = read(&own, &json!(["beekeeper"])).unwrap().terms;
+    assert_eq!((usual.circle(), usual.mutators()), ("Circle", "Mutators"));
+    own["terms"] = json!({ "circle": "Table", "mutators": "Weather" });
+    let named = read(&own, &json!(["beekeeper"])).unwrap().terms;
+    assert_eq!((named.circle(), named.mutators()), ("Table", "Weather"));
+    for (terms, path) in [
+        (json!("Table"), "terms"),
+        (json!({ "circle": "" }), "terms.circle"),
+        (json!({ "mutators": "x".repeat(31) }), "terms.mutators"),
+        (json!({ "voice": "Rooms" }), "terms"),
+    ] {
+        let problems = pack_problems(|pack| pack["terms"] = terms);
+        assert_eq!(paths(&problems), [path]);
+    }
+}
+
+#[test]
 fn unknown_fields_are_kept_and_reported() {
     let mut pack = pack();
     pack["music"] = json!("loud");

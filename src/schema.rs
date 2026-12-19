@@ -137,6 +137,13 @@ diesel::table! {
 }
 
 diesel::table! {
+    preferences (account_id) {
+        account_id -> Uuid,
+        chosen -> Text,
+    }
+}
+
+diesel::table! {
     pictures (account_id) {
         account_id -> Uuid,
         kind -> Text,

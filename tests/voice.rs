@@ -322,20 +322,9 @@ async fn the_day_comes_even_if_the_voice_server_doesnt_answer() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn muting_and_losing_a_seat_stop_someone_at_once() {
+async fn losing_a_seat_stops_someone_at_once() {
     let (mut group, circle) = group().await;
-    let (bo, cy) = (who(&group.bo), who(&group.cy));
-    group.board.tell(Command::MuteVoice { person: bo }).await;
-    let quiet = Sends {
-        microphone: false,
-        ..ALL
-    };
-    group.told(&Order::Allow(circle.clone(), bo, quiet)).await;
-    let before = group.orders().len();
-    group.bo.tell(Command::SpeakAgain).await;
-    group.told(&Order::Allow(circle.clone(), bo, ALL)).await;
-    assert!(group.orders().len() > before);
-
+    let cy = who(&group.cy);
     let seat = group.cy.seat_of_mine();
     group.board.tell(Command::FreeSeat { seat }).await;
     group

@@ -104,7 +104,7 @@ fn seats_move_and_swap() {
 fn everything_attached_moves_with_a_seat() {
     let mut table = Table::by_day(8);
     let seat = table.id("P3");
-    table.tell(Command::AddMarker {
+    table.tell(Command::AddReminder {
         seat,
         says: custom("Suspicious"),
         cause: false,

@@ -79,7 +79,7 @@ Messages from a browser are limited to 16 KB each and 10 per second, with short 
 | Who | Commands |
 |---|---|
 | Storyteller | All from feature 002, with live votes: start, pause, resume, restart, cancel, set anyone's vote |
-| | Send characters to those who sat down after they were assigned; free a seat; remove a person, let them back in |
+| | Free a seat; remove a person, let them back in |
 | | Agree to, decline or withdraw board access for a spectator |
 | | Invite a storyteller, withdraw an invitation; step down; start another game |
 | Player | Raise or lower own hand; set own character or alignment; note on a seat; leave the seat |

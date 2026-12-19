@@ -33,6 +33,8 @@ test("a private chat at night has sound and pictures, and only those in it know"
     await turn(one, "Camera", true);
   }
   await startNight(page);
+  // Ann mutes herself in the circle, and unmutes in the chat.
+  await turn(ann, "Microphone", false);
 
   // Asking for a storyteller reaches only them.
   await (await openVoice(ann)).getByRole("button", { name: "Ask for a storyteller" }).click();
@@ -40,6 +42,7 @@ test("a private chat at night has sound and pictures, and only those in it know"
   await expect(ben.getByText("sent you a chat request")).toHaveCount(0);
   await page.getByRole("button", { name: "Talk", exact: true }).click();
   await expect(ann.getByText("You're talking with Robin in private.")).toBeVisible();
+  await turn(ann, "Microphone", true);
   await say(ann, true);
   await say(page, true);
   await hears(page, ann);
@@ -59,7 +62,7 @@ test("a private chat at night has sound and pictures, and only those in it know"
   await expect(warning).toContainText("Ann would be cut off from a private chat with a storyteller.");
   await page.keyboard.press("Escape");
 
-  // What Ann says on the way out stays there.
+  // What Ann says on the way out stays there: she is muted again, as before.
   await ann.getByRole("button", { name: "Back to the circle" }).click();
   await expect(ann.getByText("You're back in the circle, with your microphone off.")).toBeVisible();
   await expect(button(ann, "Microphone")).toHaveAttribute("aria-pressed", "false");
@@ -102,8 +105,11 @@ test("nothing that others receive at night says who is talking in private", asyn
   await hears(ann, page);
   await seesAt(page, "Ann");
   await page.waitForTimeout(4000);
+  // Both were speaking to all before, so they are again, but quiet for now.
+  await say(ann, false);
+  await say(page, false);
   await ann.getByRole("button", { name: "Back to the circle" }).click();
-  await expect(ann.getByText("You're back in the circle")).toBeVisible();
+  await expect(ann.getByText("You're back in the circle, with your microphone on.")).toBeVisible();
   await page.waitForTimeout(4000);
   const after = Date.now();
 
@@ -130,6 +136,7 @@ test("nothing that others receive at night says who is talking in private", asyn
   // someone who goes elsewhere.
   const loud = Date.now();
   await turn(ann, "Microphone", true);
+  await say(ann, true);
   await hears(ben, ann);
   const speaking = in_((await recorded(ben)).frames, loud, Date.now()).filter((frame) => frame.who === who.ann);
   expect(new Set(speaking.map((frame) => frame.size)).size).toBeGreaterThan(3);

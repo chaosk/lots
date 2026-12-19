@@ -145,9 +145,16 @@ impl Sheets {
     /// Messages or voices, the controls and a sheet leave too little for the circle unless
     /// the screen is wide. Opening messages then hides the controls, and opening
     /// one of the others closes the messages.
-    pub fn make_space(self, controls: Memo<bool>, hide_controls: impl Fn() + 'static) {
+    pub fn make_space(
+        self,
+        controls: Memo<bool>,
+        floats: super::floating::Floats,
+        hide_controls: impl Fn() + 'static,
+    ) {
         Effect::new(move |before: Option<bool>| {
-            let (texts, voices) = (self.texts.get(), self.voices.get());
+            // Those taken out of their place take none beside the circle.
+            let texts = self.texts.get() && !floats.texts.is_out();
+            let voices = self.voices.get() && !floats.voices.is_out();
             let writing = texts || voices;
             let (controls, sheet) = (controls.get(), self.right.get().is_some());
             let most = match width() {
@@ -159,8 +166,12 @@ impl Sheets {
                 if before == Some(false) {
                     hide_controls();
                 } else {
-                    self.voices.set(false);
-                    self.texts.set(false);
+                    if voices {
+                        self.voices.set(false);
+                    }
+                    if texts {
+                        self.texts.set(false);
+                    }
                 }
             }
             writing
@@ -417,7 +428,12 @@ fn lines(board: &Board, content: &Content, night: Sheet) -> Vec<Line> {
                 unannounced: seat.and_then(|seat| seat.unannounced),
             });
         };
-        let mutator = board.mutators.contains(&step.id);
+        // A storyteller's is in play as a mutator is.
+        let with_teller = board.held.values();
+        let with_teller = with_teller
+            .into_iter()
+            .any(|held| held.character.as_ref() == Some(&step.id));
+        let mutator = board.mutators.contains(&step.id) || with_teller;
         let mut held = false;
         for seat in holders {
             held = true;

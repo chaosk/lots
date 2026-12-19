@@ -63,7 +63,7 @@ fn everything_else_waits_for_the_files() {
             characters: Vec::new(),
         },
         Command::MarkDeath { seat },
-        Command::AddMarker {
+        Command::AddReminder {
             seat,
             says,
             cause: false,
@@ -90,7 +90,7 @@ fn starting_over_keeps_who_sits_where_and_nothing_else() {
     table.add_traveller("Tess");
     let [one, two] = [0, 1].map(|at| table.session.game.seats[at].id);
     table.tell(Command::MarkDeath { seat: one });
-    table.tell(Command::AddMarker {
+    table.tell(Command::AddReminder {
         seat: two,
         says: Says::Custom { text: "Hm".into() },
         cause: false,
@@ -110,7 +110,7 @@ fn starting_over_keeps_who_sits_where_and_nothing_else() {
             (&seat.character, &seat.dealt, seat.alignment),
             (&None, &None, None)
         );
-        assert!(seat.markers.is_empty() && seat.unannounced.is_none());
+        assert!(seat.reminders.is_empty() && seat.unannounced.is_none());
     }
     assert_eq!((after.phase, after.timer), (Phase::Setup, Timer::Stopped));
     // The rest is as in a game that never began.

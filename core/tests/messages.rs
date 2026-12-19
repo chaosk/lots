@@ -406,23 +406,23 @@ fn sessions_saved_before_there_were_messages_still_open() {
 fn a_copy_of_the_board_stays_as_it_was_sent() {
     let mut night = night();
     let seat = night.table.id("P2");
-    let marker = |says| Command::AddMarker {
+    let reminder = |says| Command::AddReminder {
         seat,
         says,
         cause: false,
     };
-    night.table.tell(marker(custom("A secret")));
-    night.table.tell(marker(label("crow-a", "Pecked")));
+    night.table.tell(reminder(custom("A secret")));
+    night.table.tell(reminder(label("crow-a", "Pecked")));
     let seats = &night.table.board().seats;
     let mut board = BoardCopy::of(seats, &[]);
     assert_eq!(board.seats.len(), 7);
-    assert_eq!(board.seats[1].markers.len(), 2);
-    board.seats[1].markers.remove(0);
+    assert_eq!(board.seats[1].reminders.len(), 2);
+    board.seats[1].reminders.remove(0);
     board.seats[1].character = None;
     board.seats[1].alignment = None;
     let plain = CopiedSeat {
         name: "P2".into(),
-        markers: vec![label("crow-a", "Pecked")],
+        reminders: vec![label("crow-a", "Pecked")],
         ..CopiedSeat::default()
     };
     assert_eq!(board.seats[1], plain);
@@ -445,8 +445,8 @@ fn a_copy_of_the_board_stays_as_it_was_sent() {
         vec![plain.clone(); 21],
         seat(&|seat| seat.name = "x".repeat(41)),
         seat(&|seat| seat.character = Some("nobody".into())),
-        seat(&|seat| seat.markers = vec![custom(""); 1]),
-        seat(&|seat| seat.markers = vec![custom("Hm"); 31]),
+        seat(&|seat| seat.reminders = vec![custom(""); 1]),
+        seat(&|seat| seat.reminders = vec![custom("Hm"); 31]),
     ] {
         let board = BoardCopy {
             seats,

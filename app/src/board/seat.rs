@@ -148,7 +148,10 @@ fn About(id: Uuid, open: Signal<bool>) -> impl IntoView {
                     <button
                         type="button"
                         class="danger"
-                        on:click=move |_| desk.send(Command::LeaveSeat)
+                        on:click=move |_| {
+                            desk.chosen.set(None);
+                            desk.send(Command::LeaveSeat);
+                        }
                     >
                         "Leave your seat"
                     </button>

@@ -131,6 +131,9 @@ fn asking(desk: Desk, who: Uuid, plays: bool) -> Result<Command, &'static str> {
     if !voice.works() {
         return Err("Voice isn't working right now");
     }
+    if talks_with(desk, who) {
+        return Err("You're already talking with them");
+    }
     if voice.night().get() {
         return match (desk.kind(), plays) {
             (Kind::Storyteller, _) => Ok(Command::AskToChat { person: who }),
@@ -139,6 +142,24 @@ fn asking(desk: Desk, who: Uuid, plays: bool) -> Result<Command, &'static str> {
         };
     }
     Ok(Command::InviteToChat { person: who })
+}
+
+/// Whether this person is in a chat with them already, at night or by day
+/// outside the circle.
+fn talks_with(desk: Desk, who: Uuid) -> bool {
+    desk.voice.link.seen.with(|seen| {
+        let talking = seen.as_ref().and_then(|seen| seen.board.talking.as_ref());
+        let Some(talking) = talking else {
+            return false;
+        };
+        let me = talking.you.id;
+        let mut nights = talking.you.nights.iter();
+        let at_night = nights.any(|chat| chat.has(me) && chat.has(who));
+        let at = talking.you.at;
+        let mut people = talking.people.iter();
+        let by_day = at.is_some() && people.any(|one| one.id == who && one.at == at);
+        at_night || by_day
+    })
 }
 
 /// The speech bubbles over someone's token, after Enter.

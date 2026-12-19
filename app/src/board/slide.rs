@@ -401,6 +401,21 @@ fn animate(element: &Element, style: &str, from: &str, to: &str) -> Option<Anima
     Some(animation)
 }
 
+/// Lets something go from that far away and that much larger or smaller to where
+/// it is, by moving and scaling only what is drawn.
+pub fn grow_from(element: &Element, by: (f64, f64), scale: f64) {
+    if !may_move() {
+        return;
+    }
+    let from = format!("{:.1}px {:.1}px", by.0, by.1);
+    let moving = [
+        animate(element, "translate", &from, "0px 0px"),
+        animate(element, "scale", &format!("{scale:.4}"), "1"),
+    ];
+    let moving: Vec<_> = moving.into_iter().flatten().collect();
+    arrived(move || moving.iter().for_each(Animation::cancel));
+}
+
 /// The time that animations have in this frame.
 fn timeline() -> Option<JsValue> {
     let now = ["timeline", "currentTime"]

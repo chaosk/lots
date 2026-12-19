@@ -1,4 +1,5 @@
-//! How a storyteller likes to run votes, kept with their account.
+//! How someone likes to run votes, and what else they choose for the board, kept
+//! with their account.
 
 use axum::Json;
 use axum::extract::State;
@@ -6,12 +7,12 @@ use axum::extract::rejection::JsonRejection;
 use diesel::prelude::*;
 use diesel_async::RunQueryDsl;
 use lots_types::ErrorCode;
-use lots_types::sessions::VoteSettings;
 use lots_types::sessions::game::PACE_MS;
+use lots_types::sessions::{Preferences, VoteSettings};
 
 use crate::accounts::devices::SignedIn;
 use crate::error::Result;
-use crate::schema::vote_settings;
+use crate::schema::{preferences, vote_settings};
 use crate::serve::Web;
 
 pub async fn show(State(web): State<Web>, person: SignedIn) -> Result<Json<VoteSettings>> {
@@ -47,6 +48,45 @@ pub async fn change(
         .on_conflict(vote_settings::account_id)
         .do_update()
         .set(values)
+        .execute(&mut web.db.get().await?)
+        .await?;
+    Ok(Json(asked))
+}
+
+/// What someone chose for the board, or nothing if they never chose.
+pub async fn preferences(
+    State(web): State<Web>,
+    person: SignedIn,
+) -> Result<Json<Option<Preferences>>> {
+    let found: Option<String> = preferences::table
+        .find(person.account.id)
+        .select(preferences::chosen)
+        .first(&mut web.db.get().await?)
+        .await
+        .optional()?;
+    Ok(Json(
+        found.and_then(|text| serde_json::from_str(&text).ok()),
+    ))
+}
+
+pub async fn change_preferences(
+    State(web): State<Web>,
+    person: SignedIn,
+    body: std::result::Result<Json<Preferences>, JsonRejection>,
+) -> Result<Json<Preferences>> {
+    let Json(asked) = body.map_err(|_| ErrorCode::InvalidRequest)?;
+    if !asked.fits() {
+        return Err(ErrorCode::InvalidRequest.into());
+    }
+    let text = serde_json::to_string(&asked).map_err(|_| ErrorCode::InvalidRequest)?;
+    diesel::insert_into(preferences::table)
+        .values((
+            preferences::account_id.eq(person.account.id),
+            preferences::chosen.eq(&text),
+        ))
+        .on_conflict(preferences::account_id)
+        .do_update()
+        .set(preferences::chosen.eq(&text))
         .execute(&mut web.db.get().await?)
         .await?;
     Ok(Json(asked))

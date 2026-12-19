@@ -89,8 +89,8 @@ pub enum Command {
         seat: Uuid,
     },
 
-    // Markers.
-    AddMarker {
+    // Reminders.
+    AddReminder {
         seat: Uuid,
         says: Says,
         /// Whether it says why they died, and so goes once that is announced.
@@ -98,17 +98,17 @@ pub enum Command {
         cause: bool,
     },
     /// Upside down, it doesn't count for now.
-    TurnMarker {
-        marker: Uuid,
+    TurnReminder {
+        reminder: Uuid,
         turned: bool,
     },
     /// Only for one in the storyteller's own words.
-    RewriteMarker {
-        marker: Uuid,
+    RewriteReminder {
+        reminder: Uuid,
         text: String,
     },
-    RemoveMarker {
-        marker: Uuid,
+    RemoveReminder {
+        reminder: Uuid,
     },
 
     // Phases.
@@ -182,9 +182,6 @@ pub enum Command {
     },
 
     // Running the session.
-    /// Shows the character they were assigned to players who sat down after that.
-    /// Everyone else sees theirs as soon as characters are assigned.
-    SendCharacters,
     /// Makes the player in this seat a spectator.
     FreeSeat {
         seat: Uuid,
@@ -245,22 +242,6 @@ pub enum Command {
     },
     /// Only a signal. Nobody is moved by it.
     CallBack,
-    AddLocation {
-        name: String,
-    },
-    RenameLocation {
-        location: Uuid,
-        name: String,
-    },
-    RemoveLocation {
-        location: Uuid,
-    },
-    /// Turns off someone's microphone. Only they can turn it on again.
-    MuteVoice {
-        person: Uuid,
-    },
-    /// Takes back being muted, as they turn their microphone on.
-    SpeakAgain,
     /// Goes along wherever this player goes.
     Follow {
         person: Uuid,
@@ -324,7 +305,7 @@ pub enum Command {
     },
 }
 
-/// What a marker says.
+/// What a reminder says.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", untagged)]
 pub enum Says {
@@ -373,7 +354,7 @@ pub enum Rejection {
     NoFiles,
     NoSuchSeat,
     NoSuchCharacter,
-    NoSuchMarker,
+    NoSuchReminder,
     NoSuchVote,
     NoSuchLabel,
     NotYourWords,
@@ -381,7 +362,7 @@ pub enum Rejection {
     BadText,
     BadTime,
     CircleFull,
-    TooManyMarkers,
+    TooManyReminders,
     TooManyVotes,
     TooManyBluffs { most: u32 },
     VoteOpen,
@@ -421,7 +402,6 @@ pub enum Rejection {
     SeatTaken,
     HasSeenTheBoard,
     NotHere,
-    CharactersSent,
     LastStoryteller,
     AlreadyStoryteller,
     NotInvited,
@@ -439,7 +419,6 @@ pub enum Rejection {
     AskFirst,
     AlreadyTogether,
     OnlyListens,
-    TooManyLocations,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -462,7 +441,7 @@ impl fmt::Display for Rejection {
             NoFiles => "Choose a rules pack and a script first.",
             NoSuchSeat => "That seat isn't in the circle.",
             NoSuchCharacter => "That character isn't in this game.",
-            NoSuchMarker => "That reminder token is gone.",
+            NoSuchReminder => "That reminder token is gone.",
             NoSuchVote => "That vote isn't in this game.",
             NoSuchLabel => "That character has no such reminder token.",
             NotYourWords => "Only a reminder token of your own can be rewritten.",
@@ -470,7 +449,7 @@ impl fmt::Display for Rejection {
             BadText => "Use 1 to 100 characters.",
             BadTime => "Choose a time between a second and three hours.",
             CircleFull => "The circle is full: 20 seats is the most.",
-            TooManyMarkers => "That seat has too many reminder tokens. Remove one first.",
+            TooManyReminders => "That seat has too many reminder tokens. Remove one first.",
             TooManyVotes => "This game has too many votes to add another.",
             TooManyBluffs { most } => {
                 return match most {
@@ -536,7 +515,6 @@ impl fmt::Display for Rejection {
             SeatTaken => "Someone else sits there.",
             HasSeenTheBoard => "You have seen the board, so you can't play until the next game.",
             NotHere => "That person isn't in this session.",
-            CharactersSent => "Everyone sitting here has been sent their character.",
             LastStoryteller => "Invite another storyteller first. A session always has one.",
             AlreadyStoryteller => "They are already a storyteller.",
             NotInvited => "The invitation is gone.",
@@ -553,7 +531,6 @@ impl fmt::Display for Rejection {
             AskFirst => "Ask to join that chat first.",
             AlreadyTogether => "You are already talking.",
             OnlyListens => "Spectators can only listen.",
-            TooManyLocations => "There are 12 locations, which is the most.",
             NotYou => "Use \u{201c}Step down\u{201d} or leave the session instead.",
         })
     }

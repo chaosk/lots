@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use lots_types::sessions::game::{Marker, Seat};
+use lots_types::sessions::game::{Held, Reminder, Seat};
 use lots_types::sessions::messages::Received;
 use lots_types::sessions::session::{Fellow, Screen};
 use lots_types::sessions::view::{Board, Public, RevealView, Sitter, Teller, View};
@@ -113,7 +113,7 @@ fn known(public: Public, own: Option<&Screen>) -> Board {
         let guess = own.and_then(|own| own.suspicions.get(&seat.id));
         // Notes stay, whatever they were about.
         let notes = guess.into_iter().flat_map(|guess| &guess.notes);
-        let notes = notes.map(|note| Marker {
+        let notes = notes.map(|note| Reminder {
             id: note.id,
             says: note.says.clone(),
             turned: note.turned,
@@ -136,7 +136,7 @@ fn known(public: Public, own: Option<&Screen>) -> Board {
             dead: seat.dead,
             unannounced: None,
             final_vote_spent: seat.final_vote_spent,
-            markers: notes.collect(),
+            reminders: notes.collect(),
         }
     });
     let seats = seats.collect();
@@ -169,6 +169,27 @@ fn known(public: Public, own: Option<&Screen>) -> Board {
         sitters,
         pronouns,
         spectators: public.spectators,
+        held: own
+            .map(|own| {
+                let tellers = public.storytellers.iter();
+                tellers
+                    .filter_map(|teller| {
+                        let guess = own.suspicions.get(&teller.id)?;
+                        let reminders = guess.notes.iter().map(|note| Reminder {
+                            id: note.id,
+                            says: note.says.clone(),
+                            turned: note.turned,
+                            cause: false,
+                        });
+                        let held = Held {
+                            character: guess.character.clone(),
+                            reminders: reminders.collect(),
+                        };
+                        Some((teller.id, held))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
         storytellers: public.storytellers,
         ends_at: public.ends_at,
         managing: None,

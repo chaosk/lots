@@ -60,7 +60,7 @@ impl Screen {
         notes
             .flat_map(|suspicion| &mut suspicion.notes)
             .find(|note| note.id == id)
-            .ok_or(Rejection::NoSuchMarker)
+            .ok_or(Rejection::NoSuchReminder)
     }
 }
 
@@ -111,21 +111,10 @@ impl Session {
         }
     }
 
-    pub(super) fn send_characters(&mut self, content: &Content) -> Outcome {
-        let mut seats = self.game.seats.iter();
-        if !seats.any(|seat| !seat.traveller && seat.dealt.is_some()) {
-            return Err(Rejection::NotDealt);
-        }
-        if self.unsent().is_empty() {
-            return Err(Rejection::CharactersSent);
-        }
-        self.hand_out(content);
-        Ok(())
-    }
-
     /// Drops screens and notes of seats that are gone, and what players knew of
     /// themselves before they became travellers.
     pub(super) fn tidy_screens(&mut self, before: &Game) {
+        let tellers = self.tellers();
         let game = &self.game;
         self.screens
             .retain(|screen| game.seat(screen.seat).is_some());
@@ -133,7 +122,7 @@ impl Session {
         for screen in &mut self.screens {
             screen
                 .suspicions
-                .retain(|seat, _| game.seat(*seat).is_some());
+                .retain(|seat, _| game.seat(*seat).is_some() || tellers.contains(seat));
             let traveller = |game: &Game| game.seat(screen.seat).is_some_and(|seat| seat.traveller);
             if traveller(game) && !traveller(before) {
                 (screen.character, screen.alignment) = (None, None);
@@ -154,8 +143,10 @@ impl Session {
             _ => Ok(()),
         };
         let seats: Vec<Uuid> = self.game.seats.iter().map(|seat| seat.id).collect();
+        // Notes may be about storytellers too, for what they hold.
+        let tellers = self.tellers();
         let there = |seat: &Uuid| {
-            let there = seats.contains(seat);
+            let there = seats.contains(seat) || tellers.contains(seat);
             there.then_some(()).ok_or(Rejection::NoSuchSeat)
         };
         let screen = self
@@ -201,7 +192,7 @@ impl Session {
                 let says = says.checked(content)?;
                 let notes = &mut screen.suspicions.entry(*seat).or_default().notes;
                 if notes.len() >= MOST_NOTES {
-                    return Err(Rejection::TooManyMarkers);
+                    return Err(Rejection::TooManyReminders);
                 }
                 notes.push(Note {
                     id: given.new_id(),

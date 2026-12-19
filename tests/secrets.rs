@@ -21,7 +21,7 @@ async fn change_hidden_things(board: &mut Live) {
             seat: one,
             alignment: Some(Side::Evil),
         },
-        Command::AddMarker {
+        Command::AddReminder {
             seat: two,
             says: Says::Custom {
                 text: "secret".into(),

@@ -215,6 +215,47 @@ impl Default for VoteSettings {
     }
 }
 
+/// What someone chooses for themselves on the board, kept with their account and
+/// the same whatever their part. How they run votes is kept apart, in
+/// [`VoteSettings`]. Sound and devices stay with each browser.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Preferences {
+    /// The night order beside each token, for storytellers.
+    pub night_numbers: bool,
+    /// A list of bluffs to note, for players.
+    pub show_bluffs: bool,
+    pub hotkeys: bool,
+    /// Keys chosen instead of the usual ones, by shortcut. None switches one off.
+    pub keys: std::collections::BTreeMap<String, Option<String>>,
+}
+
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            night_numbers: false,
+            show_bluffs: false,
+            hotkeys: true,
+            keys: std::collections::BTreeMap::new(),
+        }
+    }
+}
+
+impl Preferences {
+    pub const MOST_KEYS: usize = 64;
+    pub const LONGEST_NAME: usize = 32;
+
+    /// Whether it is small enough to keep.
+    pub fn fits(&self) -> bool {
+        let short = |text: &str| !text.is_empty() && text.len() <= Self::LONGEST_NAME;
+        self.keys.len() <= Self::MOST_KEYS
+            && self
+                .keys
+                .iter()
+                .all(|(id, key)| short(id) && key.as_deref().is_none_or(short))
+    }
+}
+
 /// Something to do.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

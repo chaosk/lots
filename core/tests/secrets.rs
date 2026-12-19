@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use lots_core::command::{Command, Refusal, Says};
 use lots_core::content::Side;
-use lots_core::game::{Before, Change, Marker, Phase};
+use lots_core::game::{Before, Change, Phase, Reminder};
 use lots_core::messages::{Block, BoardCopy, Message};
 use lots_core::part::Part;
 use lots_core::session::{Access, Session};
@@ -77,8 +77,7 @@ fn command(table: &Table, (what, a, b): Move) -> (Uuid, Command) {
         3 => teller(ChooseCharacters {
             characters: (0..b % 9).filter_map(character).collect(),
         }),
-        4 | 5 => teller(Deal),
-        6 | 7 => teller(SendCharacters),
+        4..=7 => teller(Deal),
         8 => teller(SetBluffs {
             characters: character(a).into_iter().collect(),
         }),
@@ -93,7 +92,7 @@ fn command(table: &Table, (what, a, b): Move) -> (Uuid, Command) {
         12 | 13 => teller(MarkDeath { seat: seat(a) }),
         14 => teller(MarkReturn { seat: seat(a) }),
         15 => teller(Announce { seat: seat(a) }),
-        16 => teller(AddMarker {
+        16 => teller(AddReminder {
             seat: seat(a),
             says: says(),
             cause: b.is_multiple_of(2),
@@ -370,8 +369,8 @@ fn scrambled(table: &Table, who: Uuid, luck: u64) -> Session {
             continue;
         }
         let says = Says::Custom { text: pick(n) };
-        seat.markers = (0..n % 3)
-            .map(|_| Marker {
+        seat.reminders = (0..n % 3)
+            .map(|_| Reminder {
                 id: Uuid::from_u128(n as u128),
                 says: says.clone(),
                 turned: odd(n + 4),
@@ -446,7 +445,7 @@ proptest! {
                 }
                 Command::ChooseCharacters { .. }
                 | Command::SetBluffs { .. }
-                | Command::AddMarker { .. }
+                | Command::AddReminder { .. }
                 | Command::SetAlignment { .. }
                 | Command::AskForBoard
                 | Command::AddNote { .. }

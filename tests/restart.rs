@@ -45,7 +45,7 @@ async fn nothing_confirmed_is_lost_in_twenty_crashes() {
         .await;
     for round in 0..20 {
         let seat = board.board.seats[round % 8].id;
-        let asked = asking(Command::AddMarker {
+        let asked = asking(Command::AddReminder {
             seat,
             says: Says::Custom {
                 text: format!("Round {round}"),

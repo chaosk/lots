@@ -107,22 +107,20 @@ pub fn Camera(seat: Uuid) -> impl IntoView {
                         view! { <Still who><Small icon=Icon::Person/></Still> }.into_any()
                     }
                 }}
-                <Marks who away=Signal::derive(move || desk.is_away(seat))/>
             </span>
         </Show>
     }
 }
 
-/// The same marks on a name plate, when there are no cameras at the seats.
+/// Small marks on a name plate, with cameras at the seats or without.
 #[component]
 pub fn PlateMarks(seat: Uuid) -> impl IntoView {
     let desk: Desk = expect_context();
-    let pictures = has_pictures(desk);
     let there = desk.voice.is_there();
     let who = desk.voice.sitter(seat);
     view! {
-        <Show when=move || there.get() && !pictures.get() && !desk.link.is_copy>
-            <Marks who camera=false away=Signal::derive(move || desk.is_away(seat))/>
+        <Show when=move || there.get() && !desk.link.is_copy>
+            <Marks who camera=has_pictures(desk) away=Signal::derive(move || desk.is_away(seat))/>
         </Show>
     }
 }
@@ -131,7 +129,6 @@ pub fn PlateMarks(seat: Uuid) -> impl IntoView {
 #[component]
 pub fn TellerPlateMarks(teller: Uuid) -> impl IntoView {
     let desk: Desk = expect_context();
-    let pictures = has_pictures(desk);
     let there = desk.voice.is_there();
     let who = Memo::new(move |_| Some(teller));
     let away = Signal::derive(move || {
@@ -141,8 +138,8 @@ pub fn TellerPlateMarks(teller: Uuid) -> impl IntoView {
             .any(|one| one.id == teller && one.away)
     });
     view! {
-        <Show when=move || there.get() && !pictures.get() && !desk.link.is_copy>
-            <Marks who camera=false away/>
+        <Show when=move || there.get() && !desk.link.is_copy>
+            <Marks who camera=has_pictures(desk) away/>
         </Show>
     }
 }
@@ -165,28 +162,24 @@ pub fn TellerCamera(teller: Uuid) -> impl IntoView {
                 _ if pictures.get() => view! { <Still who><Eyes/></Still> }.into_any(),
                 _ => view! { <Eyes/> }.into_any(),
             }}
-            <Show when=move || pictures.get()>
-                <Marks who away=Signal::derive(move || {
-                    desk.board().storytellers.iter().any(|one| one.id == teller && one.away)
-                })/>
-            </Show>
         </span>
     }
 }
 
-/// Small marks in the corner of someone's square: disconnected, a bad line, deaf,
+/// Small marks on someone's name plate: disconnected, a bad line, deaf,
 /// muted, and camera off. Only what this browser can know.
 #[component]
 fn Marks(
     who: Memo<Option<Uuid>>,
     away: Signal<bool>,
-    #[prop(default = true)] camera: bool,
+    /// Whether there are cameras, so that one being off is worth saying.
+    #[prop(into)]
+    camera: Signal<bool>,
 ) -> impl IntoView {
     let desk: Desk = expect_context();
     let voice = desk.voice;
     let me = part(voice.link, |talking| Some(talking.you.id));
     let status = voice.status(who);
-    let shows_camera = camera;
     let marks = Memo::new(move |_| {
         if away.get() {
             return vec![(Icon::Unplugged, "Disconnected")];
@@ -194,6 +187,7 @@ fn Marks(
         if who.get().is_none() {
             return Vec::new();
         }
+        let shows_camera = camera.get();
         let (microphone, camera, deaf, poor) = if who.get() == me.get() {
             let on = voice.is_on();
             (on.microphone, on.camera, voice.deaf.get(), false)

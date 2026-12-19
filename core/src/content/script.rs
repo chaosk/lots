@@ -219,6 +219,7 @@ fn combine(pack: &Pack, information: Information, mut entries: Vec<Entry>) -> Co
         sizes: pack.sizes.clone(),
         votes: pack.votes,
         sides: pack.sides.clone(),
+        terms: pack.terms.clone(),
         characters: entries.into_iter().map(|entry| entry.character).collect(),
         pair_rules,
         first_night,

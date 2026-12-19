@@ -38,8 +38,6 @@ pub struct Talks {
     pub requests: Vec<Request>,
     /// Who goes along with whom.
     pub following: BTreeMap<Uuid, Uuid>,
-    /// Muted by a storyteller, until they turn their microphone on again.
-    pub muted: BTreeSet<Uuid>,
     /// When everyone was last called back.
     pub called_at: Option<i64>,
 }
@@ -204,11 +202,6 @@ impl Command {
                 | LeaveNightChat
                 | JoinNightChat { .. }
                 | CallBack
-                | AddLocation { .. }
-                | RenameLocation { .. }
-                | RemoveLocation { .. }
-                | MuteVoice { .. }
-                | SpeakAgain
                 | Follow { .. }
                 | StopFollowing
         )
@@ -374,33 +367,6 @@ impl Session {
                 }
                 self.talks.called_at = Some(given.now);
             }
-            AddLocation { name } => {
-                let name = clean_name(name)?;
-                if self.talks.locations.len() >= MOST_LOCATIONS {
-                    return Err(Rejection::TooManyLocations);
-                }
-                let id = given.new_id();
-                self.talks.locations.push(Location { id, name });
-            }
-            RenameLocation { location, name } => {
-                let name = clean_name(name)?;
-                let mut locations = self.talks.locations.iter_mut();
-                let found = locations.find(|one| one.id == *location);
-                found.ok_or(Rejection::NoSuchConversation)?.name = name;
-            }
-            RemoveLocation { location } => {
-                if !self.talks.locations.iter().any(|one| one.id == *location) {
-                    return Err(Rejection::NoSuchConversation);
-                }
-                self.talks.locations.retain(|one| one.id != *location);
-            }
-            MuteVoice { person } => {
-                if !self.speaks(*person) {
-                    return Err(Rejection::NotHere);
-                }
-                self.talks.muted.insert(*person);
-            }
-            SpeakAgain => drop(self.talks.muted.remove(&who)),
             Follow { person } => {
                 if *person == who || !self.is_player(*person) {
                     return Err(Rejection::NotHere);
@@ -540,7 +506,6 @@ impl Session {
         talks
             .places
             .retain(|_, place| locations.contains(place) || chats.contains(place));
-        talks.muted.retain(|who| self.speaks(*who));
 
         self.talks = talks;
         self.end_requests(together, night, now);

@@ -107,7 +107,7 @@ test("voice works with a keyboard alone", async ({ page, address, guest }) => {
   await hears(ben, ann);
   await hearsNothingOf(page, ann);
 
-  await tabTo(ann, "button", "Voice");
+  await tabTo(ann, "button", "Rooms");
   await ann.keyboard.press("Enter");
   await tabTo(ann, "button", "Go there: The harbour");
   await ann.keyboard.press("Enter");

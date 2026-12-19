@@ -41,8 +41,6 @@ pub struct Talker {
     /// `None` for the main circle. At night that goes for everyone, whatever else
     /// they do.
     pub at: Option<Uuid>,
-    /// By a storyteller.
-    pub muted: bool,
     /// When their own picture last changed, if they have one.
     #[serde(default)]
     pub picture: Option<i64>,
@@ -89,7 +87,6 @@ impl Session {
             name: around.names.get(&id).cloned().unwrap_or_default(),
             seat,
             at: talks.places.get(&id).copied(),
-            muted: talks.muted.contains(&id),
             picture: around.pictures.get(&id).copied(),
         };
         let tellers = self.people.iter();

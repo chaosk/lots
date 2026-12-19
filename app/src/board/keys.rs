@@ -1,24 +1,20 @@
 //! Hotkeys. People who play elsewhere online know most of them
-//! already. Each browser can give any of them another key, or none.
+//! already. Anyone can give any of them another key, or none, which their account
+//! keeps.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
 
 use leptos::ev::KeyboardEvent;
 use leptos::prelude::*;
-use leptos::web_sys::{Element, EventTarget, HtmlElement, Storage};
+use leptos::web_sys::{Element, EventTarget, HtmlElement};
 use lots_types::sessions::command::Command;
 use lots_types::sessions::game::Phase;
 use lots_types::sessions::view::Board;
 use wasm_bindgen::JsCast;
 
-use super::desk::{Desk, Picking, Tab, open_vote, revealing, voting};
+use super::desk::{Desk, Picking, Tab, in_sentence, open_vote, revealing, voting};
 use super::sheets::Sheet;
-
-/// Where a browser remembers that someone doesn't want them.
-const STORED: &str = "lots-shortcuts";
-/// Where it remembers the keys that someone chose instead.
-const STORED_KEYS: &str = "lots-shortcut-keys";
 
 /// What a key can do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,18 +35,18 @@ pub enum Action {
     Night,
     End,
     Session,
+    Settings,
     Shortcuts,
 }
 
 /// An action, how browsers remember it, its key unless someone chose another,
-/// what it does, and who has it.
+/// and what it does.
 pub struct Shortcut {
     pub action: Action,
     id: &'static str,
     key: Option<&'static str>,
     pub what: &'static str,
     pub group: Group,
-    pub has: fn(Desk) -> bool,
 }
 
 /// Where a key belongs in the list.
@@ -75,14 +71,13 @@ impl Group {
     }
 }
 
-pub const SHORTCUTS: [Shortcut; 17] = [
+pub const SHORTCUTS: [Shortcut; 18] = [
     Shortcut {
         action: Action::Circle,
         id: "circle",
         key: Some("1"),
         what: "Arrange the circle",
         group: Group::Teller,
-        has: Desk::runs,
     },
     Shortcut {
         action: Action::Rules,
@@ -90,7 +85,6 @@ pub const SHORTCUTS: [Shortcut; 17] = [
         key: Some("2"),
         what: "Rules pack and script",
         group: Group::Teller,
-        has: Desk::runs,
     },
     Shortcut {
         action: Action::Mutators,
@@ -98,7 +92,6 @@ pub const SHORTCUTS: [Shortcut; 17] = [
         key: Some("4"),
         what: "Mutators",
         group: Group::Teller,
-        has: Desk::runs,
     },
     Shortcut {
         action: Action::Characters,
@@ -106,7 +99,6 @@ pub const SHORTCUTS: [Shortcut; 17] = [
         key: Some("5"),
         what: "Choose characters",
         group: Group::Teller,
-        has: Desk::runs,
     },
     Shortcut {
         action: Action::Night,
@@ -114,7 +106,6 @@ pub const SHORTCUTS: [Shortcut; 17] = [
         key: Some("N"),
         what: "Next day phase",
         group: Group::Teller,
-        has: Desk::runs,
     },
     Shortcut {
         action: Action::End,
@@ -122,7 +113,6 @@ pub const SHORTCUTS: [Shortcut; 17] = [
         key: Some("G"),
         what: "Reveal result",
         group: Group::Teller,
-        has: Desk::runs,
     },
     Shortcut {
         action: Action::Hand,
@@ -130,7 +120,6 @@ pub const SHORTCUTS: [Shortcut; 17] = [
         key: Some("Space"),
         what: "Raise or lower your hand",
         group: Group::Player,
-        has: |desk| desk.plays() || desk.runs(),
     },
     Shortcut {
         action: Action::Script,
@@ -138,7 +127,6 @@ pub const SHORTCUTS: [Shortcut; 17] = [
         key: Some("C"),
         what: "Character list",
         group: Group::Everyone,
-        has: |_| true,
     },
     Shortcut {
         action: Action::Town,
@@ -146,7 +134,6 @@ pub const SHORTCUTS: [Shortcut; 17] = [
         key: Some("T"),
         what: "Town square view",
         group: Group::Everyone,
-        has: |_| true,
     },
     Shortcut {
         action: Action::NightOrder,
@@ -154,7 +141,6 @@ pub const SHORTCUTS: [Shortcut; 17] = [
         key: Some("O"),
         what: "Night order",
         group: Group::Everyone,
-        has: Desk::sees_all,
     },
     Shortcut {
         action: Action::PrivateChat,
@@ -162,7 +148,6 @@ pub const SHORTCUTS: [Shortcut; 17] = [
         key: Some("Enter"),
         what: "Request chat",
         group: Group::Everyone,
-        has: |desk| desk.plays() || desk.runs(),
     },
     Shortcut {
         action: Action::Back,
@@ -170,7 +155,6 @@ pub const SHORTCUTS: [Shortcut; 17] = [
         key: Some("Backspace"),
         what: "Back to the circle",
         group: Group::Voice,
-        has: has_voice,
     },
     Shortcut {
         action: Action::Camera,
@@ -178,7 +162,6 @@ pub const SHORTCUTS: [Shortcut; 17] = [
         key: Some(","),
         what: "Toggle camera",
         group: Group::Voice,
-        has: speaks,
     },
     Shortcut {
         action: Action::Microphone,
@@ -186,7 +169,6 @@ pub const SHORTCUTS: [Shortcut; 17] = [
         key: Some("."),
         what: "Toggle mic",
         group: Group::Voice,
-        has: speaks,
     },
     Shortcut {
         action: Action::Deafen,
@@ -194,7 +176,6 @@ pub const SHORTCUTS: [Shortcut; 17] = [
         key: Some("D"),
         what: "Toggle deafen",
         group: Group::Voice,
-        has: has_voice,
     },
     Shortcut {
         action: Action::Session,
@@ -202,7 +183,13 @@ pub const SHORTCUTS: [Shortcut; 17] = [
         key: Some("L"),
         what: "Leave the session",
         group: Group::Everyone,
-        has: |_| true,
+    },
+    Shortcut {
+        action: Action::Settings,
+        id: "settings",
+        key: Some("Q"),
+        what: "Settings",
+        group: Group::Everyone,
     },
     Shortcut {
         action: Action::Shortcuts,
@@ -210,9 +197,18 @@ pub const SHORTCUTS: [Shortcut; 17] = [
         key: Some("/"),
         what: "Hotkeys",
         group: Group::Everyone,
-        has: |_| true,
     },
 ];
+
+/// What a key does, in the pack's words.
+pub fn what(desk: Desk, shortcut: &Shortcut) -> String {
+    let terms = desk.terms();
+    match shortcut.action {
+        Action::Circle => format!("Arrange the {}", in_sentence(terms.circle())),
+        Action::Mutators => terms.mutators().to_string(),
+        _ => shortcut.what.to_string(),
+    }
+}
 
 impl Action {
     fn shortcut(self) -> &'static Shortcut {
@@ -221,23 +217,11 @@ impl Action {
     }
 }
 
-/// The keys someone chose in this browser, by action. `None` is no key at all.
+/// The keys someone chose, by action. `None` is no key at all.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Chosen(BTreeMap<String, Option<String>>);
+pub struct Chosen(pub BTreeMap<String, Option<String>>);
 
 impl Chosen {
-    pub fn read() -> Self {
-        let stored = storage().and_then(|storage| storage.get_item(STORED_KEYS).ok().flatten());
-        let read = stored.and_then(|stored| serde_json::from_str(&stored).ok());
-        Self(read.unwrap_or_default())
-    }
-
-    fn write(&self) {
-        if let (Some(storage), Ok(text)) = (storage(), serde_json::to_string(&self.0)) {
-            let _ = storage.set_item(STORED_KEYS, &text);
-        }
-    }
-
     fn key(&self, action: Action) -> Option<String> {
         let shortcut = action.shortcut();
         match self.0.get(shortcut.id) {
@@ -273,8 +257,8 @@ pub fn choose(desk: Desk, action: Action, wanted: Option<String>) {
         } else {
             chosen.0.insert(shortcut.id.into(), wanted);
         }
-        chosen.write();
     });
+    super::settings::save(desk);
 }
 
 /// The key an action has unless someone chose another.
@@ -284,10 +268,8 @@ pub fn usual(action: Action) -> Option<String> {
 
 /// Every key as it was.
 pub fn reset(desk: Desk) {
-    desk.keys.update(|chosen| {
-        chosen.0.clear();
-        chosen.write();
-    });
+    desk.keys.update(|chosen| chosen.0.clear());
+    super::settings::save(desk);
 }
 
 /// What a key is called here, or nothing for keys that only change others.
@@ -323,22 +305,10 @@ fn speaks(desk: Desk) -> bool {
     has_voice(desk) && (desk.plays() || desk.runs())
 }
 
-fn storage() -> Option<Storage> {
-    window().local_storage().ok().flatten()
-}
-
-/// Whether this browser's person wants shortcuts.
-pub fn wanted() -> bool {
-    let stored = storage().and_then(|storage| storage.get_item(STORED).ok().flatten());
-    stored.as_deref() != Some("off")
-}
-
-/// Remembers whether this browser's person wants shortcuts.
+/// Remembers whether this person wants shortcuts.
 pub fn want(desk: Desk, on: bool) {
     desk.shortcuts.set(on);
-    if let Some(storage) = storage() {
-        let _ = storage.set_item(STORED, if on { "on" } else { "off" });
-    }
+    super::settings::save(desk);
 }
 
 /// Follows the keyboard for as long as the board is there.
@@ -424,6 +394,7 @@ fn press(desk: Desk, event: &KeyboardEvent) {
     let (runs, files) = (desk.runs(), !desk.content().is_none());
     match action {
         Action::Shortcuts => desk.settings.set(Some(super::settings::Pane::Shortcuts)),
+        Action::Settings => desk.settings.set(Some(super::settings::Pane::Sound)),
         Action::Session => {
             desk.about.set(true);
             // After the dialog has put the keyboard on its first button.
@@ -470,7 +441,6 @@ fn press(desk: Desk, event: &KeyboardEvent) {
         Action::NightOrder if files && desk.sees_all() => {
             desk.sheets.press(Sheet::of_phase(board.phase))
         }
-        Action::Characters if files && !runs => desk.sheets.press(Sheet::Characters),
         _ if !runs => return,
         Action::Rules => desk.toggle(Tab::Game),
         // A game that has ended stays as it is, until another is set up.

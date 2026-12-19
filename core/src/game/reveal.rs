@@ -7,13 +7,17 @@ use crate::command::{Rejection, Says};
 use crate::content::{Content, Side};
 
 impl Seat {
-    /// As the final reveal shows it. A marker can say that this player really is
+    /// As the final reveal shows it. A reminder can say that this player really is
     /// another character than the one they played as, which is then the second.
     pub fn truth(&self, content: &Content) -> (Self, Option<String>) {
         let same = (self.clone(), None);
         // One that is upside down doesn't count, and the newest goes first.
-        let markers = self.markers.iter().rev().filter(|marker| !marker.turned);
-        let real = markers.filter_map(|marker| match &marker.says {
+        let reminders = self
+            .reminders
+            .iter()
+            .rev()
+            .filter(|reminder| !reminder.turned);
+        let real = reminders.filter_map(|reminder| match &reminder.says {
             Says::Character { character, label } => content
                 .character(character)
                 .filter(|found| found.replaces_with.as_ref() == Some(label)),

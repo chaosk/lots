@@ -8,7 +8,8 @@ use super::character::{self, Entry};
 use super::fields::{self, Fields, Problems, check_whole};
 use super::presets::{self, Preset};
 use super::{
-    About, Counted, DeadVotes, PACK_BYTES, Problem, Side, Sides, Size, Team, TeamKind, Ties, Votes,
+    About, Counted, DeadVotes, PACK_BYTES, Problem, Side, Sides, Size, Team, TeamKind, Terms, Ties,
+    Votes,
 };
 use crate::talk::{LOCATION_LONGEST, MOST_LOCATIONS};
 
@@ -21,6 +22,7 @@ pub struct Pack {
     pub(super) sizes: Vec<Size>,
     pub(super) votes: Votes,
     pub(super) sides: Sides,
+    pub(super) terms: Terms,
     pub(super) steps: Vec<Step>,
     pub(super) death_reminders: Vec<String>,
     /// Where people can go to talk by day.
@@ -58,7 +60,7 @@ pub(super) struct Step {
     pub other: Option<f64>,
 }
 
-const KNOWN: [&str; 15] = [
+const KNOWN: [&str; 16] = [
     "format",
     "formatVersion",
     "name",
@@ -69,6 +71,7 @@ const KNOWN: [&str; 15] = [
     "sizes",
     "votes",
     "sides",
+    "terms",
     "nightSteps",
     "deathReminders",
     "locations",
@@ -107,6 +110,7 @@ impl Pack {
         let sizes = sizes(&file, &mut problems);
         let votes = votes(&file, &mut problems);
         let sides = sides(&file, &mut problems);
+        let terms = terms(&file, &mut problems);
         let steps = steps(&file, &mut problems);
         let death_reminders = file.texts("deathReminders", 20, 60, &mut problems);
         let locations = locations(&file, &mut problems);
@@ -135,6 +139,7 @@ impl Pack {
                 sizes,
                 votes,
                 sides,
+                terms,
                 steps,
                 death_reminders,
                 locations,
@@ -448,6 +453,28 @@ fn sides(file: &Fields, problems: &mut Problems) -> Sides {
         problems.add("sides", "The two sides need different names.");
     }
     sides
+}
+
+fn terms(file: &Fields, problems: &mut Problems) -> Terms {
+    let mut terms = Terms::default();
+    let Some(value) = file.get("terms") else {
+        return terms;
+    };
+    let Some(from) = fields::fields(value, "terms".into(), problems) else {
+        return terms;
+    };
+    for (field, term) in [
+        ("circle", &mut terms.circle),
+        ("mutators", &mut terms.mutators),
+    ] {
+        if from.get(field).is_some() {
+            *term = from.name(field, 30, problems);
+        }
+    }
+    for field in from.unknown(&Terms::FIELDS) {
+        problems.add("terms", format!("LOTS has no word called \"{field}\"."));
+    }
+    terms
 }
 
 fn steps(file: &Fields, problems: &mut Problems) -> Vec<Step> {

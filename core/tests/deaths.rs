@@ -105,7 +105,7 @@ fn the_opposite_mark_takes_one_back() {
 fn what_says_why_goes_once_the_death_is_settled() {
     let mut table = at_night();
     let (three, four) = (table.id("P3"), table.id("P4"));
-    let add = |seat, text, cause| Command::AddMarker {
+    let add = |seat, text, cause| Command::AddReminder {
         seat,
         says: custom(text),
         cause,
@@ -118,8 +118,8 @@ fn what_says_why_goes_once_the_death_is_settled() {
         table.tell(add(seat, "Keeps watch", false));
     }
     let says = |table: &Table, name| {
-        let markers = table.seat(name).markers.into_iter();
-        markers.map(|marker| marker.says).collect::<Vec<_>>()
+        let reminders = table.seat(name).reminders.into_iter();
+        reminders.map(|reminder| reminder.says).collect::<Vec<_>>()
     };
     table.tell(Command::Unmark { seat: four });
     assert_eq!(says(&table, "P4"), [custom("Keeps watch")]);

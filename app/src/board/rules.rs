@@ -43,7 +43,7 @@ pub fn Pace() -> impl IntoView {
     };
     view! {
         <section>
-            <h3>"Votes that you run"</h3>
+            <h3>"Votes that you run as a storyteller"</h3>
             <div class="pairs">
                 <label class="speed">
                     <span>"Speed of the pointer"</span>

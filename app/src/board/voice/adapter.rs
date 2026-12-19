@@ -156,7 +156,11 @@ mod js {
         #[wasm_bindgen(js_namespace = lotsVoice, js_name = closeMicrophone)]
         pub fn close_microphone();
         #[wasm_bindgen(js_namespace = lotsVoice, js_name = openCamera, catch)]
-        pub async fn open_camera(device: Option<String>) -> Result<(), JsValue>;
+        pub async fn open_camera(
+            device: Option<String>,
+            height: u32,
+            rate: u32,
+        ) -> Result<(), JsValue>;
         #[wasm_bindgen(js_namespace = lotsVoice, js_name = closeCamera)]
         pub fn close_camera();
         #[wasm_bindgen(js_namespace = lotsVoice)]
@@ -258,9 +262,12 @@ pub async fn open_microphone(device: Option<String>) -> Result<(), Refusal> {
     }
 }
 
-pub async fn open_camera(device: Option<String>) -> Result<(), Refusal> {
-    match js::open_camera(device.clone()).await.map_err(Refusal::from) {
-        Err(Refusal::NotFound) if device.is_some() => Ok(js::open_camera(None).await?),
+pub async fn open_camera(device: Option<String>, height: u32, rate: u32) -> Result<(), Refusal> {
+    let opened = js::open_camera(device.clone(), height, rate).await;
+    match opened.map_err(Refusal::from) {
+        Err(Refusal::NotFound) if device.is_some() => {
+            Ok(js::open_camera(None, height, rate).await?)
+        }
         answer => answer,
     }
 }

@@ -32,7 +32,7 @@ impl Session {
         let sends = |who: &Uuid, camera: bool| {
             let speaks = self.speaks(*who);
             Sends {
-                microphone: speaks && !self.talks.muted.contains(who),
+                microphone: speaks,
                 camera: speaks && camera,
                 shown: speaks,
             }

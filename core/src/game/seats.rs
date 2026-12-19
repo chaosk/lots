@@ -1,12 +1,12 @@
-//! Life, death and markers.
+//! Life, death and reminders.
 
 use uuid::Uuid;
 
-use super::{Change, Marker, Outcome, Phase, Seat, Table};
+use super::{Change, Outcome, Phase, Reminder, Seat, Table};
 use crate::command::{Rejection, Says};
 use crate::content::Content;
 
-pub const MOST_MARKERS: usize = 30;
+pub const MOST_REMINDERS: usize = 30;
 const TEXT_LONGEST: usize = 100;
 
 impl Says {
@@ -52,7 +52,7 @@ fn clean_text(text: &str) -> Result<String, Rejection> {
 impl Seat {
     /// Nothing is left to announce, so what only said why goes too.
     fn settle(&mut self) -> Option<Change> {
-        self.markers.retain(|marker| !marker.cause);
+        self.reminders.retain(|reminder| !reminder.cause);
         self.unannounced.take()
     }
 }
@@ -98,34 +98,72 @@ impl Table<'_, '_> {
         Ok(())
     }
 
-    pub(super) fn add_marker(&mut self, seat: Uuid, says: &Says, cause: bool) -> Outcome {
+    pub(super) fn add_reminder(&mut self, seat: Uuid, says: &Says, cause: bool) -> Outcome {
         let says = says.checked(self.content)?;
-        let marker = Marker {
+        let reminder = Reminder {
             id: self.new_id(),
             says,
             turned: false,
             cause,
         };
         let seat = self.seat(seat)?;
-        if seat.markers.len() >= MOST_MARKERS {
-            return Err(Rejection::TooManyMarkers);
+        if seat.reminders.len() >= MOST_REMINDERS {
+            return Err(Rejection::TooManyReminders);
         }
-        seat.markers.push(marker);
+        seat.reminders.push(reminder);
         Ok(())
     }
 
-    pub(super) fn marker(&mut self, id: Uuid) -> Result<&mut Marker, Rejection> {
-        let seats = self.game.seats.iter_mut();
-        seats
-            .flat_map(|seat| &mut seat.markers)
-            .find(|marker| marker.id == id)
-            .ok_or(Rejection::NoSuchMarker)
+    /// A storyteller's own character, which is in play while they hold it.
+    pub(super) fn hold(&mut self, teller: Uuid, character: Option<&str>) -> Outcome {
+        if character.is_some_and(|id| self.content.character(id).is_none()) {
+            return Err(Rejection::NoSuchCharacter);
+        }
+        let held = self.game.held.entry(teller).or_default();
+        held.character = character.map(str::to_string);
+        Ok(())
     }
 
-    pub(super) fn remove_marker(&mut self, id: Uuid) -> Outcome {
-        self.marker(id)?;
+    pub(super) fn add_held_reminder(&mut self, teller: Uuid, says: &Says) -> Outcome {
+        let says = says.checked(self.content)?;
+        let reminder = Reminder {
+            id: self.new_id(),
+            says,
+            turned: false,
+            cause: false,
+        };
+        let held = self.game.held.entry(teller).or_default();
+        if held.reminders.len() >= MOST_REMINDERS {
+            return Err(Rejection::TooManyReminders);
+        }
+        held.reminders.push(reminder);
+        Ok(())
+    }
+
+    pub(super) fn reminder(&mut self, id: Uuid) -> Result<&mut Reminder, Rejection> {
+        let seats = self
+            .game
+            .seats
+            .iter_mut()
+            .flat_map(|seat| &mut seat.reminders);
+        let held = self
+            .game
+            .held
+            .values_mut()
+            .flat_map(|held| &mut held.reminders);
+        seats
+            .chain(held)
+            .find(|reminder| reminder.id == id)
+            .ok_or(Rejection::NoSuchReminder)
+    }
+
+    pub(super) fn remove_reminder(&mut self, id: Uuid) -> Outcome {
+        self.reminder(id)?;
         for seat in &mut self.game.seats {
-            seat.markers.retain(|marker| marker.id != id);
+            seat.reminders.retain(|reminder| reminder.id != id);
+        }
+        for held in self.game.held.values_mut() {
+            held.reminders.retain(|reminder| reminder.id != id);
         }
         Ok(())
     }

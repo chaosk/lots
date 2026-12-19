@@ -131,7 +131,7 @@ test("shortcuts are listed, and can be switched off for good", async ({ page, ad
   await expect(list.getByRole("tab", { name: "Hotkeys" })).toHaveAttribute("aria-selected", "true");
   await expect(list).toBeVisible();
   await expectAccessible(page);
-  await list.getByLabel("Use hotkeys in this browser").uncheck();
+  await list.getByLabel("Use hotkeys").uncheck();
   await page.keyboard.press("Escape");
   await expect(list).toBeHidden();
   await page.keyboard.press("2");
@@ -143,7 +143,7 @@ test("shortcuts are listed, and can be switched off for good", async ({ page, ad
   // The way back is still there.
   await page.getByRole("button", { name: "Settings" }).click();
   await list.getByRole("tab", { name: "Hotkeys" }).click();
-  await list.getByLabel("Use hotkeys in this browser").check();
+  await list.getByLabel("Use hotkeys").check();
   await page.keyboard.press("Escape");
   await expect(list).toBeHidden();
   await page.keyboard.press("5");

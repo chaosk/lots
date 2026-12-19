@@ -1,7 +1,16 @@
 // The only JavaScript in LOTS. It turns LiveKit and the browser's devices into a
 // few calls and events, and decides nothing: that is for Rust, in
 // `app/src/board/voice/`.
-import { ConnectionQuality, DisconnectReason, LogLevel, Room, RoomEvent, Track, setLogLevel } from "livekit-client";
+import {
+  ConnectionQuality,
+  DisconnectReason,
+  LogLevel,
+  Room,
+  RoomEvent,
+  Track,
+  VideoPreset,
+  setLogLevel,
+} from "livekit-client";
 
 setLogLevel(LogLevel.silent);
 
@@ -33,6 +42,8 @@ const ignoresVolume = (() => {
 
 const microphone = { stream: null, source: null, gate: null, noise: { on: false, open: 0 } };
 let camera = null;
+/** How large and how often the camera's pictures are, as asked in the settings. */
+let quality = { height: 720, rate: 30 };
 
 async function openMicrophone(device) {
   const ctx = sounds();
@@ -69,9 +80,12 @@ function closeMicrophone() {
   microphone.stream = microphone.source = null;
 }
 
-async function openCamera(device) {
+async function openCamera(device, height, rate) {
+  quality = { height, rate };
   const chosen = device ? { deviceId: { exact: device } } : { facingMode: "user" };
-  const picture = { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24 } };
+  // Cameras that can't do it give what is nearest.
+  const width = Math.round((height * 16) / 9);
+  const picture = { width: { ideal: width }, height: { ideal: height }, frameRate: { ideal: rate } };
   const stream = await navigator.mediaDevices.getUserMedia({ video: { ...picture, ...chosen } });
   closeCamera();
   camera = stream;
@@ -91,6 +105,33 @@ function closeCamera() {
   camera = null;
   showOwn();
   everywhere((conversation) => conversation.follow());
+}
+
+/**
+ * How much a picture may take, by how many pixels a second it has. Smaller copies
+ * go to those who show it small.
+ */
+function encoding(track) {
+  const { width = 1280, height = 720, frameRate = quality.rate } = track.getSettings();
+  const pixels = width * height * Math.min(frameRate, quality.rate);
+  // About 1.7 Mb/s for 720p at 30, and at most 20 Mb/s.
+  const maxBitrate = Math.round(Math.min(20e6, Math.max(300e3, pixels * 0.061)));
+  return { maxBitrate, maxFramerate: quality.rate };
+}
+
+/**
+ * The smaller copies sent besides the whole picture, for those who show it
+ * smaller: as smooth as the whole one, and larger for larger pictures.
+ */
+function copies() {
+  const lines = quality.height >= 2160 ? [540, 1080] : quality.height >= 1080 ? [360, 720] : [180, 360];
+  return lines
+    .filter((height) => height < quality.height)
+    .map((height) => {
+      const width = Math.round((height * 16) / 9);
+      const bits = Math.round(Math.max(200e3, width * height * quality.rate * 0.061));
+      return new VideoPreset(width, height, bits, quality.rate);
+    });
 }
 
 // ---- Pictures on the page ----
@@ -161,7 +202,9 @@ class Conversation {
     this.looks = looks;
     this.hears = !looks;
     this.room = new Room({
-      adaptiveStream: true,
+      // A picture drawn 150 points wide on a 2x screen needs 300 pixels. Left
+      // alone, LiveKit counts 2x screens as 1x and sends half of that.
+      adaptiveStream: { pixelDensity: "screen" },
       dynacast: true,
       stopLocalTrackOnUnpublish: false,
       webAudioMix: ignoresVolume ? { audioContext: sounds() } : false,
@@ -312,15 +355,20 @@ class Conversation {
     const one = (who) =>
       (people[who] ??= { decibels: null, audio: null, video: null, buffer: null });
     // Which codec, and how large and how often the pictures are. With several
-    // layers of one camera, the largest that is moving.
+    // layers of one camera, the largest that is moving. Browsers leave out how
+    // many a second while none come, as when nobody watches a layer, so that is 0.
     const looks = (into, stat, report) => {
       const codec = report.get(stat.codecId)?.mimeType?.split("/")[1]?.toLowerCase();
       if (codec) into[`${stat.kind}Codec`] = codec;
-      if (stat.kind !== "video" || !stat.frameWidth || !stat.framesPerSecond) return;
-      if (stat.frameWidth <= (into.width ?? 0)) return;
+      if (stat.kind !== "video" || !stat.frameWidth) return;
+      const fps = stat.framesPerSecond ?? 0;
+      const moving = fps > 0;
+      const before = into.fps > 0;
+      const better = moving !== before ? moving : stat.frameWidth > (into.width ?? 0);
+      if (into.width && !better) return;
       into.width = stat.frameWidth;
       into.height = stat.frameHeight;
-      into.fps = stat.framesPerSecond;
+      into.fps = fps;
     };
     const add = (who, kind, bits) => {
       if (!who || bits === null || (kind !== "audio" && kind !== "video")) return;
@@ -351,7 +399,6 @@ class Conversation {
         } else if (stat.type === "outbound-rtp") {
           const bits = rate(key, stat.bytesSent, stat.timestamp);
           add(me, stat.kind, bits);
-          looks(one(me), stat, report);
           looks(sent, stat, report);
           if (bits !== null && stat.kind in sent) sent[stat.kind] = (sent[stat.kind] ?? 0) + bits;
         } else if (stat.type === "candidate-pair" && stat.nominated && stat.currentRoundTripTime) {
@@ -364,6 +411,9 @@ class Conversation {
         down = sum(down, rate(`${key}/down`, line.bytesReceived, line.timestamp));
       }
     });
+    // One's own is what the camera gives, whether or not anyone is sent it.
+    const own = this.published[Track.Source.Camera]?.getSettings();
+    if (own?.width) Object.assign(one(me), { width: own.width, height: own.height, fps: own.frameRate });
     const listened = [...this.room.remoteParticipants.keys()];
     if (this.sound) listened.push(me);
     for (const who of listened) one(who).decibels = this.decibels(who);
@@ -466,7 +516,11 @@ class Conversation {
     }
     if (picture && this.published[Camera] !== picture) {
       this.published[Camera] = picture;
-      await me.publishTrack(picture, { source: Camera });
+      await me.publishTrack(picture, {
+        source: Camera,
+        videoEncoding: encoding(picture),
+        videoSimulcastLayers: copies(),
+      });
     }
   }
 

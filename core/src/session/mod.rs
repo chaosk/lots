@@ -197,7 +197,6 @@ impl Session {
                 };
             }
             (_, command) if command.is_about_talking() => session.talk(who, command, given)?,
-            (Part::Storyteller, Command::SendCharacters) => session.send_characters(content)?,
             (Part::Storyteller, command) if command.runs_the_session() => {
                 session.run(who, command, given)?;
             }
@@ -206,6 +205,15 @@ impl Session {
             }
             (Part::Storyteller, Command::RaiseHand { raised }) => {
                 session.game = self.game.raise_teller_hand(who, *raised, given.now)?;
+            }
+            // What a storyteller holds is set as a seat's would be.
+            (
+                Part::Storyteller,
+                Command::SetCharacter { seat, .. } | Command::AddReminder { seat, .. },
+            ) if self.game.seat(*seat).is_none()
+                && self.part_of(*seat) != Some(Part::Storyteller) =>
+            {
+                return Err(Rejection::NoSuchSeat.into());
             }
             (Part::Storyteller, _) => {
                 let game = self.game.handle(content, command, acknowledged, given);

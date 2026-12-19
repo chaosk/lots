@@ -27,12 +27,12 @@ fn command(game: &Game, (kind, a, b, yes): Move) -> Command {
     };
     let (seat, other) = (pick(a), pick(b));
     let vote = game.nominations.last().map_or(Uuid::nil(), |vote| vote.id);
-    let marker = game
+    let reminder = game
         .seats
         .iter()
-        .flat_map(|seat| &seat.markers)
+        .flat_map(|seat| &seat.reminders)
         .nth(a as usize % 4)
-        .map_or(Uuid::nil(), |marker| marker.id);
+        .map_or(Uuid::nil(), |reminder| reminder.id);
     let picker = format!("picker-{}", char::from(b'a' + a % 10));
     let side = if yes { Side::Good } else { Side::Evil };
     let to = yes.then_some(b as usize % 25);
@@ -98,7 +98,7 @@ fn command(game: &Game, (kind, a, b, yes): Move) -> Command {
         21 => Command::MarkReturn { seat },
         22 => Command::Unmark { seat },
         23 => Command::Announce { seat },
-        24 => Command::AddMarker {
+        24 => Command::AddReminder {
             seat,
             says: if yes {
                 custom("Hm")
@@ -107,11 +107,11 @@ fn command(game: &Game, (kind, a, b, yes): Move) -> Command {
             },
             cause: b > 60,
         },
-        25 => Command::TurnMarker {
-            marker,
+        25 => Command::TurnReminder {
+            reminder,
             turned: yes,
         },
-        26 => Command::RemoveMarker { marker },
+        26 => Command::RemoveReminder { reminder },
         27 | 28 => Command::Advance,
         29 | 30 => Command::GoBack,
         31 | 32 => Command::Nominate {

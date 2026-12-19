@@ -139,7 +139,7 @@ test("a traveller's character makes a seat a traveller's, before and after assig
   await expect(page.getByText("0 of 9 characters chosen.")).toBeVisible();
   await page.keyboard.press("Escape");
   await seat(page, "Seat 9").click();
-  await page.getByRole("button", { name: "Choose a character" }).click();
+  await page.getByRole("button", { name: "Choose a character", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Choose a character" });
   await expect(dialog.getByText(/Players get their characters when you assign them/)).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Cook" })).toHaveCount(0);

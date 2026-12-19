@@ -16,7 +16,7 @@ storyteller (S), four players (P1 to P4) and a spectator (W), as in the
 10. **P1 asks for a storyteller.** Only S sees it. They talk with cameras on. P2 and W see and hear nothing
     unusual, and their browsers' network tools show nothing new.
 11. **End the night** during the chat. S is warned. The chat ends, then the day begins, and cameras return.
-12. **S mutes P3**, who can turn the microphone on again. S removes P4, whose sound stops at once.
+12. **S removes P4**, whose sound stops at once.
 13. **Open the session on P1's phone.** Sound moves there when it is used, without an echo.
 14. **Stop the voice server** during a vote. The vote goes on and the session says that voice is missing. Start it: sound
     returns by itself.

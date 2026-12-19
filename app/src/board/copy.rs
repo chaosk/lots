@@ -10,7 +10,7 @@ use leptos::prelude::*;
 use leptos::web_sys::Element;
 use lots_types::sessions::command::{Command, Says};
 use lots_types::sessions::content::{Content, TeamKind};
-use lots_types::sessions::game::{MOST_MARKERS, Marker, Phase, Seat};
+use lots_types::sessions::game::{MOST_REMINDERS, Phase, Reminder, Seat};
 use lots_types::sessions::messages::BoardCopy;
 use lots_types::sessions::view::Board;
 use uuid::Uuid;
@@ -29,7 +29,7 @@ use super::seen::Kind;
 fn board_of(desk: Desk, copy: BoardCopy) -> Board {
     let content = desk.content();
     let seats = copy.seats.into_iter().map(|seat| {
-        let markers = seat.markers.into_iter().map(marker);
+        let reminders = seat.reminders.into_iter().map(reminder);
         Seat {
             id: new_id(),
             traveller: is_traveller(&content, seat.character.as_ref()),
@@ -40,7 +40,7 @@ fn board_of(desk: Desk, copy: BoardCopy) -> Board {
             dead: seat.dead,
             unannounced: None,
             final_vote_spent: seat.final_vote_spent,
-            markers: markers.collect(),
+            reminders: reminders.collect(),
         }
     });
     let board = untrack(|| desk.board());
@@ -63,8 +63,8 @@ fn board_of(desk: Desk, copy: BoardCopy) -> Board {
     }
 }
 
-fn marker(says: Says) -> Marker {
-    Marker {
+fn reminder(says: Says) -> Reminder {
+    Reminder {
         id: new_id(),
         says,
         turned: false,
@@ -100,20 +100,20 @@ pub fn change(board: &mut Board, content: RwSignal<Option<Arc<Content>>>, comman
             (seat.dead, seat.final_vote_spent) = (false, false);
         }),
         Command::SetFinalVote { seat, spent } => with(seat, &|seat| seat.final_vote_spent = spent),
-        Command::AddMarker { seat, says, .. } => with(seat, &|seat| {
-            if seat.markers.len() < MOST_MARKERS {
-                seat.markers.push(marker(says.clone()));
+        Command::AddReminder { seat, says, .. } => with(seat, &|seat| {
+            if seat.reminders.len() < MOST_REMINDERS {
+                seat.reminders.push(reminder(says.clone()));
             }
         }),
-        Command::RewriteMarker { marker, text } => {
-            let mut markers = board.seats.iter_mut().flat_map(|seat| &mut seat.markers);
-            if let Some(found) = markers.find(|one| one.id == marker) {
+        Command::RewriteReminder { reminder, text } => {
+            let mut reminders = board.seats.iter_mut().flat_map(|seat| &mut seat.reminders);
+            if let Some(found) = reminders.find(|one| one.id == reminder) {
                 found.says = Says::Custom { text };
             }
         }
-        Command::RemoveMarker { marker } => {
+        Command::RemoveReminder { reminder } => {
             for seat in &mut board.seats {
-                seat.markers.retain(|one| one.id != marker);
+                seat.reminders.retain(|one| one.id != reminder);
             }
         }
         // Nothing else can be pressed in a copy.

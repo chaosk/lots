@@ -110,9 +110,9 @@ export async function seesAt(page: Page, name: string) {
 export const seesNobodyAt = (page: Page, name: string) => expect(seat(page, name).locator("video")).toHaveCount(0);
 
 export async function openVoice(page: Page) {
-  const tray = page.locator(".tray").getByRole("button", { name: /^Voice/ });
+  const tray = page.locator(".tray").getByRole("button", { name: /^Rooms/ });
   if ((await tray.getAttribute("aria-expanded")) !== "true") await tray.click();
-  return page.getByRole("region", { name: "Voice" });
+  return page.getByRole("region", { name: "Rooms" });
 }
 
 /** The session's details, with everyone in it and what can be done about their voice. */

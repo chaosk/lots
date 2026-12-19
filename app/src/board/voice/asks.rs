@@ -215,8 +215,8 @@ fn Notes(voice: Voice) -> impl IntoView {
     let there = voice.is_there();
     let note = move || {
         voice.note.get().map(|note| match note {
-            Note::MutedByTeller => "A storyteller turned your microphone off.",
-            Note::BackInTheCircle => "You're back in the circle, with your microphone off.",
+            Note::BackInTheCircle(false) => "You're back in the circle, with your microphone off.",
+            Note::BackInTheCircle(true) => "You're back in the circle, with your microphone on.",
             Note::MicrophoneGone => "Your microphone was disconnected.",
             Note::CameraGone => "Your camera was disconnected.",
             Note::NotSent => "Your sound or picture didn't get through. Turn it off and on again.",

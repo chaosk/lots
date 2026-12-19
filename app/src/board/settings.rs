@@ -1,7 +1,15 @@
 //! What each person sets for themselves: the board, audio and video, and hotkeys.
+//! Everyone has the same ones, whatever their part, and their account keeps them,
+//! but for sound and devices, which stay with each browser.
+
+use std::collections::BTreeMap;
 
 use leptos::ev::KeyboardEvent;
 use leptos::prelude::*;
+use leptos::task::spawn_local;
+use lots_types::sessions::Preferences;
+
+use crate::api;
 
 use super::desk::Desk;
 use super::dialogs::Ask;
@@ -16,22 +24,109 @@ pub enum Pane {
     Shortcuts,
 }
 
-/// Where a browser remembers that a storyteller wants the night order on tokens.
-const NIGHT_NUMBERS: &str = "lots-night-numbers";
+/// Where a browser remembers the preferences, so that they are there at once,
+/// before the account's arrive.
+const STORED: &str = "lots-preferences";
+/// Where it remembered each of them before accounts kept them.
+const OLD: [&str; 4] = [
+    "lots-night-numbers",
+    "lots-show-bluffs",
+    "lots-shortcuts",
+    "lots-shortcut-keys",
+];
 
-pub fn night_numbers() -> bool {
+/// What this browser remembers, until the account says.
+pub fn remembered() -> Preferences {
     let storage = window().local_storage().ok().flatten();
-    let stored = storage.and_then(|storage| storage.get_item(NIGHT_NUMBERS).ok().flatten());
-    stored.as_deref() == Some("on")
+    let read = |key: &str| {
+        let storage = storage.as_ref()?;
+        storage.get_item(key).ok().flatten()
+    };
+    if let Some(kept) = read(STORED).and_then(|text| serde_json::from_str(&text).ok()) {
+        return kept;
+    }
+    let [numbers, bluffs, hotkeys, keys] = OLD.map(read);
+    Preferences {
+        night_numbers: numbers.as_deref() == Some("on"),
+        show_bluffs: bluffs.as_deref() == Some("on"),
+        hotkeys: hotkeys.as_deref() != Some("off"),
+        keys: keys
+            .and_then(|text| serde_json::from_str::<BTreeMap<_, _>>(&text).ok())
+            .unwrap_or_default(),
+    }
 }
 
-/// Where a browser remembers that a player wants a list of bluffs.
-const SHOW_BLUFFS: &str = "lots-show-bluffs";
+fn remember(chosen: &Preferences) {
+    let Some(storage) = window().local_storage().ok().flatten() else {
+        return;
+    };
+    if let Ok(text) = serde_json::to_string(chosen) {
+        let _ = storage.set_item(STORED, &text);
+    }
+    for old in OLD {
+        let _ = storage.remove_item(old);
+    }
+}
 
-pub fn show_bluffs() -> bool {
-    let storage = window().local_storage().ok().flatten();
-    let stored = storage.and_then(|storage| storage.get_item(SHOW_BLUFFS).ok().flatten());
-    stored.as_deref() == Some("on")
+fn gathered(desk: Desk) -> Option<Preferences> {
+    Some(Preferences {
+        night_numbers: desk.night_numbers.try_get_untracked()?,
+        show_bluffs: desk.show_bluffs.try_get_untracked()?,
+        hotkeys: desk.shortcuts.try_get_untracked()?,
+        keys: desk.keys.try_with_untracked(|chosen| chosen.0.clone())?,
+    })
+}
+
+fn apply(desk: Desk, chosen: Preferences) {
+    desk.night_numbers.try_set(chosen.night_numbers);
+    desk.show_bluffs.try_set(chosen.show_bluffs);
+    desk.shortcuts.try_set(chosen.hotkeys);
+    desk.keys.try_set(super::keys::Chosen(chosen.keys));
+}
+
+/// Takes what the account keeps, or gives it what this browser had if it keeps
+/// nothing yet.
+pub fn fetch(desk: Desk) {
+    spawn_local(async move {
+        match api::preferences().await {
+            Ok(Some(kept)) => {
+                remember(&kept);
+                apply(desk, kept);
+            }
+            Ok(None) => save(desk),
+            Err(_) => {}
+        }
+    });
+}
+
+/// Keeps what is chosen now, here and with the account. One request at a time,
+/// so that the last one wins.
+pub fn save(desk: Desk) {
+    let Some(chosen) = gathered(desk) else {
+        return;
+    };
+    remember(&chosen);
+    let busy = desk.saving.get_value();
+    desk.saving.set_value((true, busy.0));
+    if busy.0 {
+        return;
+    }
+    spawn_local(async move {
+        let mut chosen = chosen;
+        loop {
+            let _ = api::change_preferences(chosen).await;
+            let again = desk.saving.try_update_value(|(busy, again)| {
+                let more = *again;
+                *again = false;
+                *busy = more;
+                more
+            });
+            match (again, gathered(desk)) {
+                (Some(true), Some(now)) => chosen = now,
+                _ => break,
+            }
+        }
+    });
 }
 
 /// How the game looks: for storytellers the board, for players their notes.
@@ -39,45 +134,37 @@ pub fn show_bluffs() -> bool {
 fn GameSettings() -> impl IntoView {
     let desk: Desk = expect_context();
     let bluffs = move |event| {
-        let on = event_target_checked(&event);
-        desk.show_bluffs.set(on);
-        if let Some(storage) = window().local_storage().ok().flatten() {
-            let _ = storage.set_item(SHOW_BLUFFS, if on { "on" } else { "off" });
-        }
+        desk.show_bluffs.set(event_target_checked(&event));
+        save(desk);
     };
     let turn = move |event| {
-        let on = event_target_checked(&event);
-        desk.night_numbers.set(on);
-        if let Some(storage) = window().local_storage().ok().flatten() {
-            let _ = storage.set_item(NIGHT_NUMBERS, if on { "on" } else { "off" });
-        }
+        desk.night_numbers.set(event_target_checked(&event));
+        save(desk);
     };
+    let circle = desk.terms().circle().to_string();
     let grimoire = move || {
-        desk.sees_all().then(|| {
-            view! {
-                {desk.runs().then(|| view! { <super::rules::Pace/> })}
-                <h3>"The grimoire"</h3>
-                <label class="check">
+        let circle = circle.clone();
+        view! {
+            <super::rules::Pace/>
+            <h3>{format!("The {} as a storyteller", super::desk::in_sentence(&circle))}</h3>
+            <label class="check">
                     <input type="checkbox" prop:checked=desk.night_numbers on:change=turn/>
                     <span>"Night order beside each token"</span>
                 </label>
-                <p class="note">
-                    "When each character in play wakes: on the left for the first night, on the right for the others."
-                </p>
-            }
-        })
+            <p class="note">
+                "When each character in play wakes: on the left for the first night, on the right for the others."
+            </p>
+        }
     };
     let notes = move || {
-        desk.plays().then(|| {
-            view! {
-                <h3>"Your notes"</h3>
-                <label class="check">
-                    <input type="checkbox" prop:checked=desk.show_bluffs on:change=bluffs/>
-                    <span>"Show the bluffs tray"</span>
-                </label>
-                <p class="note">"A place to note bluffs you are told, in any game."</p>
-            }
-        })
+        view! {
+            <h3>"Your notes as a player"</h3>
+            <label class="check">
+                <input type="checkbox" prop:checked=desk.show_bluffs on:change=bluffs/>
+                <span>"Show the bluffs tray"</span>
+            </label>
+            <p class="note">"A place to note bluffs you are told, in any game."</p>
+        }
     };
     view! {
         {grimoire}
@@ -111,7 +198,7 @@ pub fn Settings() -> impl IntoView {
             <div class="settings">
                 <h2>"Settings"</h2>
                 <div class="tabs" role="tablist" aria-label="Settings">
-                    {(desk.sees_all() || desk.plays()).then(|| tab(Pane::Game, "Game"))}
+                    {tab(Pane::Game, "Game")}
                     {tab(Pane::Sound, "Audio/Video")}
                     {tab(Pane::Shortcuts, "Hotkeys")}
                 </div>
@@ -136,7 +223,8 @@ fn Shortcuts() -> impl IntoView {
     let wanted = desk.shortcuts;
     // Which action waits for its new key.
     let listening = RwSignal::new(None::<Action>);
-    let row = move |action: Action, what: &'static str| {
+    let row = move |action: Action, what: String| {
+        let said = what.clone();
         let key = move || keys::key(desk, action);
         let usual = keys::usual(action);
         let is_usual = {
@@ -167,16 +255,16 @@ fn Shortcuts() -> impl IntoView {
         };
         view! {
             <li>
-                <span class="what">{what}</span>
+                <span class="what">{what.clone()}</span>
                 <button
                     type="button"
                     class="quiet key"
                     class:waits=waits
                     node_ref=button
                     aria-label=move || match key() {
-                        _ if waits() => format!("Press a key for: {what}"),
-                        Some(key) => format!("{key}: change the key for: {what}"),
-                        None => format!("No key: choose one for: {what}"),
+                        _ if waits() => format!("Press a key for: {said}"),
+                        Some(key) => format!("{key}: change the key for: {said}"),
+                        None => format!("No key: choose one for: {said}"),
                     }
                     on:click=move |_| {
                         if let Some(button) = button.get_untracked() {
@@ -222,8 +310,8 @@ fn Shortcuts() -> impl IntoView {
     let groups = Group::ALL.into_iter().filter_map(move |group| {
         let rows: Vec<_> = SHORTCUTS
             .iter()
-            .filter(|one| one.group == group && (one.has)(desk))
-            .map(|one| row(one.action, one.what))
+            .filter(|one| one.group == group)
+            .map(|one| row(one.action, keys::what(desk, one)))
             .collect();
         (!rows.is_empty()).then(|| {
             view! {
@@ -239,7 +327,7 @@ fn Shortcuts() -> impl IntoView {
                 prop:checked=wanted
                 on:change=move |event| keys::want(desk, event_target_checked(&event))
             />
-            <span>"Use hotkeys in this browser"</span>
+            <span>"Use hotkeys"</span>
         </label>
         <p class="note">"Press a key to change it, Escape to cancel."</p>
         {groups.collect_view()}

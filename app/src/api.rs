@@ -2,7 +2,7 @@
 
 #[cfg(feature = "hydrate")]
 use lots_types::sessions::{
-    Entered, Files, NewFiles, VoteSettings, content::Content, messages::Message,
+    Entered, Files, NewFiles, Preferences, VoteSettings, content::Content, messages::Message,
     random_session_code as clear_session_code,
 };
 use lots_types::sessions::{
@@ -183,6 +183,17 @@ pub async fn change_code(id: Uuid, code: String) -> Answer<()> {
 #[cfg(feature = "hydrate")]
 pub async fn vote_settings() -> Answer<VoteSettings> {
     send_empty("GET", "/api/me/vote-settings").await
+}
+
+/// What this person chose for the board, if they ever did.
+#[cfg(feature = "hydrate")]
+pub async fn preferences() -> Answer<Option<Preferences>> {
+    send_empty("GET", "/api/me/preferences").await
+}
+
+#[cfg(feature = "hydrate")]
+pub async fn change_preferences(chosen: Preferences) -> Answer<Preferences> {
+    send("PATCH", "/api/me/preferences", Some(&chosen)).await
 }
 
 #[cfg(feature = "hydrate")]

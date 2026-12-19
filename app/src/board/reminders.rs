@@ -6,11 +6,11 @@ use leptos::prelude::*;
 use leptos::web_sys::PointerEvent;
 use lots_types::sessions::command::{Command, Says};
 use lots_types::sessions::content::Character;
-use lots_types::sessions::game::{Marker, Phase};
+use lots_types::sessions::game::{Phase, Reminder};
 use uuid::Uuid;
 
 use super::art::{Curved, Icon, Small};
-use super::desk::{Desk, find};
+use super::desk::{Desk, in_play, reminders};
 use super::dialogs::Ask;
 use super::faces::Picture;
 use super::motion::{last, linger};
@@ -105,30 +105,26 @@ pub fn Reminder(says: Says) -> impl IntoView {
 pub fn Stack(seat: Uuid) -> impl IntoView {
     let desk: Desk = expect_context();
     let opened = desk.opened;
-    let markers = desk.part(move |board| {
-        find(board, seat)
-            .map(|seat| seat.markers.clone())
-            .unwrap_or_default()
-    });
+    let reminders = desk.part(move |board| reminders(board, seat));
     let places = Memo::new(move |_| {
-        let markers = markers.get().into_iter().enumerate();
-        markers
-            .map(|(at, marker)| (marker.id, at))
+        let reminders = reminders.get().into_iter().enumerate();
+        reminders
+            .map(|(at, reminder)| (reminder.id, at))
             .collect::<Vec<_>>()
     });
     let changes = Memo::new(move |_| changes(desk));
     let open = Memo::new(move |_| opened.seat.get() == Some(seat));
-    let count = move || markers.with(Vec::len);
+    let count = move || reminders.with(Vec::len);
     let name = move || desk.name(seat);
     let token = move |(id, _): (Uuid, usize)| {
-        let marker = Memo::new(move |_| {
-            markers.with(|markers| markers.iter().find(|one| one.id == id).cloned())
+        let reminder = Memo::new(move |_| {
+            reminders.with(|reminders| reminders.iter().find(|one| one.id == id).cloned())
         });
         let at = move || {
             let place = places.with(|places| places.iter().find(|(one, _)| *one == id).copied());
             place.map_or(0, |(_, at)| at).to_string()
         };
-        view! { <Placed seat marker at=Signal::derive(at) changes/> }
+        view! { <Placed seat reminder at=Signal::derive(at) changes/> }
     };
     view! {
         <Show when=move || changes.get() || (count() > 0)>
@@ -157,22 +153,22 @@ pub fn Stack(seat: Uuid) -> impl IntoView {
 #[component]
 fn Placed(
     seat: Uuid,
-    marker: Memo<Option<Marker>>,
+    reminder: Memo<Option<Reminder>>,
     at: Signal<String>,
     changes: Memo<bool>,
 ) -> impl IntoView {
     let desk: Desk = expect_context();
     let opened = desk.opened;
-    let id = marker.with_untracked(|marker| marker.as_ref().map(|marker| marker.id));
+    let id = reminder.with_untracked(|reminder| reminder.as_ref().map(|reminder| reminder.id));
     let id = id.unwrap_or_default();
     let says = Memo::new(move |before: Option<&Option<Says>>| {
-        marker
+        reminder
             .get()
-            .map(|marker| marker.says)
+            .map(|reminder| reminder.says)
             .or_else(|| before.cloned().flatten())
     });
     let turned =
-        Memo::new(move |_| marker.with(|marker| marker.as_ref().is_some_and(|m| m.turned)));
+        Memo::new(move |_| reminder.with(|reminder| reminder.as_ref().is_some_and(|m| m.turned)));
     let text = move || says.with(|says| says.as_ref().map(words).unwrap_or_default().to_string());
     let name = move || {
         let character = says.with(|says| whose(desk, says.as_ref()?))?;
@@ -195,7 +191,10 @@ fn Placed(
     let turn = move |_| {
         let turned = !turned.get_untracked();
         desk.send(if desk.runs() {
-            Command::TurnMarker { marker: id, turned }
+            Command::TurnReminder {
+                reminder: id,
+                turned,
+            }
         } else {
             Command::TurnNote { note: id, turned }
         });
@@ -203,7 +202,7 @@ fn Placed(
     let remove = move |_| {
         opened.token.set(None);
         desk.send(if desk.runs() {
-            Command::RemoveMarker { marker: id }
+            Command::RemoveReminder { reminder: id }
         } else {
             Command::RemoveNote { note: id }
         });
@@ -298,7 +297,7 @@ pub fn Choosing() -> impl IntoView {
                     let save = move |text: String| {
                         desk.send(
                             if desk.runs() {
-                                Command::RewriteMarker { marker: id, text }
+                                Command::RewriteReminder { reminder: id, text }
                             } else {
                                 Command::RewriteNote { note: id, text }
                             },
@@ -322,12 +321,7 @@ pub fn Choosing() -> impl IntoView {
 #[component]
 fn Chooser(seat: Uuid) -> impl IntoView {
     let desk: Desk = expect_context();
-    let here = desk.part(|board| {
-        let seats = board.seats.iter().filter_map(|seat| seat.character.clone());
-        seats
-            .chain(board.mutators.iter().cloned())
-            .collect::<Vec<_>>()
-    });
+    let here = desk.part(in_play);
     let all = Memo::new(move |_| {
         let content = desk.content();
         here.with(|here| {
@@ -359,7 +353,7 @@ fn Chooser(seat: Uuid) -> impl IntoView {
     let add = move |says: Says| {
         desk.send(if desk.runs() {
             let cause = false;
-            Command::AddMarker { seat, says, cause }
+            Command::AddReminder { seat, says, cause }
         } else {
             Command::AddNote { seat, says }
         });
@@ -532,7 +526,7 @@ pub fn Cause(seat: Uuid) -> impl IntoView {
         let add = move |_| {
             desk.cause.set(None);
             let (says, cause) = (says.clone(), true);
-            desk.send(Command::AddMarker { seat, says, cause });
+            desk.send(Command::AddReminder { seat, says, cause });
         };
         view! {
             <li>

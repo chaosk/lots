@@ -584,47 +584,6 @@ fn calling_back_moves_nobody() {
 }
 
 #[test]
-fn locations_change_for_everyone() {
-    let mut group = group();
-    group.go(group.ada, Some(group.mill));
-    let add = |name: &str| Command::AddLocation { name: name.into() };
-    group.table.tell(add("  The boathouse "));
-    group.table.tell(Command::RenameLocation {
-        location: group.orchard,
-        name: "The well".into(),
-    });
-    group.table.tell(Command::RemoveLocation {
-        location: group.mill,
-    });
-    assert_eq!(group.at(group.ada), None);
-    let places = talking(&group.table, group.ada).places;
-    let names: Vec<_> = places.into_iter().filter_map(|one| one.name).collect();
-    assert_eq!(names, ["The well", "The harbour", "The boathouse"]);
-    assert_eq!(group.table.rejected(add(" ")), Rejection::BadName);
-    for number in 0..9 {
-        group.table.tell(add(&format!("Place {number}")));
-    }
-    assert_eq!(
-        group.table.rejected(add("Another")),
-        Rejection::TooManyLocations
-    );
-}
-
-#[test]
-fn only_the_one_muted_can_speak_again() {
-    let mut group = group();
-    let ada = group.ada;
-    group.table.tell(Command::MuteVoice { person: ada });
-    let seen = talking(&group.table, group.ben);
-    assert!(seen.people.iter().find(|one| one.id == ada).unwrap().muted);
-    assert!(!group.table.session.rooms()[&Room::Circle][&ada].microphone);
-    group.table.tell_as(group.ben, Command::SpeakAgain);
-    assert!(!group.table.session.rooms()[&Room::Circle][&ada].microphone);
-    group.table.tell_as(ada, Command::SpeakAgain);
-    assert_eq!(group.table.session.rooms()[&Room::Circle][&ada], ALL);
-}
-
-#[test]
 fn losing_a_seat_takes_away_the_microphone() {
     let mut group = group();
     group.chat(group.ada, group.ben);
@@ -755,7 +714,7 @@ fn command(table: &Table, (what, a, b): Move) -> (Uuid, Command) {
             (who, JoinNightChat { chat })
         }
         16 => (who, Follow { person: other }),
-        17 => (TELLER, MuteVoice { person: other }),
+        17 => (who, StopFollowing),
         18 => (who, LeaveSeat),
         19 => (who, Sit { seat: seat(b) }),
         20 | 21 => (TELLER, Advance),
@@ -811,7 +770,7 @@ proptest! {
                     assert_eq!(sends.shown, speaks);
                     assert!(speaks || *sends == NOTHING);
                     assert!(!(night && *room == Room::Circle && sends.camera));
-                    assert_eq!(sends.microphone, speaks && !session.talks.muted.contains(who));
+                    assert_eq!(sends.microphone, speaks);
                 }
                 assert_eq!(by_day, 1);
                 assert!(at_night <= usize::from(night));

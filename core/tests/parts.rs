@@ -44,10 +44,10 @@ fn allowed(command: &Command) -> (bool, bool, bool) {
         | MarkReturn { .. }
         | Unmark { .. }
         | Announce { .. }
-        | AddMarker { .. }
-        | TurnMarker { .. }
-        | RewriteMarker { .. }
-        | RemoveMarker { .. }
+        | AddReminder { .. }
+        | TurnReminder { .. }
+        | RewriteReminder { .. }
+        | RemoveReminder { .. }
         | Advance
         | GoBack
         | Nominate { .. }
@@ -69,7 +69,6 @@ fn allowed(command: &Command) -> (bool, bool, bool) {
         | RevealWinner
         | CancelReveal
         | FinishReveal
-        | SendCharacters
         | FreeSeat { .. }
         | RemovePerson { .. }
         | LetBackIn { .. }
@@ -82,11 +81,7 @@ fn allowed(command: &Command) -> (bool, bool, bool) {
         | SendMessage { .. }
         | AskToChat { .. }
         | JoinNightChat { .. }
-        | CallBack
-        | AddLocation { .. }
-        | RenameLocation { .. }
-        | RemoveLocation { .. }
-        | MuteVoice { .. } => storyteller,
+        | CallBack => storyteller,
         LeaveSeat
         | SetOwnCharacter { .. }
         | SetOwnAlignment { .. }
@@ -107,7 +102,6 @@ fn allowed(command: &Command) -> (bool, bool, bool) {
         | AnswerRequest { .. }
         | WithdrawRequest { .. }
         | LeaveNightChat
-        | SpeakAgain
         | RaiseHand { .. } => (true, true, false),
         Follow { .. } | StopFollowing => (true, false, true),
     }
@@ -165,20 +159,20 @@ fn every_command(id: Uuid) -> Vec<Command> {
         MarkReturn { seat: id },
         Unmark { seat: id },
         Announce { seat: id },
-        AddMarker {
+        AddReminder {
             seat: id,
             says: says(),
             cause: false,
         },
-        TurnMarker {
-            marker: id,
+        TurnReminder {
+            reminder: id,
             turned: true,
         },
-        RewriteMarker {
-            marker: id,
+        RewriteReminder {
+            reminder: id,
             text: "Hm".into(),
         },
-        RemoveMarker { marker: id },
+        RemoveReminder { reminder: id },
         Advance,
         GoBack,
         Nominate {
@@ -210,7 +204,6 @@ fn every_command(id: Uuid) -> Vec<Command> {
         RevealWinner,
         CancelReveal,
         FinishReveal,
-        SendCharacters,
         FreeSeat { seat: id },
         RemovePerson { person: id },
         LetBackIn { person: id },
@@ -276,16 +269,6 @@ fn every_command(id: Uuid) -> Vec<Command> {
         LeaveNightChat,
         JoinNightChat { chat: id },
         CallBack,
-        AddLocation {
-            name: "The well".into(),
-        },
-        RenameLocation {
-            location: id,
-            name: "The well".into(),
-        },
-        RemoveLocation { location: id },
-        MuteVoice { person: id },
-        SpeakAgain,
         Follow { person: id },
         StopFollowing,
     ]

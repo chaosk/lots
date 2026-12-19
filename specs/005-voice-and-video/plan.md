@@ -42,7 +42,7 @@ Checked against constitution 1.0.1.
 |---|---|---|
 | I. No third-party content | Pass | Pass. Location names, sounds and look are our own. Licences of the new libraries are checked |
 | II. Hidden information | Open: could a night chat stay hidden? | Pass. Conversations are separate at the server. The trial's recording of a night chat becomes a permanent test |
-| III. The storyteller decides | Pass | Pass. Storytellers can enter, mute and call back. They are warned before ending a night with a chat open |
+| III. The storyteller decides | Pass | Pass. Storytellers can enter and call back. They are warned before ending a night with a chat open |
 | IV. Games are data | Pass | Pass. Nothing depends on a character or pack |
 | V. Sessions are independent | Pass | Pass. Each session has its own conversations and its own line of orders. LiveKit can grow to several servers by itself |
 | VI. Core rules tested first | Pass | Pass. Moving, requests, following and permissions are in `lots-core`, without sound |

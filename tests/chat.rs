@@ -7,7 +7,7 @@ use chrono::Duration;
 use lots_types::ErrorCode;
 use lots_types::sessions::command::{Command, Warning};
 use lots_types::sessions::view::View;
-use lots_types::sessions::{NewMessage, Said, Talk, Told, VoteSettings};
+use lots_types::sessions::{NewMessage, Preferences, Said, Talk, Told, VoteSettings};
 use serde_json::json;
 use support::live::Live;
 use support::{TestApp, error, refused};
@@ -296,4 +296,40 @@ async fn vote_settings_stay_with_the_account() {
         );
     }
     assert_eq!(show(&ada).await, slower);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn preferences_stay_with_the_account() {
+    let app = TestApp::start().await;
+    let (ada, bo) = (app.signed_in("Ada").await, app.signed_in("Bo").await);
+    let path = "/api/me/preferences";
+    let show = async |one: &support::Browser| -> Option<Preferences> {
+        one.get(path).await.json().await.unwrap()
+    };
+    assert_eq!(show(&ada).await, None);
+    let chosen = Preferences {
+        night_numbers: true,
+        show_bluffs: true,
+        hotkeys: false,
+        keys: [("hand".to_string(), Some("H".to_string()))].into(),
+    };
+    assert_eq!(ada.patch(path, &chosen).await.status(), 200);
+    assert_eq!(show(&ada).await, Some(chosen.clone()));
+    assert_eq!(show(&bo).await, None);
+    let long = "K".repeat(Preferences::LONGEST_NAME + 1);
+    let many: serde_json::Map<_, _> = (0..=Preferences::MOST_KEYS)
+        .map(|n| (format!("k{n}"), json!("K")))
+        .collect();
+    for bad in [
+        json!({ "keys": { "hand": long } }),
+        json!({ "keys": many }),
+        json!("no"),
+    ] {
+        refused(
+            422,
+            ErrorCode::InvalidRequest,
+            error(ada.patch(path, &bad).await).await,
+        );
+    }
+    assert_eq!(show(&ada).await, Some(chosen));
 }

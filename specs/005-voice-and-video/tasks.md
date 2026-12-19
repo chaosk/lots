@@ -49,7 +49,7 @@ Tests come first, as the constitution asks. `[P]` tasks touch different files an
 
 ## Phase 6: Storytellers and spectators (User Stories 4 and 5, P2)
 
-- [X] T022 [US4] Visit, call everyone back, change locations and mute, in `app/src/board/voice/`
+- [X] T022 [US4] Visit and call everyone back, in `app/src/board/voice/`
 - [X] T023 [US5] Listen as a spectator, shown as one eye, in `app/src/board/voice/`
 - [X] T024 [US4] [US5] Test both in `e2e/tests/voice/tellers.spec.ts`
 

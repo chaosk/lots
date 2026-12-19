@@ -83,7 +83,7 @@ fn someone_who_played_as_another_character_is_shown_as_what_they_are() {
     let (seat, other) = (table.id("P4"), table.id("P5"));
     let played = table.seat("P4").character.unwrap();
     let put = |table: &mut Table, seat, label: &str| {
-        table.tell(Command::AddMarker {
+        table.tell(Command::AddReminder {
             seat,
             says: support::label("scarecrow", label),
             cause: false,
@@ -91,13 +91,13 @@ fn someone_who_played_as_another_character_is_shown_as_what_they_are() {
     };
     put(&mut table, seat, "Is the Scarecrow");
     put(&mut table, seat, "Straw");
-    // Only the one marker says so, and not while it is upside down.
+    // Only the one reminder says so, and not while it is upside down.
     put(&mut table, other, "Straw");
     let last = table.id("P6");
     put(&mut table, last, "Is the Scarecrow");
-    let marker = table.seat("P6").markers[0].id;
-    table.tell(Command::TurnMarker {
-        marker,
+    let reminder = table.seat("P6").reminders[0].id;
+    table.tell(Command::TurnReminder {
+        reminder,
         turned: true,
     });
     let quiet = table.see(wren);

@@ -178,6 +178,7 @@ pub fn Picker(picking: Picking) -> impl IntoView {
     let draft = Draft::of(desk, chosen);
     dismiss(desk);
     let picker = NodeRef::<Section>::new();
+    super::circle::keep_up(picker);
     let (label, bluffs) = match picking {
         Picking::Characters => ("Choose characters", false),
         Picking::Bluff(_) => ("Select a bluff", true),

@@ -14,9 +14,10 @@ A JSON object describing a game. See the [schema](rules-pack.schema.json) and a 
 | `sizes` | no | Named ranges of player counts |
 | `votes` | no | What nominations and votes need, and what they cost |
 | `sides` | no | What the two sides are called |
+| `terms` | no | What some parts of the board are called. See [below](#terms) |
 | `nightSteps` | no | Night steps that are not characters |
 | `deathReminders` | no | Reminder labels offered after marking a death, such as `["Lost"]` |
-| `locations` | no | Where people can go to talk by day, such as `["The mill", "The harbour"]`. At most 12, each 1-40 characters and different. A session starts with these, and with another pack it takes that pack's. Storytellers can change them during a session |
+| `locations` | no | Where people can go to talk by day, such as `["The mill", "The harbour"]`. At most 12, each 1-40 characters and different. A session starts with these, and with another pack it takes that pack's. Nobody changes them during a session |
 | `footnote` | no | One line under the list of characters, up to 200 characters, that says what a mark in their text means, such as `"* Not the first night"` |
 | `messages` | no | Night messages to start from. See [below](#night-messages) |
 | `characters` | no | Character library, written as in a [script](script.md) |
@@ -72,6 +73,18 @@ The rest of `votes` is about executions only. Everyone can vote on an exile, as 
 `sides` has a name of up to 30 characters for `good`, `evil` or both, such as `{ "good": "Crew", "evil": "Wreckers" }`.
 They are shown wherever LOTS names a side. Everything else in the file keeps calling them `good` and `evil`, and so do
 scripts. If left out, they are Good and Evil. They can't both have the same name.
+
+## Terms
+
+`terms` renames parts of the board for the pack's players, each up to 30 characters:
+
+| Field | LOTS calls it | Where |
+|---|---|---|
+| `circle` | Circle | The seats with their tokens, its heading and the storyteller's tab for arranging it |
+| `mutators` | Mutators | Characters that belong to nobody, their tab, tray and heading |
+
+Such as `{ "circle": "Table", "mutators": "Weather" }`. Within a sentence, a name is written in lower case unless it
+has capitals after its first letter, such as `NPCs`. Any other field is a problem.
 
 ## Night steps
 

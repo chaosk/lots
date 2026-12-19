@@ -255,6 +255,22 @@
         }
       }
     },
+    "terms": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "circle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "mutators": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        }
+      }
+    },
     "nightSteps": {
       "type": "array",
       "maxItems": 50,

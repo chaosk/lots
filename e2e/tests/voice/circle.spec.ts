@@ -82,11 +82,23 @@ test("a microphone and camera are tried before anyone hears or sees them", async
   await check.getByRole("button", { name: "Turn my camera on" }).click();
   await seesAt(page, "Ann");
 
-  // Next time here, they come on at once.
+  // Next time here, they are on as they were, and come on again at once.
   await ann.reload();
+  for (const what of ["Microphone", "Camera"] as const) await expect(button(ann, what)).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => ann.evaluate(() => "say" in window)).toBe(true);
+  await say(ann, true);
+  await hears(page, ann);
+  await seesAt(page, "Ann");
+  await button(ann, "Microphone").click();
+  await expect(button(ann, "Microphone")).toHaveAttribute("aria-pressed", "false");
   await button(ann, "Microphone").click();
   await expect(button(ann, "Microphone")).toHaveAttribute("aria-pressed", "true");
   await expect(check).toBeHidden();
+  // Off is remembered too.
+  await turn(ann, "Camera", false);
+  await ann.reload();
+  await expect(button(ann, "Camera")).toHaveAttribute("aria-pressed", "false");
+  await expect(button(ann, "Microphone")).toHaveAttribute("aria-pressed", "true");
 });
 
 test("without a microphone they still listen and play", async ({ page, address, guest }) => {

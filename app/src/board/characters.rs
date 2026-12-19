@@ -7,7 +7,7 @@ use lots_types::sessions::content::{Character, Side, TeamKind};
 use lots_types::sessions::game::Phase;
 use uuid::Uuid;
 
-use super::desk::{Desk, find};
+use super::desk::{Desk, find, held, in_play};
 use super::dialogs::Ask;
 use super::faces::{Printed, on_side};
 use super::motion::last;
@@ -42,23 +42,26 @@ fn Characters(seat: Uuid) -> impl IntoView {
     let desk: Desk = expect_context();
     let board = untrack(|| desk.board());
     let found = find(&board, seat);
-    let now = found.and_then(|seat| seat.character.clone());
-    let here: Vec<String> = board
-        .seats
-        .iter()
-        .filter_map(|seat| seat.character.clone())
-        .collect();
+    // A storyteller's own, which some abilities give them.
+    let teller = found.is_none() && board.storytellers.iter().any(|one| one.id == seat);
+    let now = found
+        .and_then(|seat| seat.character.clone())
+        .or_else(|| held(&board, seat).and_then(|held| held.character.clone()));
+    let here = in_play(&board);
     let own = untrack(|| desk.own_seat().get() == Some(seat));
     let traveller = found.is_some_and(|seat| seat.traveller);
     // Until they are assigned, players only get theirs by assigning them.
     let dealt = found.is_some_and(|seat| seat.dealt.is_some());
-    let waiting = desk.runs() && board.phase == Phase::Setup && !dealt;
+    let waiting = !teller && desk.runs() && board.phase == Phase::Setup && !dealt;
     let mut teams = Vec::new();
     if !waiting {
         teams.extend(desk.teams(TeamKind::Player));
     }
     if desk.runs() {
         teams.extend(desk.teams(TeamKind::Traveller));
+    }
+    if teller {
+        teams.extend(desk.teams(TeamKind::Mutator));
     }
     let available = {
         let (now, here) = (now.clone(), here.clone());
@@ -94,7 +97,7 @@ fn Characters(seat: Uuid) -> impl IntoView {
             let nobody = character.is_none();
             // This gives them its usual alignment as well.
             desk.send(Command::SetCharacter { seat, character });
-            if chosen.is_some() && (nobody || chosen != usual) {
+            if !teller && chosen.is_some() && (nobody || chosen != usual) {
                 let alignment = chosen;
                 desk.send(Command::SetAlignment { seat, alignment });
             }
@@ -225,6 +228,8 @@ fn Characters(seat: Uuid) -> impl IntoView {
         <div class="chooser cast">
             <header>
                 <h2>
+                    {teller.then_some("Select a character for ")}
+                    <Show when=move || !teller>
                     {move || if called().starts_with(vowel) { "Select an " } else { "Select a " }}
                     <button
                         type="button"
@@ -236,6 +241,7 @@ fn Characters(seat: Uuid) -> impl IntoView {
                     >
                         {called}
                     </button> " character for "
+                    </Show>
                     <strong>{move || if own { "yourself".into() } else { desk.name(seat) }}</strong>
                 </h2>
                 <input

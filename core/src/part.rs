@@ -25,8 +25,7 @@ impl Part {
             InviteToChat { .. }
             | AnswerRequest { .. }
             | WithdrawRequest { .. }
-            | LeaveNightChat
-            | SpeakAgain => self != Self::Spectator,
+            | LeaveNightChat => self != Self::Spectator,
             Follow { .. } | StopFollowing => !matches!(self, Self::Player { .. }),
             // Storytellers too may ask to speak, outside a vote.
             RaiseHand { .. } => self != Self::Spectator,

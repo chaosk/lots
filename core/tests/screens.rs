@@ -14,7 +14,6 @@ fn assigning_sends_every_seated_player_their_own_character() {
     let mut table = Table::seated(8);
     let (ada, bo) = (table.join_at(1, "P1"), table.join_at(2, "P2"));
     let wren = table.join(3, "Wren");
-    assert_eq!(table.rejected(Command::SendCharacters), Rejection::NotDealt);
     let mut before = table.public(wren);
     table.choose(6, 2);
     table.tell(Command::Deal);
@@ -30,10 +29,6 @@ fn assigning_sends_every_seated_player_their_own_character() {
     before.before = Before::Prepared;
     assert_eq!(table.public(wren), before);
     assert!(table.board().unsent.is_empty());
-    assert_eq!(
-        table.rejected(Command::SendCharacters),
-        Rejection::CharactersSent
-    );
 
     // Others would only replace them if the storyteller is sure.
     assert_eq!(table.insist(Command::Deal), [Warning::CharactersSeen]);
@@ -52,7 +47,7 @@ fn assigning_sends_every_seated_player_their_own_character() {
 }
 
 #[test]
-fn whoever_sits_down_later_is_sent_what_the_seat_was_assigned() {
+fn whoever_sits_down_later_gets_no_character() {
     let mut table = Table::seated(8);
     let ada = table.join_at(1, "P1");
     let (wren, finch) = (table.join(2, "Wren"), table.join(3, "Finch"));
@@ -66,32 +61,21 @@ fn whoever_sits_down_later_is_sent_what_the_seat_was_assigned() {
     // What they really are by now is the storytellers' business.
     table.tell(Command::Advance);
     table.set_character("Wren", "picker-j");
-    let first = table.seat("Wren").dealt;
-    let others = table.see(ada);
-    table.tell(Command::SendCharacters);
-    let own = table.player(wren).own;
-    assert_eq!(own.character, first);
-    assert!(own.character.is_some() && own.alignment.is_some());
-    assert_eq!(table.see(ada), others);
-    assert!(table.board().unsent.is_empty());
+    assert_eq!(table.player(wren).own.character, None);
 
-    // Taking over a seat whose player has seen theirs gives nothing.
+    // Taking over a seat whose player has seen theirs gives nothing either.
     table.tell_as(ada, Command::LeaveSeat);
     table.tell_as(finch, Command::Sit { seat: one });
-    assert!(table.board().unsent.is_empty());
     assert_eq!(table.player(finch).own.character, None);
-    assert_eq!(
-        table.rejected(Command::SendCharacters),
-        Rejection::CharactersSent
-    );
 }
 
 #[test]
 fn a_travellers_character_is_public_and_their_side_is_not() {
-    let mut table = Table::dealt(8);
+    let mut table = Table::seated(8);
     let ada = table.join_at(1, "P1");
     let wren = table.join(2, "Wren");
-    table.tell(Command::SendCharacters);
+    table.choose(6, 2);
+    table.tell(Command::Deal);
     assert!(table.player(ada).own.character.is_some());
     table.set_character("P1", "pedlar");
     let seat = table.id("P1");
@@ -244,7 +228,10 @@ fn notes_are_checked_like_the_boards() {
         seat,
         says: custom("x"),
     };
-    assert_eq!(table.rejected_as(ada, one_more), Rejection::TooManyMarkers);
+    assert_eq!(
+        table.rejected_as(ada, one_more),
+        Rejection::TooManyReminders
+    );
 }
 
 #[test]

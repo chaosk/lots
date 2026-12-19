@@ -12,7 +12,7 @@ pub fn Mutators() -> impl IntoView {
     let desk: Desk = expect_context();
     let none = desk.teams(TeamKind::Mutator).is_empty();
     view! {
-        <h2>"Mutators"</h2>
+        <h2>{desk.terms().mutators().to_string()}</h2>
         {none.then(|| view! { <p class="note">"This script and rules pack have none."</p> })}
         <MutatorPicker/>
     }

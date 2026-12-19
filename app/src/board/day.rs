@@ -373,7 +373,11 @@ pub fn AskToSpeak() -> impl IntoView {
                 }
             >
                 <RaisedHand/>
-                {move || if up.get() { "Lower hand" } else { "Raise hand" }}
+                // Both take up room, so the button is as wide either way.
+                <span class="both">
+                    <span class:unshown=up>"Raise hand"</span>
+                    <span class:unshown=move || !up.get()>"Lower hand"</span>
+                </span>
                 {move || {
                     keys::hint(desk, keys::Action::Hand)
                         .map(|key| view! { <kbd aria-hidden="true">{key}</kbd> })

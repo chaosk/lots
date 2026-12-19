@@ -310,3 +310,11 @@ test("between games it can be night, and a game needs everyone's character", asy
   await expect(page.getByText("1 player has no character.")).toBeVisible();
   await both("Preparing night 1", false);
 });
+
+test("after assigning, the controls stay closed when the page is reloaded", async ({ page, address }) => {
+  await sessionFor(page, address);
+  await deal(page);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Go to night" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Setup", exact: true })).toHaveAttribute("aria-expanded", "false");
+});

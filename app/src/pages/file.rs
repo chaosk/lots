@@ -408,7 +408,7 @@ fn CharacterItem<'a>(character: &'a Character, content: &'a Content) -> impl Int
             </Show>
         }
     });
-    let markers = (!character.labels.is_empty()).then(|| {
+    let reminders = (!character.labels.is_empty()).then(|| {
         let labels = character.labels.join(", ");
         view! { <p class="note"><strong>"Reminder tokens:"</strong> " " {labels}</p> }
     });
@@ -457,7 +457,7 @@ fn CharacterItem<'a>(character: &'a Character, content: &'a Content) -> impl Int
                 <p>{character.ability.clone()}</p>
                 {on("First night:", &content.first_night)}
                 {on("Other nights:", &content.other_night)}
-                {markers}
+                {reminders}
                 {chooses}
                 {lets_repeat}
                 {replaces}
