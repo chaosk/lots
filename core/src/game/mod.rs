@@ -88,6 +88,13 @@ pub enum Phase {
     Ended,
 }
 
+impl Phase {
+    /// Between the first night and the end.
+    pub fn under_way(self) -> bool {
+        matches!(self, Self::Night { .. } | Self::Day { .. })
+    }
+}
+
 /// How far a game is that hasn't started.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

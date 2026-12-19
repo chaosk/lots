@@ -405,7 +405,8 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 
 /* Sheets. Wide ones lie over the circle, so that it keeps its size. */
 .sheets { --more: 0rem; z-index: 4; display: flex; min-height: 0; margin-left: calc(-1 * var(--more)); }
-.sheets.open.wide { --more: clamp(0rem, 100vw - var(--side) - 24rem, 24rem); }
+/* Fully open, at most 15rem + 31.8rem. */
+.sheets.open.wide { --more: clamp(0rem, 100vw - var(--side) - 24rem, 31.8rem); }
 .rail { display: flex; flex-direction: column; justify-content: center; gap: 0.4rem; }
 .rail button { display: flex; align-items: center; justify-content: center; gap: 0.5rem; min-width: 2.75rem; padding: 0.9rem 0.3rem; writing-mode: vertical-rl; background: var(--card); color: var(--text); }
 .rail button span { transform: rotate(180deg); }
@@ -762,8 +763,6 @@ dialog:has(.wake.mine .copied) { width: min(52rem, 100vw - 1.5rem); }
 /* Whatever is open on a seat is in front of the others. */
 .seat:is(:has(> .reminders:hover, > .reminders:focus-within, > .reminders.open, > .lid:hover)) { z-index: 60; }
 .seat:is(.chosen, :has(> .popover)) { z-index: 70; }
-/* While choosing whom to nominate, every seat can be reached, even one under the popover. */
-.ring:has(.seat.chosen) .seat.aimed { z-index: 80; }
 .ring.editing .token { cursor: grab; touch-action: none; }
 .seat.dragged { z-index: 99; transition: none; }
 .seat.dragged .token { cursor: grabbing; }

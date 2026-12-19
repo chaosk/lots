@@ -85,14 +85,16 @@ fn Asking() -> impl IntoView {
                     <div class="ask" role="status">
                         <p>
                             <strong>{name}</strong>
-                            " would like to see the board. They couldn't play until the next game."
+                            " would like to see the board."
                         </p>
-                        <button type="button" on:click=move |_| answer(true)>
-                            "Show it"
-                        </button>
-                        <button type="button" class="quiet" on:click=move |_| answer(false)>
-                            "Decline"
-                        </button>
+                        <div class="actions">
+                            <button type="button" on:click=move |_| answer(true)>
+                                "Show it"
+                            </button>
+                            <button type="button" class="quiet" on:click=move |_| answer(false)>
+                                "Decline"
+                            </button>
+                        </div>
                     </div>
                 }
             }
@@ -113,7 +115,7 @@ pub fn BoardRequest() -> impl IntoView {
         });
     };
     move || {
-        (desk.kind() == Kind::Spectator).then(|| {
+        (desk.kind() == Kind::Spectator && desk.phase().get().under_way()).then(|| {
         view! {
             <button
                 type="button"

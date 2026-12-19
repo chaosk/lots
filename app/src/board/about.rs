@@ -350,9 +350,12 @@ fn Everyone() -> impl IntoView {
             };
             Some((None, Some(seat.id), seat.name.clone(), what))
         });
-        tellers.chain(seated).collect::<Vec<_>>()
+        let watching = board
+            .spectators
+            .iter()
+            .map(|one| (Some(one.id), None, one.name.clone(), "Spectator"));
+        tellers.chain(seated).chain(watching).collect::<Vec<_>>()
     });
-    let watching = desk.part(|board| board.spectators);
     let row =
         move |(teller, seat, name, what): (Option<Uuid>, Option<Uuid>, String, &'static str)| {
             let who = Memo::new(move |_| {
@@ -390,14 +393,6 @@ fn Everyone() -> impl IntoView {
         <ul class="people">
             <For each=move || rows.get() key=Clone::clone children=row/>
         </ul>
-        <Show when=move || watching.get() != 0>
-            <p class="note">
-                {move || match watching.get() {
-                    1 => "And 1 spectator.".to_string(),
-                    many => format!("And {many} spectators."),
-                }}
-            </p>
-        </Show>
     }
 }
 

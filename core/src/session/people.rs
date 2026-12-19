@@ -206,6 +206,9 @@ impl Session {
                 self.put(who, Part::Spectator, now);
             }
             Command::AskForBoard => {
+                if !self.game.phase.under_way() {
+                    return Err(Rejection::NoGameUnderWay);
+                }
                 self.board_access.entry(who).or_insert(Access::Asked);
             }
             Command::StopAskingForBoard => {
@@ -241,6 +244,11 @@ impl Session {
             .collect();
         for person in standing {
             self.put(person, Part::Spectator, now);
+        }
+        // Spectators ask to see a game under way, so the asking ends with it.
+        if !self.game.phase.under_way() {
+            self.board_access
+                .retain(|_, access| *access != Access::Asked);
         }
         self.tidy_screens(before);
     }

@@ -43,7 +43,8 @@ pub struct Public {
     pub timer: Timer,
     /// Once the final reveal has begun.
     pub reveal: Option<PublicReveal>,
-    pub spectators: u32,
+    /// Those watching now, in order of their names.
+    pub spectators: Vec<Onlooker>,
     /// When the session will be deleted, while no storyteller is connected.
     pub ends_at: Option<i64>,
     /// Who talks where, and what of that is this person's own.
@@ -68,6 +69,14 @@ pub struct PublicSeat {
     pub dead: bool,
     pub final_vote_spent: bool,
     pub sitter: Sitter,
+}
+
+/// Someone watching.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Onlooker {
+    pub id: Uuid,
+    pub name: String,
 }
 
 /// Someone who runs the game.
@@ -204,12 +213,21 @@ impl Session {
         around.pronouns.get(&self.sitter(seat)?).cloned()
     }
 
-    /// How many are watching now.
-    pub(super) fn spectators(&self, around: &Around) -> u32 {
+    /// Who is watching now.
+    pub(super) fn spectators(&self, around: &Around) -> Vec<Onlooker> {
         let watching = self
             .people
             .iter()
             .filter(|(id, person)| person.part == Part::Spectator && !around.away.contains_key(id));
-        watching.count() as u32
+        let mut watching: Vec<_> = watching
+            .filter_map(|(id, _)| {
+                Some(Onlooker {
+                    id: *id,
+                    name: around.names.get(id)?.clone(),
+                })
+            })
+            .collect();
+        watching.sort_by_key(|one| one.name.to_lowercase());
+        watching
     }
 }

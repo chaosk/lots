@@ -156,6 +156,7 @@ pub fn Seats() -> impl IntoView {
             class
             loud=move |id| desk.voice.loudness(desk.voice.sitter(id))
             chosen=desk.chosen
+            reach_all=Signal::derive(move || desk.nominates().is_some())
             extras=Callback::new(extras)
             hand=desk.swept
             parties
@@ -1093,7 +1094,7 @@ pub fn Standing() -> impl IntoView {
         };
         format!("{living}/{all} alive{travellers}")
     };
-    let spectators = desk.part(|board| board.spectators);
+    let spectators = desk.part(|board| board.spectators.len());
     let watching = move || {
         let count = spectators.get();
         (count > 0).then(|| view! { <span>{format!("{count} watching")}</span> })

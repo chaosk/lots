@@ -21,12 +21,12 @@ fn a_spectator_sits_down_and_gives_the_seat_their_name() {
     let seat = table.id("P2");
     let (wren, finch) = (table.join(1, "Wren"), table.join(2, "Finch"));
     assert_eq!(sitter(&table, seat, finch), Sitter::Nobody);
-    assert_eq!(table.public(finch).spectators, 2);
+    assert_eq!(table.public(finch).spectators.len(), 2);
     table.tell_as(wren, Command::Sit { seat });
     assert_eq!(table.session.part_of(wren), Some(Part::Player { seat }));
     assert_eq!(sitter(&table, seat, finch), Sitter::Here);
     assert_eq!(table.names()[1], "Wren");
-    assert_eq!(table.public(finch).spectators, 1);
+    assert_eq!(table.public(finch).spectators.len(), 1);
     // The second one to choose it is told, and so is whoever sits already.
     assert_eq!(
         table.rejected_as(finch, Command::Sit { seat }),

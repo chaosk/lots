@@ -264,7 +264,7 @@ fn tabs(desk: Desk, shown: Memo<Vec<ChatMessage>>) -> Memo<Vec<(Talk, String)>> 
             Kind::Storyteller => {
                 let wrote =
                     |shown: &Vec<ChatMessage>| shown.iter().any(|one| one.talk == Talk::Spectators);
-                desk.board().spectators > 0 || shown.with(wrote)
+                !desk.board().spectators.is_empty() || shown.with(wrote)
             }
             Kind::Watcher | Kind::Spectator => true,
         };

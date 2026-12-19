@@ -11,7 +11,7 @@ use crate::messages::Message;
 use crate::part::Part;
 use crate::session::{Access, Around, Session};
 
-use super::{Sitter, Talking, Teller};
+use super::{Onlooker, Sitter, Talking, Teller};
 
 /// The storyteller's board.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -62,7 +62,8 @@ pub struct Board {
     pub sitters: BTreeMap<Uuid, Sitter>,
     /// Of those who sit there, if they gave any.
     pub pronouns: BTreeMap<Uuid, String>,
-    pub spectators: u32,
+    /// Those watching now, in order of their names.
+    pub spectators: Vec<Onlooker>,
     /// In order of their names.
     #[serde(default)]
     pub storytellers: Vec<Teller>,

@@ -252,7 +252,8 @@ pub struct Character {
     pub labels: Vec<String>,
     /// While it is in play, the storyteller may choose who gets which character.
     pub chooses_assignments: bool,
-    /// While this mutator is in play, there are bluffs whatever the number of players.
+    /// While this character is in play, as a mutator or dealt to someone, there are bluffs
+    /// whatever the number of players.
     #[serde(default)]
     pub gives_bluffs: bool,
     /// It changes how many characters each team gets. Its ability says how.

@@ -42,6 +42,10 @@ pub fn Circle(
     #[prop(into)]
     loud: Callback<Uuid, Memo<String>>,
     #[prop(into)] chosen: Signal<Option<Uuid>>,
+    /// While true, the chosen seat's popover covers no other seat, so that each can
+    /// be pressed.
+    #[prop(optional, into)]
+    reach_all: Signal<bool>,
     /// What else belongs to a seat and can be pressed on its own.
     #[prop(optional, into)]
     extras: Option<Callback<Uuid, AnyView>>,
@@ -245,6 +249,32 @@ pub fn Circle(
                 "0.5"
             }
         };
+        // Roughly where the popover would be beside the token, as in the styles.
+        let covers_another = move || {
+            let (at, centre) = from_centre();
+            let rem = rem();
+            let (token, places) = layout.with(|layout| (layout.token, layout.places.clone()));
+            let out = if at.x <= centre.x + 1.0 { -1.0 } else { 1.0 };
+            let near = at.x + out * (token / 2.0 + 0.6 * rem);
+            let far = near + out * 15.0 * rem;
+            let height = (centre.y - at.y) / at.distance(centre).max(1.0);
+            let (top, bottom) = if height > 0.35 {
+                (at.y - token / 2.0, at.y + 18.0 * rem)
+            } else if height < -0.35 {
+                (at.y - 18.0 * rem, at.y + token / 2.0)
+            } else {
+                (at.y - 9.0 * rem, at.y + 9.0 * rem)
+            };
+            let own = place_of(id);
+            let edge = token / 4.0;
+            places.iter().enumerate().any(|(place, other)| {
+                Some(place) != own
+                    && other.x > near.min(far) - edge
+                    && other.x < near.max(far) + edge
+                    && other.y > top - edge
+                    && other.y < bottom + edge
+            })
+        };
         // Without space for the popover there, it takes the middle of the circle.
         let cramped = move || {
             let (at, centre) = from_centre();
@@ -256,6 +286,7 @@ pub fn Circle(
                 width - at.x
             };
             beside - token / 2.0 < POPOVER_REM * rem()
+                || (reach_all.get() && chosen.get() == Some(id) && covers_another())
         };
         let room = move || {
             let centre = layout.with(|layout| layout.centre);

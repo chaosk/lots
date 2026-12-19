@@ -43,7 +43,7 @@ Text limits match the rules pack schema and are at least as generous as the docu
 | `grimoire`, of type `signal` | The storyteller can send whoever has the character a copy of the board at night ([feature 004](../../004-night-communication/spec.md), FR-019) |
 | `bag-duplicate` | Several players can have the character |
 | `good-duplicate`, `evil-duplicate` | While the character is chosen, or the mutator is in play, several players can have the same good or evil character |
-| `gives-bluffs` (LOTS's own), on a mutator | While the mutator is in play, there are bluffs at any number of players: as many as the pack's size with the most |
+| `gives-bluffs` (LOTS's own) | While the character is in play, as a mutator or dealt to someone, the storyteller has bluffs at any number of players: as many as the pack's size with the most. Everyone else learns of it only from a mutator, because who was dealt what is secret |
 
 `setup: true` marks a character that changes the setup. The board points it out, and leaves the numbers to the
 storyteller. Every other `special` entry is kept

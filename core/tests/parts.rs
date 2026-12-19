@@ -431,6 +431,12 @@ fn a_spectator_sees_the_board_only_when_let_in() {
         agree,
     };
     assert_eq!(table.rejected(agree(true)), Rejection::NotAsked);
+    // There is a board to see only while a game is under way.
+    assert_eq!(
+        table.rejected_as(wren, Command::AskForBoard),
+        Rejection::NoGameUnderWay
+    );
+    table.tell(Command::Advance);
 
     let quiet = table.see(finch);
     table.tell_as(wren, Command::AskForBoard);
@@ -485,10 +491,14 @@ fn a_spectator_sees_the_board_only_when_let_in() {
         Rejection::HasSeenTheBoard
     );
 
+    // Whoever still asks stops when the game ends.
+    table.tell_as(finch, Command::AskForBoard);
+    assert!(table.spectator(finch).asking);
     assert_eq!(
         table.insist(Command::StartAnotherGame),
         [Warning::ClearsGame]
     );
+    assert!(!table.spectator(finch).asking);
     table.tell_as(wren, Command::Sit { seat: free });
 }
 

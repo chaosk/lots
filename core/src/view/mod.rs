@@ -14,7 +14,7 @@ use crate::part::Part;
 use crate::session::{Access, Around, Fellow, Screen, Session};
 
 pub use board::{BackTo, Board, Managing, PersonHere, RevealView};
-pub use public::{Public, PublicReveal, PublicSeat, Sitter, Teller};
+pub use public::{Onlooker, Public, PublicReveal, PublicSeat, Sitter, Teller};
 pub use talking::{Place, Talker, Talking, Yours};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

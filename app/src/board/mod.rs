@@ -288,7 +288,7 @@ fn SessionButton() -> impl IntoView {
         let tellers = board.storytellers.iter().filter(|one| !one.away).count();
         let sitting = board.sitters.values();
         let players = sitting.filter(|one| matches!(one, Sitter::Here)).count();
-        tellers + players + board.spectators as usize
+        tellers + players + board.spectators.len()
     });
     view! {
         <button
