@@ -70,6 +70,9 @@ pub struct Person {
 pub struct Fellow {
     pub seat: Uuid,
     pub person: Uuid,
+    /// Whether they sit beside this player, so that it can text them (feature 006).
+    #[serde(default)]
+    pub beside: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

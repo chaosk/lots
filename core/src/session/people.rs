@@ -45,18 +45,51 @@ impl Session {
             .then_some(session)
     }
 
-    /// Everyone else who plays, in the order they sit. A player can write to them.
+    /// Everyone else who plays, in the order they sit. A player can ask any of them
+    /// to talk, and text those beside.
     pub fn fellows(&self, who: Uuid) -> Vec<Fellow> {
         if !matches!(self.part_of(who), Some(Part::Player { .. })) {
             return Vec::new();
         }
+        let beside = self.neighbours(who);
         let seats = self.game.seats.iter().map(|seat| seat.id);
         seats
             .filter_map(|seat| {
                 let person = self.sitter(seat).filter(|person| *person != who)?;
-                Some(Fellow { seat, person })
+                let beside = beside.contains(&person);
+                Some(Fellow {
+                    seat,
+                    person,
+                    beside,
+                })
             })
             .collect()
+    }
+
+    /// The players beside this one: the nearest seat with someone in it on each
+    /// side, dead or alive. The circle has no ends. Each is there once.
+    pub fn neighbours(&self, who: Uuid) -> Vec<Uuid> {
+        let Some(Part::Player { seat }) = self.part_of(who) else {
+            return Vec::new();
+        };
+        let seats = &self.game.seats;
+        let Some(at) = seats.iter().position(|one| one.id == seat) else {
+            return Vec::new();
+        };
+        let count = seats.len();
+        let nearest = |step: usize| {
+            (1..count)
+                .map(|by| seats[(at + by * step) % count].id)
+                .find_map(|seat| self.sitter(seat).filter(|person| *person != who))
+        };
+        // Going back is going forward almost all the way round.
+        let mut neighbours = Vec::new();
+        for person in [nearest(count - 1), nearest(1)].into_iter().flatten() {
+            if !neighbours.contains(&person) {
+                neighbours.push(person);
+            }
+        }
+        neighbours
     }
 
     /// Storytellers, the longest-serving first.

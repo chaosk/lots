@@ -9,7 +9,7 @@ The goal is an app where new game rules are easy to add. Remote play comes first
 | 003 | Remote sessions | Joining by link, player screens they can edit, live votes, timers, reconnects, seat takeover, several storytellers, spectator chat, final reveal | 002 |
 | 004 | Night communication | Building-block messages, replies, message history, sending a board copy | 003 |
 | 005 | Voice and video | Main circle, public locations, private chats, spectator listening, following a player, call-back signal, night audio | 003 |
-| 006 | Neighbour text | Private text between adjacent seats, with a public animation. Built with 003 | 003 |
+| 006 | Neighbour text | Private text only between adjacent seats, with a public animation. The text itself came with 003 | 003 |
 | 007 | Traits | Reusable special features that rules packs and scripts can switch on | 004, 005, 006 |
 
 With 005, a group can play a full remote game without another app.

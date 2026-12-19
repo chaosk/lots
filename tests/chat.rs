@@ -7,7 +7,7 @@ use chrono::Duration;
 use lots_types::ErrorCode;
 use lots_types::sessions::command::{Command, Warning};
 use lots_types::sessions::view::View;
-use lots_types::sessions::{NewMessage, Preferences, Said, Talk, Told, VoteSettings};
+use lots_types::sessions::{NewMessage, ONLY_BESIDE, Preferences, Said, Talk, Told, VoteSettings};
 use serde_json::json;
 use support::live::Live;
 use support::{TestApp, error, refused};
@@ -226,13 +226,93 @@ async fn players_write_to_everyone_to_storytellers_and_to_each_other() {
     let mut again = ada.open(&code).await;
     while !again.hears_nothing().await {}
     assert_eq!(all_said(&again), asked);
-    // Two who sit apart can write to each other too.
+    // The nearest players are beside, past empty seats.
     accepted(say_to(&mut dee, with(bo_id), "Over here").await);
     while !bo.hears_nothing().await {}
     assert!(mentions(&bo, "Over here"));
     let mut again = eli.open(&code).await;
     while !again.hears_nothing().await {}
     assert!(all_said(&again).is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn players_write_only_to_those_beside_them() {
+    let app = TestApp::start().await;
+    let ada = app.signed_in("Ada").await;
+    let code = ada.start_session().await;
+    let mut board = ada.open(&code).await;
+    board.seat_players(5).await;
+    let mut people = Vec::new();
+    for (number, name) in ["Bo", "Cy", "Dee", "Eve", "Fay"].into_iter().enumerate() {
+        let (member, id) = app
+            .member(name, &format!("{}@example.com", name.to_lowercase()))
+            .await;
+        let mut live = member.open(&code).await;
+        live.sit(&format!("P{}", number + 1)).await;
+        people.push((live, id));
+    }
+    let ids: Vec<Uuid> = people.iter().map(|(_, id)| *id).collect();
+    let [(bo, _), (cy, _), (dee, _), (eve, _), (fay, _)] = &mut people[..] else {
+        unreachable!()
+    };
+    let beside = |live: &Live| -> Vec<Uuid> {
+        let fellows = live.player().fellows.iter();
+        fellows
+            .filter(|one| one.beside)
+            .map(|one| one.person)
+            .collect()
+    };
+    dee.sees(|view| matches!(view, View::Player(view) if view.fellows.len() == 4))
+        .await;
+    assert_eq!(beside(dee), [ids[1], ids[3]]);
+    bo.sees(|view| matches!(view, View::Player(view) if view.fellows.len() == 4))
+        .await;
+    // The circle has no ends.
+    assert_eq!(beside(bo), [ids[1], ids[4]]);
+
+    let with = |person| Talk::Player { person };
+    let accepted = |told| assert!(matches!(told, Told::Accepted { .. }), "{told:?}");
+    assert!(matches!(
+        say_to(dee, with(ids[3]), "Next door").await,
+        Told::Accepted { .. }
+    ));
+    let told = say_to(dee, with(ids[0]), "Far away").await;
+    let Told::Rejected { reason, .. } = told else {
+        panic!("{told:?}")
+    };
+    assert_eq!(reason, ONLY_BESIDE);
+    for live in [
+        &mut board, &mut *bo, &mut *cy, &mut *dee, &mut *eve, &mut *fay,
+    ] {
+        while !live.hears_nothing().await {}
+        assert!(!mentions(live, "Far away"));
+    }
+    let (three, four) = (board.seat("Dee").id, board.seat("Eve").id);
+    for live in [&board, &*bo, &*cy, &*eve, &*fay] {
+        assert_eq!(passed(live), [(three, four, 9)]);
+    }
+    assert!(mentions(eve, "Next door"));
+    assert!(!mentions(cy, "Next door"));
+
+    // Neighbours follow the seats.
+    let (one, four) = (board.seat("Bo").id, board.seat("Eve").id);
+    board.tell(Command::SwapSeats { seats: [one, four] }).await;
+    dee.sees(|view| {
+        let View::Player(view) = view else {
+            return false;
+        };
+        let beside = view.fellows.iter().filter(|one| one.beside);
+        beside.map(|one| one.person).collect::<Vec<_>>() == [ids[1], ids[0]]
+    })
+    .await;
+    let told = say_to(dee, with(ids[3]), "Still there?").await;
+    assert!(matches!(told, Told::Rejected { .. }), "{told:?}");
+    accepted(say_to(dee, with(ids[0]), "Hello neighbour").await);
+    while !bo.hears_nothing().await {}
+    assert!(mentions(bo, "Hello neighbour"));
+    // Storytellers and everyone are not limited.
+    accepted(say_to(bo, Talk::Storytellers, "A question").await);
+    accepted(say_to(fay, Talk::Everyone, "Hello all").await);
 }
 
 #[tokio::test(flavor = "multi_thread")]

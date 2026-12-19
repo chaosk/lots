@@ -129,3 +129,38 @@ test("players write to everyone, to each other, and to the storyteller", async (
   await expect(ada.getByText("They aren't playing now.")).toBeVisible();
   await expect(log(ada)).toContainText("Tell me");
 });
+
+// Feature 006: players text only those beside them.
+test("players write only to the players beside them", async ({ page, address, guest }) => {
+  test.slow();
+  const code = await sessionFor(page, address, SEATS);
+  const [ada, , , dee] = await sitDown(page, code, guest, ["Ada", "Bo", "Cy", "Dee"], SEATS);
+
+  // Ada sits between Bo and, past the empty seats, Dee.
+  await ada.keyboard.press("Enter");
+  const texting = ada.getByRole("button", { name: /^Text chat with / });
+  await expect(texting).toHaveCount(3);
+  for (const name of ["Bo", "Dee"]) await expect(ada.getByRole("button", { name: `Text chat with ${name}` })).toBeVisible();
+  await expect(ada.getByRole("button", { name: "Text chat with Cy" })).toHaveCount(0);
+  await ada.getByRole("button", { name: "Text chat with Dee" }).click();
+  await write(ada, "Hello neighbour");
+  await expect(page.getByText("Ada passed Dee a message.")).toBeAttached();
+  // Writing to someone else isn't offered either.
+  await tab(ada, "Write to someone").click();
+  await expect(ada.locator(".contacts").getByRole("button", { name: "Cy" })).toHaveCount(0);
+  await expect(ada.locator(".contacts").getByRole("button", { name: "Bo" })).toBeVisible();
+
+  // Someone sits down between them, and Dee isn't beside Ada any more.
+  await tab(ada, /^Dee/).click();
+  const eli = await guest("Eli");
+  await eli.goto(`/sessions/${code}`);
+  await seat(eli, "Eli").click();
+  await expect(seat(eli, "Eli")).toHaveAttribute("aria-label", /your seat/);
+  await expect(ada.getByText("You can write only to the players beside you.")).toBeVisible();
+  await expect(log(ada)).toContainText("Hello neighbour");
+  await expect(ada.getByRole("textbox", { name: "Message" })).toHaveCount(0);
+  await ada.keyboard.press("Enter");
+  await expect(ada.getByRole("button", { name: "Text chat with Eli" })).toBeVisible();
+  await expect(ada.getByRole("button", { name: "Text chat with Dee" })).toHaveCount(0);
+  await expect(dee.getByRole("button", { name: "Text 1 new" })).toBeVisible();
+});

@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashMap};
 use leptos::html::{Div, Input};
 use leptos::prelude::*;
 use lots_types::sessions::part::Part;
-use lots_types::sessions::{CHAT_MAX, CHAT_SHOWN_MS, ChatMessage, Talk};
+use lots_types::sessions::{CHAT_MAX, CHAT_SHOWN_MS, ChatMessage, ONLY_BESIDE, Talk};
 use uuid::Uuid;
 
 use super::art::Envelope;
@@ -73,6 +73,8 @@ struct Contact {
     talk: Talk,
     name: String,
     seat: Option<Uuid>,
+    /// Whether text can go to them. Players text only those beside them.
+    beside: bool,
 }
 
 /// Whoever runs the game, by name. They all share one conversation with a player.
@@ -97,8 +99,9 @@ fn Crown() -> impl IntoView {
     }
 }
 
-/// Whom this person can write to alone. Players have each other and the
-/// storytellers, and storytellers have every player.
+/// Whom this person can talk to alone. Players have each other and the
+/// storytellers, and storytellers have every player. Players write only to those
+/// beside them and to the storytellers (feature 006).
 fn contacts(desk: Desk) -> Memo<Vec<Contact>> {
     Memo::new(move |_| {
         let board = desk.board();
@@ -110,6 +113,7 @@ fn contacts(desk: Desk) -> Memo<Vec<Contact>> {
                         talk: Talk::Player { person: person.id },
                         name: person.name.clone(),
                         seat: Some(seat),
+                        beside: true,
                     }),
                     _ => None,
                 });
@@ -118,6 +122,7 @@ fn contacts(desk: Desk) -> Memo<Vec<Contact>> {
                     talk: Talk::Tellers,
                     name: "Storytellers".into(),
                     seat: None,
+                    beside: true,
                 });
                 players.chain(tellers).collect()
             }
@@ -127,11 +132,13 @@ fn contacts(desk: Desk) -> Memo<Vec<Contact>> {
                     talk: Talk::Player { person: one.person },
                     name: desk.name(one.seat),
                     seat: Some(one.seat),
+                    beside: one.beside,
                 });
                 let tellers = Contact {
                     talk: Talk::Storytellers,
                     name: tellers(desk),
                     seat: None,
+                    beside: true,
                 };
                 fellows.chain([tellers]).collect()
             }
@@ -359,6 +366,7 @@ pub fn TextPane() -> impl IntoView {
                     {move || {
                         let contacts = contacts.get().into_iter();
                         contacts
+                            .filter(|contact| contact.beside)
                             .map(|contact| {
                                 let name = contact.name.clone();
                                 let teller = contact.talk == Talk::Storytellers;
@@ -411,8 +419,12 @@ fn Talking(shown: Memo<Vec<ChatMessage>>, contacts: Memo<Vec<Contact>>) -> impl 
     let may_write = Memo::new(move |_| match talk.get() {
         Talk::Everyone => matches!(desk.kind(), Kind::Storyteller | Kind::Player),
         Talk::Spectators => desk.kind() != Kind::Player,
-        with => contacts.with(|contacts| contacts.iter().any(|one| one.talk == with)),
+        with => contacts.with(|contacts| contacts.iter().any(|one| one.talk == with && one.beside)),
     });
+    let fellow = move || {
+        let talk = talk.get();
+        contacts.with(|contacts| contacts.iter().any(|one| one.talk == talk && !one.beside))
+    };
     let send = move |event: leptos::ev::SubmitEvent| {
         event.prevent_default();
         let text = typed(field);
@@ -448,6 +460,7 @@ fn Talking(shown: Memo<Vec<ChatMessage>>, contacts: Memo<Vec<Contact>>) -> impl 
         Kind::Storyteller if matches!(talk.get(), Talk::Between { .. }) => {
             "Only the two players write here."
         }
+        Kind::Player if fellow() => ONLY_BESIDE,
         Kind::Storyteller | Kind::Player => "They aren't playing now.",
         Kind::Watcher | Kind::Spectator => "Only players and storytellers can write here.",
     };
@@ -487,7 +500,12 @@ pub fn WriteTo(seat: Uuid) -> impl IntoView {
     let desk: Desk = expect_context();
     let contacts = contacts(desk);
     let contact = Memo::new(move |_| {
-        contacts.with(|contacts| contacts.iter().find(|one| one.seat == Some(seat)).cloned())
+        contacts.with(|contacts| {
+            let mut contacts = contacts.iter();
+            contacts
+                .find(|one| one.seat == Some(seat) && one.beside)
+                .cloned()
+        })
     });
     move || {
         contact.get().map(|contact| {
@@ -532,13 +550,14 @@ pub fn TalkTo(
         }
         let contact = contact.get().filter(|_| desk.talking.get())?;
         let name = contact.name.clone();
-        let write = move |_| {
-            desk.talking.set(false);
-            desk.texts.write(desk, &contact);
-        };
-        Some(view! {
-            <span class="talk-to">
-                <Invite who plays=seat.is_some() name=name.clone()/>
+        // Voice goes to anyone who plays, text only to those beside.
+        let text = contact.beside.then(|| {
+            let name = name.clone();
+            let write = move |_| {
+                desk.talking.set(false);
+                desk.texts.write(desk, &contact);
+            };
+            view! {
                 <button
                     type="button"
                     aria-label=format!("Text chat with {name}")
@@ -547,6 +566,12 @@ pub fn TalkTo(
                 >
                     <Envelope/>
                 </button>
+            }
+        });
+        Some(view! {
+            <span class="talk-to">
+                <Invite who plays=seat.is_some() name=name.clone()/>
+                {text}
             </span>
         })
     }

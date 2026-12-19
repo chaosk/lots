@@ -44,7 +44,8 @@ Open to anyone in the session. The checks from feature 002 apply to every messag
 ```
 
 A message's ID is chosen by the browser and answered like a command's. `to` is `everyone`,
-`spectators`, `storytellers`, or `player` with `person`.
+`spectators`, `storytellers`, or `player` with `person`. Feature 006 accepts `player` from a player only for
+the players beside them ([006 contract](../../006-neighbour-text/contracts/text.md)).
 
 **Server to browser**
 

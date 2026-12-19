@@ -9,7 +9,7 @@ use diesel::prelude::*;
 use diesel_async::RunQueryDsl;
 use lots_types::sessions::part::Part;
 use lots_types::sessions::session::Session;
-use lots_types::sessions::{ChatMessage, Talk};
+use lots_types::sessions::{ChatMessage, ONLY_BESIDE, Talk};
 use uuid::Uuid;
 
 use crate::error::Result;
@@ -77,10 +77,12 @@ impl Channel {
                 Some(Part::Player { .. }) => channel(STORYTELLERS, Some(person)),
                 _ => Err("They aren't playing now."),
             },
+            // Only to those beside (feature 006).
             (Talk::Player { person }, Reader::Player) => {
-                let mut fellows = session.fellows(from).into_iter();
-                if fellows.any(|one| one.person == person) {
+                if session.neighbours(from).contains(&person) {
                     channel(DIRECT, Some(person))
+                } else if session.fellows(from).iter().any(|one| one.person == person) {
+                    Err(ONLY_BESIDE)
                 } else {
                     Err("They aren't playing now.")
                 }

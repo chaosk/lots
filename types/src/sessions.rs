@@ -195,6 +195,8 @@ pub struct ChatMessage {
 }
 
 pub const CHAT_MAX: usize = 500;
+/// Why a player can't text another player (feature 006).
+pub const ONLY_BESIDE: &str = "You can write only to the players beside you.";
 /// How long everyone but storytellers sees a message.
 pub const CHAT_SHOWN_MS: i64 = 5 * 60_000;
 

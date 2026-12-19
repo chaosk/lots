@@ -169,7 +169,7 @@ Items marked *(assumed)* were not stated and need confirming.
 - To show a player the board, the storyteller edits a copy first and then sends it. The
   copy does not update afterwards.
 
-## Neighbour text (built with 003)
+## Neighbour text (003, limited to neighbours in 006)
 
 - Players can text only the seats directly beside them. Dead players are not skipped.
 - It works by day and by night.
