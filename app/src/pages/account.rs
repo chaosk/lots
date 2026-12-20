@@ -289,7 +289,6 @@ fn Methods() -> impl IntoView {
     view! {
         <section class="card" aria-labelledby="methods-title">
             <h2 id="methods-title">"Ways to sign in"</h2>
-            <p class="note">"To change them, you need to have signed in within the last 10 minutes."</p>
             <ul class="rows">
                 <For each=methods key=|method| method.id children=row/>
             </ul>
@@ -416,7 +415,6 @@ fn Delete() -> impl IntoView {
                      everything saved in your account: sessions, rules packs and scripts. \
                      Nobody can bring it back."
                 </p>
-                <p>"You need to have signed in within the last 10 minutes."</p>
                 <button class="danger" disabled=move || task.waits() on:click=delete>
                     "Delete my account for good"
                 </button>
