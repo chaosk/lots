@@ -20,6 +20,7 @@ use lots_types::sessions::{
 use uuid::Uuid;
 
 mod chat;
+mod formats;
 mod library;
 mod live;
 mod notices;
@@ -181,6 +182,7 @@ async fn sessions_of(web: &Web, conn: &mut Connection, me: Uuid) -> Result<Vec<S
         Uuid,
         String,
         Option<String>,
+        i32,
         String,
         Option<Vec<u8>>,
         Timestamp,
@@ -196,6 +198,7 @@ async fn sessions_of(web: &Web, conn: &mut Connection, me: Uuid) -> Result<Vec<S
             sessions::id,
             sessions::code,
             sessions::script_name,
+            sessions::format_version,
             sessions::state,
             sessions::pack_hash,
             sessions::created_at,
@@ -204,8 +207,9 @@ async fn sessions_of(web: &Web, conn: &mut Connection, me: Uuid) -> Result<Vec<S
         .load(conn)
         .await?;
     let mut summaries = Vec::with_capacity(rows.len());
-    for (id, code, script, state, pack, created_at, gone_since) in rows {
-        let session = store::read(&state)?;
+    for (id, code, script, format, state, pack, created_at, gone_since) in rows {
+        // Without the night messages, which a list doesn't need.
+        let session = store::read(id, format, &state, "[]")?;
         let game = &session.game;
         let reveal = game.reveal.as_ref();
         let winner = reveal.filter(|_| game.phase == Phase::Ended);
