@@ -491,13 +491,22 @@ impl Live<'_> {
 
     async fn save(
         &mut self,
+        session: Session,
+        recent: Vec<Uuid>,
+    ) -> std::result::Result<(), Unsaved> {
+        let mut conn = self.web.db.get().await.map_err(Error::from)?;
+        self.save_on(&mut conn, session, recent).await
+    }
+
+    async fn save_on(
+        &mut self,
+        conn: &mut crate::store::Connection,
         mut session: Session,
         recent: Vec<Uuid>,
     ) -> std::result::Result<(), Unsaved> {
         let saved = &mut self.saved;
-        let mut conn = self.web.db.get().await.map_err(Error::from)?;
         let states = (&saved.session, &mut session);
-        if !store::save(&mut conn, saved.id, saved.version, states, &recent).await? {
+        if !store::save(conn, saved.id, saved.version, states, &recent).await? {
             return Err(Unsaved::Overtaken);
         }
         saved.version += 1;
@@ -1031,19 +1040,20 @@ impl Live<'_> {
         Ok(())
     }
 
-    /// Does what was asked and saves it. `None` if their device was
-    /// signed out.
+    /// Does what was asked and saves it. `None` if their device was signed out,
+    /// also when nobody was told: then nothing may happen.
     async fn try_out(
         &mut self,
         viewer: Viewer,
         asked: Asked,
     ) -> std::result::Result<Option<Answer>, Unsaved> {
         let now = self.web.clock.now();
-        let good = {
-            let mut conn = self.web.db.get().await.map_err(Error::from)?;
-            devices::still_good(&mut conn, &[viewer.device], now).await?
-        };
-        if good.is_empty() {
+        // One connection for the device and the save.
+        let mut conn = self.web.db.get().await.map_err(Error::from)?;
+        if devices::still_good(&mut conn, &[viewer.device], now)
+            .await?
+            .is_empty()
+        {
             return Ok(None);
         }
         let saved = &self.saved;
@@ -1073,7 +1083,8 @@ impl Live<'_> {
         recent.push(asked.command_id);
         let extra = recent.len().saturating_sub(REMEMBERED);
         recent.drain(..extra);
-        self.save(session, recent).await?;
+        self.save_on(&mut conn, session, recent).await?;
+        drop(conn);
         // Saved first, so that they don't close for a night that goes on. Nobody
         // is told before they are closed.
         if ends_night && let Some(voices) = &self.voices {
