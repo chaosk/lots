@@ -11,8 +11,8 @@ use lots_types::sessions::{
     FileDetails, Imported, LibraryEntry, NewPack, NewScript, NewSession, SessionSummary,
 };
 use lots_types::{
-    ConfirmLinkRequest, Device, EmailLinkRequest, ErrorBody, ErrorCode, LinkUsed, Me, Member,
-    MemberDetails, Members, Overview, ServerSettings, UpdateMe, UpdateMember,
+    ConfirmLinkRequest, Device, EmailLinkRequest, ErrorBody, ErrorCode, LinkFor, LinkUsed, Me,
+    Member, MemberDetails, Members, Overview, ServerSettings, UpdateMe, UpdateMember,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -29,6 +29,11 @@ pub async fn ask_for_link(address: String, return_page: String) -> Answer<()> {
         return_page,
     };
     send("POST", "/api/auth/email", Some(&body)).await
+}
+
+pub async fn look_at_link(code: String) -> Answer<LinkFor> {
+    let body = ConfirmLinkRequest { code };
+    send("POST", "/api/auth/email/look", Some(&body)).await
 }
 
 pub async fn confirm_link(code: String) -> Answer<LinkUsed> {

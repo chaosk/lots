@@ -13,7 +13,7 @@ pub fn SignInLink() -> impl IntoView {
         <Title text="Sign in · LOTS"/>
         <section class="card">
             <h1>"Sign in to LOTS"</h1>
-            <UseLink button="Sign in"/>
+            <UseLink button="Sign in" names="This signs you in with"/>
             <p>
                 <a href="/">"Ask for a new link"</a>
             </p>
@@ -41,7 +41,7 @@ pub fn AddressLink() -> impl IntoView {
                     }
                 }
             >
-                <UseLink button="Add address">
+                <UseLink button="Add address" names="This adds">
                     "This lets you sign in to the account called " <strong>{name}</strong>
                     " with it."
                 </UseLink>
@@ -56,12 +56,24 @@ pub fn AddressLink() -> impl IntoView {
 /// Reads the code from the address, and uses it on a click. Then the page that
 /// they asked for the link on is next.
 #[component]
-fn UseLink(button: &'static str, #[prop(optional)] children: Option<ChildrenFn>) -> impl IntoView {
+fn UseLink(
+    button: &'static str,
+    /// What comes before the address it is for.
+    names: &'static str,
+    #[prop(optional)] children: Option<ChildrenFn>,
+) -> impl IntoView {
     let task = Task::new();
     let code = RwSignal::new(None::<String>);
     let looked = RwSignal::new(false);
+    let address = RwSignal::new(None::<String>);
     Effect::new(move |_| {
-        code.set(api::take_code());
+        let taken = api::take_code();
+        if let Some(taken) = taken.clone() {
+            task.run(api::look_at_link(taken), move |link| {
+                address.set(Some(link.address))
+            });
+        }
+        code.set(taken);
         looked.set(true);
     });
     let confirm = move |_| {
@@ -76,6 +88,9 @@ fn UseLink(button: &'static str, #[prop(optional)] children: Option<ChildrenFn>)
             when=move || looked.get() && code.with(Option::is_none)
             fallback=move || {
                 view! {
+                    {move || {
+                        address.get().map(|address| view! { <p>{names} " " <strong>{address}</strong> "."</p> })
+                    }}
                     {children.as_ref().map(|children| view! { <p>{children()}</p> })}
                     <button disabled=move || task.waits() on:click=confirm>
                         {button}
