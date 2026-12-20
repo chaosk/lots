@@ -803,20 +803,21 @@ dialog:has(.wake.mine .copied) { width: min(60rem, 100vw - 1.5rem); }
 .pointing-vote .most { margin: 0; font-weight: 700; }
 .pointing-vote .note { margin: 0; }
 /* Under the tokens, over the cameras. */
-.passing { position: absolute; z-index: -1; left: var(--x10); top: var(--y10); width: calc(1.5rem + var(--size) * 1.75rem); transform: translate(-50%, -50%); color: var(--accent); pointer-events: none; opacity: 0; animation: pass var(--takes) linear forwards; }
+.passing { position: absolute; z-index: -1; left: 50%; top: 50%; width: calc(1.5rem + var(--size) * 1.75rem); transform: translate(-50%, -50%); translate: var(--at10); color: var(--accent); pointer-events: none; opacity: 0; animation: pass var(--takes) linear forwards; }
 .passing svg { display: block; width: 100%; fill: var(--card); stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.35)); }
+/* Only `translate` and `opacity` change, which the browser moves without painting. */
 @keyframes pass {
-  0% { left: var(--x0); top: var(--y0); opacity: 0; }
-  10% { left: var(--x1); top: var(--y1); }
-  20% { left: var(--x2); top: var(--y2); }
-  30% { left: var(--x3); top: var(--y3); }
-  40% { left: var(--x4); top: var(--y4); }
-  50% { left: var(--x5); top: var(--y5); }
-  60% { left: var(--x6); top: var(--y6); }
-  70% { left: var(--x7); top: var(--y7); }
-  80% { left: var(--x8); top: var(--y8); }
-  90% { left: var(--x9); top: var(--y9); }
-  100% { left: var(--x10); top: var(--y10); opacity: 0; }
+  0% { translate: var(--at0); opacity: 0; }
+  10% { translate: var(--at1); }
+  20% { translate: var(--at2); }
+  30% { translate: var(--at3); }
+  40% { translate: var(--at4); }
+  50% { translate: var(--at5); }
+  60% { translate: var(--at6); }
+  70% { translate: var(--at7); }
+  80% { translate: var(--at8); }
+  90% { translate: var(--at9); }
+  100% { translate: var(--at10); opacity: 0; }
   12%, 88% { opacity: 1; }
 }
 .seat { position: absolute; z-index: var(--layer, 0); width: var(--token); transform: translate(-50%, -50%); color: var(--text); transition: left 0.25s, top 0.25s; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
