@@ -278,7 +278,8 @@ body:has(.board, .opening) header.site { display: none; }
 .lengths ul { position: absolute; z-index: 95; top: calc(100% + 0.35rem); right: 0; display: grid; min-width: 100%; margin: 0; padding: 0.3rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.75rem; box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.3); list-style: none; }
 .lengths li button { width: 100%; min-height: 2.25rem; margin: 0; padding: 0.2rem 0.9rem; background: none; border-color: transparent; color: var(--text); text-align: left; white-space: nowrap; }
 .lengths li button:hover { background: var(--ground); }
-.timer .left { font-size: 1.75rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+/* As wide at 9:59 as at 10:00, so that the bar around it needn't be measured again each second. */
+.timer .left { min-width: 5ch; font-size: 1.75rem; font-weight: 700; font-variant-numeric: tabular-nums; text-align: end; }
 .timer .over { color: var(--trouble); }
 .notices { position: fixed; z-index: 200; bottom: 1rem; left: 1rem; display: grid; gap: 0.5rem; width: min(26rem, 100vw - 2rem); pointer-events: none; }
 .notices > * { pointer-events: auto; margin: 0; box-shadow: 0 6px 24px rgb(0 0 0 / 0.35); }
@@ -1046,8 +1047,11 @@ body:has(.board.revealing) { --ground: #0a0e1c; --card: #151b31; --line: #39426a
 .seat.pointed :is(.disc, .reverse) { outline-color: var(--warn); }
 @media (hover: hover) { .seat.aimed .token:hover .disc { outline: 3px solid var(--accent); outline-offset: 2px; } }
 .tag.at { min-height: 1.6em; max-width: calc(var(--token) * 1.35); overflow: hidden; margin-top: 1px; text-overflow: ellipsis; background: color-mix(in srgb, var(--accent) 14%, var(--card)); border-color: var(--accent); }
-/* Who is speaking, for those in the same conversation. */
-.seat.speaking :is(.front, .reverse), .teller-disc.speaking { box-shadow: 0 0 0 calc(2px + var(--token) * 0.05 * var(--loud)) var(--accent), 0 0 calc(var(--token) * (0.08 + 0.4 * var(--loud))) calc(var(--token) * 0.12 * var(--loud)) var(--accent); border-radius: 50%; transition: box-shadow 0.09s linear; }
+/* Who is speaking, for those in the same conversation: a ring while they speak, and a glow that
+   only fades with how loud they are. Its shadow never changes, so it is never painted again. */
+.glow { display: none; }
+.seat.speaking > .glow, .glow.speaking { position: absolute; top: 0; left: 0; display: block; width: 100%; aspect-ratio: 1; border-radius: 50%; box-shadow: 0 0 0 calc(2px + var(--token) * 0.05) var(--accent), 0 0 calc(var(--token) * 0.48) calc(var(--token) * 0.12) var(--accent); opacity: var(--loud); pointer-events: none; transition: opacity 0.09s linear; will-change: opacity; }
+.seat.speaking :is(.front, .reverse), .teller-disc.speaking { box-shadow: 0 0 0 2px var(--accent), 0 0 calc(var(--token) * 0.08) var(--accent); border-radius: 50%; }
 /* With cameras, every seat has a square behind its token, away from the middle. These follow
    app/src/board/geometry.rs. */
 .cam { display: none; }
@@ -1076,7 +1080,8 @@ body:has(.board.revealing) { --ground: #0a0e1c; --card: #151b31; --line: #39426a
 .gallery li > .line { width: 30%; stroke-width: 1.2; }
 .gallery li > .line path { fill: currentColor; fill-opacity: 0.35; }
 .gallery .name { position: absolute; left: 0.4rem; bottom: 0.3rem; max-width: calc(100% - 0.8rem); overflow: hidden; padding: 0 0.4rem; background: rgb(0 0 0 / 0.55); border-radius: 0.3rem; color: #ffffff; font-size: 0.85rem; text-overflow: ellipsis; white-space: nowrap; }
-.gallery li.speaking { border-color: var(--accent); box-shadow: 0 0 0 calc(1px + 3px * var(--loud)) var(--accent), 0 0 calc(4px + 18px * var(--loud)) var(--accent); transition: box-shadow 0.09s linear; }
+.gallery li.speaking { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 0 4px var(--accent); }
+.gallery li.speaking::after { content: ""; position: absolute; inset: -2px; border-radius: 0.6rem; box-shadow: 0 0 0 4px var(--accent), 0 0 22px var(--accent); opacity: var(--loud); pointer-events: none; transition: opacity 0.09s linear; will-change: opacity; }
 /* The token from the board in the corner, while the pictures are large. */
 /* As if it sat on the right of the circle: reminder tokens go left, and so does what opens. */
 .gallery .seat.beside { --token: clamp(3.5rem, 28cqmin, 8rem); --inward-x: -1; --inward-y: 0; --inward: 180deg; --outside: -1; --align: 1; --room: calc(var(--token) * 2.4); z-index: 2; top: auto; left: auto; right: calc(var(--token) * -0.14); bottom: calc(var(--token) * -0.14); transform: none; animation: none; }
@@ -1145,7 +1150,8 @@ body:has(.board.revealing) { --ground: #0a0e1c; --card: #151b31; --line: #39426a
 .own-picture { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
 .own-picture img, .own-picture .none { width: 6rem; height: 6rem; border-radius: 0.75rem; object-fit: cover; border: 1px solid var(--line); }
 .own-picture .none { display: grid; place-items: center; color: var(--soft); font-size: 0.85rem; background: var(--ground); }
-.ring.pictured .seat.speaking .cam { border-color: var(--accent); box-shadow: 0 0 0 calc(1px + var(--token) * 0.05 * var(--loud)) var(--accent), 0 0 calc(var(--token) * (0.08 + 0.4 * var(--loud))) calc(var(--token) * 0.12 * var(--loud)) var(--accent); transition: box-shadow 0.09s linear; }
+.ring.pictured .seat.speaking .cam { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 0 calc(var(--token) * 0.08) var(--accent); }
+.ring.pictured .seat.speaking > .glow { top: calc(var(--token) / 2 - var(--inward-y) * var(--out)); left: calc(50% - var(--inward-x) * var(--out)); width: var(--picture); height: var(--picture); aspect-ratio: auto; border-radius: calc(var(--picture) * 0.07); box-shadow: 0 0 0 calc(1px + var(--token) * 0.05) var(--accent), 0 0 calc(var(--token) * 0.48) calc(var(--token) * 0.12) var(--accent); transform: translate(-50%, -50%); }
 .ring.pictured .seat.speaking :is(.front, .reverse) { box-shadow: none; }
 /* The name is on the outer edge of the picture. */
 .ring.pictured :is(.plate, .taking) { --edge: clamp(-1, var(--inward-y) * 1000 + 1, 1); position: absolute; z-index: 4; width: max-content; top: calc(var(--token) / 2 - var(--inward-y) * var(--out) - var(--edge) * var(--picture) / 2 - 0.8em); left: calc(50% - var(--inward-x) * var(--out)); margin: 0; transform: translateX(-50%); }
@@ -1156,7 +1162,7 @@ body:has(.board.revealing) { --ground: #0a0e1c; --card: #151b31; --line: #39426a
 .tellers:has(.square) li { width: var(--picture); }
 .tellers:has(.square) .talk-to { top: calc(var(--picture) / 2); }
 .teller-disc.square { width: var(--picture); height: var(--picture); aspect-ratio: auto; border-radius: calc(var(--picture) * 0.07); }
-.teller-disc.square.speaking { border-radius: calc(var(--picture) * 0.07); }
+.teller-disc.square.speaking, .glow.square { border-radius: calc(var(--picture) * 0.07); }
 .teller-disc.square:has(video) { background: #000000; }
 .seat.own .player { outline: 2px solid var(--accent); outline-offset: 1px; }
 .seat.free .disc { border-style: dashed; border-color: var(--accent); }
@@ -1338,7 +1344,7 @@ button, .button { transition: background-color 0.15s, border-color 0.15s, color 
 .outcome { position: absolute; z-index: 3; bottom: calc(100% + 0.5rem); padding: 0.2rem 0.7rem; background: var(--accent); border-radius: 1em; color: var(--on-accent); font-size: 0.9rem; white-space: nowrap; }
 .gap { position: absolute; z-index: 98; width: 0.9rem; height: 0.9rem; border-radius: 50%; background: var(--accent); transform: translate(-50%, -50%); pointer-events: none; }
 @media (prefers-reduced-motion: reduce) {
-  .seat, .teller-disc { --loud: 0.5 !important; }
+  .seat, .glow { --loud: 0.5 !important; }
   .gallery, .gallery.going, .numbers, .loader .dot, .loader .eyes, .flip.arrives, .flip.arrives .disc, .call-back.called, .reverse .count, .ask.called-back { animation: none; }
   ::view-transition-group(gallery) { animation: none; }
   .ring.moves, .tellers, .player, .seat, .flip, .shroud, .reminder, .reminders :is(li, .add), .does, .hint, dialog, dialog::backdrop, button, .button, .hands button, .talk-to button, .board::before, .board::after, .board > :is(.side, .sheets), .stage > .standing, .choosing-over, .board .tray, .places .place, .seat.covered .front, .reverse.blank, .reverse.dead, .reverse.dead::before, .reverse.dead::after, body:has(.board) { transition: none; }

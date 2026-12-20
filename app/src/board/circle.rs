@@ -303,6 +303,7 @@ pub fn Circle(
                 style:--align=align
                 style:--room=room
             >
+                <span class="glow" aria-hidden="true"></span>
                 <button
                     type="button"
                     class="token"
