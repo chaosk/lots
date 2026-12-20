@@ -461,6 +461,22 @@ fn describe(desk: Desk, id: Uuid) -> String {
     if board.marked == Some(id) {
         said.push("marked for execution".into());
     }
+    // In a pointing vote this page receives: the arrows at this seat.
+    if let Some(pointing) = &board.pointing {
+        let mine = desk.own_seat().get_untracked();
+        let arrows = pointing.arrows.iter().filter(|(_, at)| **at == id);
+        let (yours, others): (Vec<_>, Vec<_>) = arrows.partition(|(from, _)| Some(**from) == mine);
+        let count = yours.len() + others.len();
+        if count > 0 {
+            said.push(format!(
+                "{count} {}",
+                if count == 1 { "arrow" } else { "arrows" }
+            ));
+        }
+        if !yours.is_empty() {
+            said.push("your arrow".into());
+        }
+    }
     if board.hands.contains(&id) {
         said.push(match board.signs.get(&id) {
             Some(sign) => format!("hand up showing {}", sign.name().to_lowercase()),

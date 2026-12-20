@@ -541,6 +541,65 @@
       ]
     },
     {
+      "id": "purser",
+      "name": "Purser",
+      "team": "castaway",
+      "ability": "Each day, the storyteller may put your Weighed token on a player. Their vote counts twice.",
+      "reminders": [
+        "Weighed"
+      ],
+      "special": [
+        {
+          "type": "vote",
+          "name": "multiplier",
+          "value": 2
+        }
+      ]
+    },
+    {
+      "id": "wakekeeper",
+      "name": "Wakekeeper",
+      "team": "castaway",
+      "ability": "While you live, only players lost at sea vote for executions, and it costs them nothing.",
+      "special": [
+        {
+          "type": "vote",
+          "name": "dead-only"
+        }
+      ]
+    },
+    {
+      "id": "herald",
+      "name": "Herald",
+      "team": "castaway",
+      "ability": "Each day, the storyteller may hang your Flag on a player, for everyone to see.",
+      "reminders": [
+        "Flag"
+      ],
+      "special": [
+        {
+          "type": "reminder",
+          "name": "public"
+        }
+      ]
+    },
+    {
+      "id": "shadow",
+      "name": "Shadow",
+      "team": "castaway",
+      "ability": "Each night, put your Following token on a player. You wake when their character does.",
+      "reminders": [
+        "Following"
+      ],
+      "special": [
+        {
+          "type": "reminder",
+          "name": "takes-turn",
+          "value": "Following"
+        }
+      ]
+    },
+    {
       "id": "calmseas",
       "name": "Calm Seas",
       "team": "weather",
@@ -571,12 +630,88 @@
       ]
     },
     {
+      "id": "restlesssea",
+      "name": "Restless Sea",
+      "team": "weather",
+      "ability": "A player lost at sea who notes the Restless token on themselves may vote with up to two hands.",
+      "reminders": [
+        "Restless"
+      ],
+      "special": [
+        {
+          "type": "vote",
+          "name": "extra-hands",
+          "value": 2
+        }
+      ]
+    },
+    {
+      "id": "ghostlights",
+      "name": "Ghost Lights",
+      "team": "weather",
+      "ability": "Once per game, by day, everyone lost at sea gets their last vote back.",
+      "special": [
+        {
+          "type": "ability",
+          "name": "ghost-votes",
+          "time": "day"
+        }
+      ]
+    },
+    {
+      "id": "whiteout",
+      "name": "Whiteout",
+      "team": "weather",
+      "ability": "Nobody is shown their character. The storyteller tells each player only what they need.",
+      "special": [
+        {
+          "type": "selection",
+          "name": "characters-unknown"
+        }
+      ]
+    },
+    {
       "id": "springtide",
       "name": "Spring Tide",
       "team": "tide",
       "ability": "Every second night, two players are lost instead of one.",
       "otherNight": 8,
       "otherNightReminder": "Remember whether tonight is a spring tide."
+    },
+    {
+      "id": "darkmoon",
+      "name": "Dark Moon",
+      "team": "tide",
+      "ability": "Each night, the Wreckers may point at a player together. Only they see the arrows. A player with the Turned token points with them.",
+      "reminders": [
+        "Turned"
+      ],
+      "special": [
+        {
+          "type": "ability",
+          "name": "pointing",
+          "time": "night",
+          "global": "wrecker"
+        },
+        {
+          "type": "reminder",
+          "name": "replace-type",
+          "value": "wrecker"
+        }
+      ]
+    },
+    {
+      "id": "squall",
+      "name": "Squall",
+      "team": "tide",
+      "ability": "Once per day, everyone points at a player at the same moment.",
+      "special": [
+        {
+          "type": "ability",
+          "name": "pointing",
+          "time": "day"
+        }
+      ]
     }
   ]
 }

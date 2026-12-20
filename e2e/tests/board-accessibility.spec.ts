@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { addPlayers, addReminder, choose, circle, createSession, deal, EIGHT, member, nominate, sessionFor, seat, showTab, startTimer } from "./board";
+import { addPlayers, addReminder, choose, circle, createSession, deal, EIGHT, member, nominate, sessionFor, seat, showTab, sitDown, startTimer } from "./board";
 import { expect, expectAccessible, tabTo, test } from "./support";
 
 const SIZES = [
@@ -97,6 +97,48 @@ test.describe("at every size", () => {
     await page.getByRole("button", { name: "End game" }).click();
     await expect(page.getByRole("heading", { name: "In between games" })).toBeVisible();
     await check(page);
+  });
+
+  test("traits pass automated checks, and each takes two presses", async ({ page, address, guest }) => {
+    const code = await sessionFor(page, address);
+    const [ada] = await sitDown(page, code, guest, ["Ada"], EIGHT);
+    await showTab(page, "Mutators");
+    for (const name of ["Calm Seas", "Squall", "Ghost Lights"]) await page.getByRole("button", { name: new RegExp(`^${name} `) }).click();
+    await deal(page, { sends: true });
+    // Waiting to be sent out.
+    await check(page);
+    await page.getByRole("button", { name: "Send out characters" }).click();
+    await page.getByRole("button", { name: "Go to night" }).click();
+    await page.getByRole("button", { name: "Go to day" }).click();
+    await expect(page.getByRole("button", { name: "Go to night" })).toBeVisible();
+
+    // From the open tray: the token, and then what it does.
+    const left = page.getByRole("group", { name: "This game" });
+    const tray = page.getByRole("region", { name: "Mutators" });
+    if (!(await tray.isVisible())) await left.getByRole("button", { name: "Mutators", exact: true }).click();
+    await tray.getByRole("button", { name: "Squall, what it does" }).click();
+    await check(page);
+    await tray.getByRole("button", { name: "Start pointing" }).click();
+    await expect(page.locator(".pointing-vote")).toBeVisible();
+    // A player points with the keyboard, and hears where arrows are.
+    await seat(ada, "Bo").focus();
+    await ada.keyboard.press("Enter");
+    await expect(seat(ada, "Bo")).toHaveAttribute("aria-label", /1 arrow, your arrow/);
+    await expect(seat(page, "Bo")).toHaveAttribute("aria-label", /1 arrow/);
+    await check(ada);
+    await check(page);
+    await page.getByRole("button", { name: "End", exact: true }).click();
+
+    if (!(await tray.isVisible())) await left.getByRole("button", { name: "Mutators", exact: true }).click();
+    await tray.getByRole("button", { name: "Ghost Lights, what it does" }).click();
+    await expect(tray.getByRole("button", { name: "Give the dead their final votes back" })).toBeVisible();
+    await check(page);
+    await page.keyboard.press("Escape");
+
+    // The sign beside raising a hand.
+    await ada.getByRole("button", { name: /^Sign to show/ }).click();
+    await expect(ada.getByRole("list", { name: "Signs" })).toBeVisible();
+    await check(ada);
   });
 });
 

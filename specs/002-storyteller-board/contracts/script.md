@@ -37,7 +37,7 @@ Text limits match the rules pack schema and are at least as generous as the docu
 
 | Entry | Effect |
 |---|---|
-| `distribute-roles`, on a mutator | Allows chosen assignments |
+| `distribute-roles`, on a mutator | Allows chosen assignments. Assigning only puts characters on the board, and the storyteller sends them out ([feature 007](../../007-traits/spec.md)) |
 | `bag-disabled` | The character is never assigned. The storyteller gives it to a player once the first night has begun |
 | `replace-character`, of type `reveal` | Whoever has the character's first `remindersGlobal` token really is this character. The final reveal shows them as it, with the one they played as below. A token that is upside down doesn't count |
 | `grimoire`, of type `signal` | The storyteller can send whoever has the character a copy of the board at night ([feature 004](../../004-night-communication/spec.md), FR-019) |
@@ -45,8 +45,26 @@ Text limits match the rules pack schema and are at least as generous as the docu
 | `good-duplicate`, `evil-duplicate` | While the character is chosen, or the mutator is in play, several players can have the same good or evil character |
 | `gives-bluffs` (LOTS's own) | While the character is in play, as a mutator or dealt to someone, the storyteller has bluffs at any number of players: as many as the pack's size with the most. Everyone else learns of it only from a mutator, because who was dealt what is secret |
 
+Since [feature 007](../../007-traits/spec.md), these are supported too. Their options and import checks are in
+[its contract](../../007-traits/contracts/script.md).
+
+| Entry | Effect |
+|---|---|
+| `vote` / `hidden` | The storyteller can make a vote secret: only they see the hands and the count |
+| `vote` / `multiplier` | A seat with one of the character's tokens face up counts its vote `value` times |
+| `vote` / `extra-hands` | A dead player who notes one of its tokens on their own seat may raise up to `value` hands |
+| `vote` / `dead-only` | While its living holder has their ability, only the dead vote in executions, without spending their final vote |
+| `ability` / `ghost-votes` | The storyteller can give every dead player their final vote back |
+| `ability` / `pointing` | The storyteller can start a pointing vote, for everyone or for the team in `global` |
+| `reminder` / `public` | Everyone sees the character's tokens on the seats |
+| `reminder` / `replace-type` | A seat with one of its tokens counts as the team in `value`, in lists of a team's players |
+| `reminder` / `takes-turn` | A seat with its `value` token makes the character wake at that seat's character's step |
+| `selection` / `characters-unknown` (LOTS's own) | While the mutator is in play, players are sent no character and no side |
+
+A pack may also list `noAbility`: reminder token texts that take a character's ability away, as far as traits go.
+
 `setup: true` marks a character that changes the setup. The board points it out, and leaves the numbers to the
-storyteller. Every other `special` entry is kept
+storyteller. Every other `special` entry, `open-eyes` among them, is kept
 and reported as not supported yet.
 
 ## Pair rules

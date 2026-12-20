@@ -30,7 +30,7 @@ description: "Tasks for 007 traits"
   - `takes-turn` with and without `when`
   - `distribute-roles`, on a mutator
   - `noAbility` on the pack
-- [ ] T002 [P] (So far: the Bellringer's secret votes, and `noAbility`.) Add the same kinds of entries to the example pack `content/example/lighthouse.pack.json`, on our own characters, so the board can be tried by hand. Keep the characters that exist and their wording.
+- [X] T002 [P] (So far: the Bellringer's secret votes, and `noAbility`.) Add the same kinds of entries to the example pack `content/example/lighthouse.pack.json`, on our own characters, so the board can be tried by hand. Keep the characters that exist and their wording.
 
 ## Phase 2: Foundational
 
@@ -236,11 +236,11 @@ Comes before US11, which uses it.
 
 ## Phase 15: Polish
 
-- [ ] T052 [P] Document the new entries and `noAbility` in `specs/002-storyteller-board/contracts/script.md`, and point to [contracts/script.md](./contracts/script.md).
-- [ ] T053 [P] Update row 007 in `docs/roadmap.md`.
-- [ ] T054 Check SC-005: a secret vote, a pointing vote and each mutator action take two presses or fewer. Add `aria-label`s and keyboard access for the new buttons and arrows, and add the new controls to `e2e/tests/board-accessibility.spec.ts`.
-- [ ] T055 Run `cargo fmt --all`, both clippy commands from the plan, `cargo test --workspace`, and the full check `scripts/check`.
-- [ ] T056 Try the owner's private pack locally, without copying it into the repository. Its import report must list only `open-eyes` (SC-001).
+- [X] T052 [P] Document the new entries and `noAbility` in `specs/002-storyteller-board/contracts/script.md`, and point to [contracts/script.md](./contracts/script.md).
+- [X] T053 [P] Update row 007 in `docs/roadmap.md`.
+- [X] T054 Check SC-005: a secret vote, a pointing vote and each mutator action take two presses or fewer. Add `aria-label`s and keyboard access for the new buttons and arrows, and add the new controls to `e2e/tests/board-accessibility.spec.ts`.
+- [X] T055 Run `cargo fmt --all`, both clippy commands from the plan, `cargo test --workspace`, and the full check `scripts/check`.
+- [X] T056 Try the owner's private pack locally, without copying it into the repository. Its import report must list only `open-eyes` (SC-001).
 
 ## Dependencies
 

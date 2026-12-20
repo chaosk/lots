@@ -10,7 +10,7 @@ The goal is an app where new game rules are easy to add. Remote play comes first
 | 004 | Night communication | Building-block messages, replies, message history, sending a board copy | 003 |
 | 005 | Voice and video | Main circle, public locations, private chats, spectator listening, following a player, call-back signal, night audio | 003 |
 | 006 | Neighbour text | Private text only between adjacent seats, with a public animation. The text itself came with 003 | 003 |
-| 007 | Traits | Reusable special features that rules packs and scripts can switch on | 004, 005, 006 |
+| 007 | Traits | Reusable special features that rules packs and scripts can switch on: secret, weighted and dead-only votes, pointing votes, public tokens, chosen assignments sent out separately, characters kept from players | 004, 005, 006 |
 
 With 005, a group can play a full remote game without another app.
 
@@ -18,13 +18,18 @@ Behaviour for 003-007 is in [remote-play-notes.md](remote-play-notes.md).
 
 ## First traits (007)
 
-- Secret votes, vote multipliers, and returning spent final votes
-- Group votes that point at a player
+Delivered. The entries are listed in [the 007 contract](../specs/007-traits/contracts/script.md), and the example
+pack has a character for each.
+
+- Secret votes, vote multipliers, extra hands for the dead, votes only the dead take part in, and returning spent
+  final votes
+- Group votes that point at a player, for everyone or for one team
 - Replacing a player's character at the final reveal
-- Public reminder tokens. The storyteller board already handles duplicate characters and characters kept out of the draw
-- Extra preset phrases for storytellers, and preset player replies
-- Sending all players their current characters (`distribute-roles`). The storyteller board already uses
-  this feature to allow chosen assignments
+- Public reminder tokens, tokens that count a seat as another team, and tokens that wake a character at another's step
+- Chosen assignments that wait on the board until the storyteller sends them out (`distribute-roles`)
+- A mutator that keeps players from their characters (`characters-unknown`, LOTS's own)
+
+Extra preset phrases and player replies were dropped. Night peeking (`open-eyes`) stays postponed.
 
 ## Decided
 
