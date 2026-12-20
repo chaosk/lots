@@ -9,9 +9,10 @@ pub fn keep(bar: NodeRef<Div>) {
     #[cfg(feature = "hydrate")]
     {
         use leptos::wasm_bindgen::{JsCast, closure::Closure};
-        use leptos::web_sys::{Element, MutationObserver, MutationObserverInit};
+        use leptos::web_sys::{Element, MutationObserver, MutationObserverInit, MutationRecord};
 
-        let watching = StoredValue::new_local(None::<(MutationObserver, Closure<dyn FnMut()>)>);
+        type Refit = Closure<dyn FnMut(js_sys::Array)>;
+        let watching = StoredValue::new_local(None::<(MutationObserver, Refit)>);
         Effect::new(move |_| {
             let Some(bar) = bar.get() else {
                 return;
@@ -19,8 +20,20 @@ pub fn keep(bar: NodeRef<Div>) {
             let bar: Element = bar.unchecked_into();
             fit(&bar);
             let fitted = bar.clone();
-            // What is in it changes with the game; its own class isn't watched.
-            let refit = Closure::<dyn FnMut()>::new(move || fit(&fitted));
+            // What is in it changes with the game; its own class isn't watched. The
+            // timer ticks every second, always as wide.
+            let refit = Closure::<dyn FnMut(js_sys::Array)>::new(move |records: js_sys::Array| {
+                let ticks = |record: leptos::wasm_bindgen::JsValue| {
+                    let record: MutationRecord = record.unchecked_into();
+                    let target = record.target().and_then(|node| node.parent_element());
+                    record.type_() == "characterData"
+                        && target
+                            .is_some_and(|at| at.closest("[role=timer]").ok().flatten().is_some())
+                };
+                if !records.iter().all(ticks) {
+                    fit(&fitted);
+                }
+            });
             if let Ok(observer) = MutationObserver::new(refit.as_ref().unchecked_ref()) {
                 let options = MutationObserverInit::new();
                 options.set_child_list(true);

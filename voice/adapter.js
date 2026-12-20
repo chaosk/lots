@@ -71,6 +71,14 @@ async function openMicrophone(device) {
   };
 }
 
+/** The mean power of what a meter heard last, from 0 to 1. */
+function power(meter) {
+  meter.listener.getFloatTimeDomainData(meter.samples);
+  let sum = 0;
+  for (const one of meter.samples) sum += one * one;
+  return sum / meter.samples.length;
+}
+
 function closeMicrophone() {
   microphone.source?.disconnect();
   microphone.stream?.getTracks().forEach((track) => {
@@ -307,7 +315,9 @@ class Conversation {
     if (own) this.sound.gain.connect(source);
     const listener = new AnalyserNode(sounds(), { fftSize: 2048 });
     source.connect(listener);
-    const meter = { source, listener, level: 0 };
+    // Read many times a second, so it is made once.
+    const samples = new Float32Array(listener.fftSize);
+    const meter = { source, listener, samples, level: 0 };
     this.meters.set(who, meter);
     return meter;
   }
@@ -319,10 +329,7 @@ class Conversation {
     if (may && !context) sounds().resume().catch(() => {});
     const meter = may ? this.meter(who) : undefined;
     if (!meter || context.state !== "running") return 0.5;
-    const samples = new Float32Array(meter.listener.fftSize);
-    meter.listener.getFloatTimeDomainData(samples);
-    const power = samples.reduce((sum, one) => sum + one * one, 0) / samples.length;
-    const level = (10 * Math.log10(power + 1e-12) - QUIET) / (LOUD - QUIET);
+    const level = (10 * Math.log10(power(meter) + 1e-12) - QUIET) / (LOUD - QUIET);
     meter.level = Math.max(Math.min(level, 1), meter.level * 0.8, 0);
     return Math.round(meter.level * 20) / 20;
   }
@@ -332,10 +339,7 @@ class Conversation {
     if (!context || context.state !== "running") return null;
     const meter = this.meter(who);
     if (!meter) return null;
-    const samples = new Float32Array(meter.listener.fftSize);
-    meter.listener.getFloatTimeDomainData(samples);
-    const power = samples.reduce((sum, one) => sum + one * one, 0) / samples.length;
-    return Math.max(10 * Math.log10(power + 1e-12), -120);
+    return Math.max(10 * Math.log10(power(meter) + 1e-12), -120);
   }
 
   /** Levels and bits per second, from the browser's own counts. Only this page knows. */

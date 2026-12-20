@@ -155,7 +155,8 @@ pub fn TellerCamera(teller: Uuid) -> impl IntoView {
     let loud = voice.loudness(who);
     let pictures = has_pictures(desk);
     view! {
-        <span class="teller-disc" class:square=move || pictures.get() class:speaking=move || speaks.get() style:--loud=move || loud.get()>
+        <span class="glow" class:square=move || pictures.get() class:speaking=move || speaks.get() style:--loud=move || loud.get() aria-hidden="true"></span>
+        <span class="teller-disc" class:square=move || pictures.get() class:speaking=move || speaks.get()>
             {move || match shown.get() {
                 Shown::Own if pictures.get() => view! { <OwnPicture/> }.into_any(),
                 Shown::Theirs(who) if pictures.get() => view! { <Theirs who/> }.into_any(),
