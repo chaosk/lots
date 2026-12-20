@@ -6,7 +6,7 @@ Changes to the WebSocket of [003](../../003-remote-sessions/contracts/sessions.m
 
 A message with `to` of type `player` from a player is accepted only if `person` is beside them now. Otherwise the answer is `rejected`, to the sender only, with the reason "You can write only to the players beside you." It is not kept, and nobody gets a `chat` or a `passed` for it.
 
-Messages to `player` from a storyteller, and to `everyone` or `storytellers`, are unchanged.
+Messages to `player` from a storyteller, and to `everyone` or `teller`, are unchanged.
 
 ## Server to browser
 

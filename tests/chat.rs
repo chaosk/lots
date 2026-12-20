@@ -154,16 +154,18 @@ async fn players_write_to_everyone_to_storytellers_and_to_each_other() {
     let accepted = |told| assert!(matches!(told, Told::Accepted { .. }), "{told:?}");
     let refused = |told| assert!(matches!(told, Told::Rejected { .. }), "{told:?}");
     let with = |person| Talk::Player { person };
+    let ada_id = bo.public().storytellers[0].id;
+    let teller = Talk::Teller { person: ada_id };
     accepted(say_to(&mut bo, Talk::Everyone, "Hello all").await);
     accepted(say_to(&mut bo, with(cy_id), "Just us two").await);
-    accepted(say_to(&mut bo, Talk::Storytellers, "A question").await);
+    accepted(say_to(&mut bo, teller, "A question").await);
     accepted(say_to(&mut board, with(bo_id), "An answer").await);
     refused(say_to(&mut bo, with(eli_id), "Psst").await);
     refused(say_to(&mut bo, with(bo_id), "Psst").await);
     refused(say_to(&mut spectator, Talk::Everyone, "Psst").await);
-    refused(say_to(&mut spectator, Talk::Storytellers, "Psst").await);
+    refused(say_to(&mut spectator, teller, "Psst").await);
     refused(say_to(&mut spectator, with(bo_id), "Psst").await);
-    refused(say_to(&mut board, Talk::Storytellers, "Psst").await);
+    refused(say_to(&mut board, teller, "Psst").await);
     let between = Talk::Between {
         one: bo_id.min(cy_id),
         other: bo_id.max(cy_id),
@@ -186,8 +188,8 @@ async fn players_write_to_everyone_to_storytellers_and_to_each_other() {
     let own = [
         all.clone(),
         line(with(cy_id), "Bo", "Just us two"),
-        line(Talk::Storytellers, "Bo", "A question"),
-        line(Talk::Storytellers, "Ada", "An answer"),
+        line(teller, "Bo", "A question"),
+        line(teller, "Ada", "An answer"),
     ];
     assert_eq!(all_said(&bo), own);
     let asked = [
@@ -311,8 +313,64 @@ async fn players_write_only_to_those_beside_them() {
     while !bo.hears_nothing().await {}
     assert!(mentions(bo, "Hello neighbour"));
     // Storytellers and everyone are not limited.
-    accepted(say_to(bo, Talk::Storytellers, "A question").await);
+    let teller = Talk::Teller {
+        person: bo.public().storytellers[0].id,
+    };
+    accepted(say_to(bo, teller, "A question").await);
     accepted(say_to(fay, Talk::Everyone, "Hello all").await);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_storyteller_talks_with_each_person_alone() {
+    let app = TestApp::start().await;
+    let ada = app.signed_in("Ada").await;
+    let code = ada.start_session().await;
+    let mut board = ada.open(&code).await;
+    board.seat_players(5).await;
+    let (bo, bo_id) = app.member("Bo", "bo@example.com").await;
+    let mut bo = bo.open(&code).await;
+    bo.sit("P1").await;
+    let (oak, oak_id) = app.member("Oak", "oak@example.com").await;
+    let mut oak = oak.open(&code).await;
+    board.tell(Command::Invite { person: oak_id }).await;
+    oak.sees(|view| matches!(view, View::Spectator(view) if view.invited))
+        .await;
+    oak.tell(Command::AnswerInvitation { accept: true }).await;
+    bo.sees(|view| matches!(view, View::Player(view) if view.public.storytellers.len() == 2))
+        .await;
+    let ada_id = bo.public().storytellers.iter().find(|one| one.id != oak_id);
+    let ada_id = ada_id.expect("Ada still tells").id;
+
+    let accepted = |told| assert!(matches!(told, Told::Accepted { .. }), "{told:?}");
+    let refused = |told| assert!(matches!(told, Told::Rejected { .. }), "{told:?}");
+    accepted(say_to(&mut bo, Talk::Teller { person: ada_id }, "For Ada").await);
+    accepted(say_to(&mut bo, Talk::Teller { person: oak_id }, "For Oak").await);
+    accepted(say_to(&mut board, Talk::Teller { person: oak_id }, "Between us").await);
+    refused(say_to(&mut oak, Talk::Teller { person: oak_id }, "Myself").await);
+    for live in [&mut board, &mut bo, &mut oak] {
+        while !live.hears_nothing().await {}
+    }
+
+    let line = |talk, name: &str, text: &str| (talk, name.to_string(), text.to_string());
+    let ada_heard = [
+        line(Talk::Player { person: bo_id }, "Bo", "For Ada"),
+        line(Talk::Teller { person: oak_id }, "Ada", "Between us"),
+    ];
+    assert_eq!(all_said(&board), ada_heard);
+    let oak_heard = [
+        line(Talk::Player { person: bo_id }, "Bo", "For Oak"),
+        line(Talk::Teller { person: ada_id }, "Ada", "Between us"),
+    ];
+    assert_eq!(all_said(&oak), oak_heard);
+    let bo_heard = [
+        line(Talk::Teller { person: ada_id }, "Bo", "For Ada"),
+        line(Talk::Teller { person: oak_id }, "Bo", "For Oak"),
+    ];
+    assert_eq!(all_said(&bo), bo_heard);
+    // Whoever comes back has the same.
+    let mut again = ada.open(&code).await;
+    while !again.hears_nothing().await {}
+    assert_eq!(all_said(&again), ada_heard);
 }
 
 #[tokio::test(flavor = "multi_thread")]

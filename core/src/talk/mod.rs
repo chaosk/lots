@@ -2,6 +2,7 @@
 //! storytellers and players say to each other at night. See
 //! `specs/005-voice-and-video/data-model.md`.
 
+pub mod chat;
 mod rooms;
 
 use std::collections::{BTreeMap, BTreeSet};

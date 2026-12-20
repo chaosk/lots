@@ -9,6 +9,7 @@ use lots_core::view::View;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+pub use lots_core::talk::chat::{ONLY_BESIDE, Talk};
 pub use lots_core::{command, content, game, messages, part, session, talk, view};
 
 /// A rules pack to import. `text` is the file itself.
@@ -151,26 +152,6 @@ pub enum VoiceState {
     Elsewhere,
 }
 
-/// Who someone writes with, as they see it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "camelCase")]
-pub enum Talk {
-    /// Players and storytellers write, and spectators read along.
-    Everyone,
-    /// Spectators and storytellers. Players don't know about it.
-    Spectators,
-    /// One player with all storytellers, as that player sees it.
-    Storytellers,
-    /// For a player, another player. For a storyteller, any player, and the
-    /// other storytellers read it too.
-    Player { person: Uuid },
-    /// What two players write to each other, as storytellers read it. Nobody
-    /// writes here.
-    Between { one: Uuid, other: Uuid },
-    /// Storytellers among themselves. Nobody else knows that it is there.
-    Tellers,
-}
-
 /// Something to write.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NewMessage {
@@ -195,8 +176,6 @@ pub struct ChatMessage {
 }
 
 pub const CHAT_MAX: usize = 500;
-/// Why a player can't text another player (feature 006).
-pub const ONLY_BESIDE: &str = "You can write only to the players beside you.";
 /// How long everyone but storytellers sees a message.
 pub const CHAT_SHOWN_MS: i64 = 5 * 60_000;
 

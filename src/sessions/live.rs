@@ -18,7 +18,7 @@ use tokio::sync::{broadcast, mpsc, oneshot, watch};
 use tokio::time::MissedTickBehavior;
 use uuid::Uuid;
 
-use super::chat::{self, Channel, Note, Reader};
+use super::chat::{self, Note};
 use super::store::{self, Saved};
 use super::sweep;
 use super::voices::{Page, Voices};
@@ -26,6 +26,7 @@ use crate::accounts::devices;
 use crate::error::{Error, Result};
 use crate::serve::Web;
 use crate::voice::Report;
+use lots_types::sessions::talk::chat::{Channel, Reader};
 
 /// How often everyone's access is checked, in case a notice was missed.
 /// People lose access within five seconds.
