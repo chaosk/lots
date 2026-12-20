@@ -540,8 +540,10 @@ fn flight(a: Point, b: Point, middle: Point, edge: f64, size: (f64, f64)) -> Vec
         let u = 1.0 - t;
         let x = u * u * start.x + 2.0 * u * t * control.x + t * t * end.x;
         let y = u * u * start.y + 2.0 * u * t * control.y + t * t * end.y;
-        style.push((format!("--x{stop}"), from_middle(x, size.0)));
-        style.push((format!("--y{stop}"), from_middle(y, size.1)));
+        // Away from the middle, so that it moves by `translate` and the browser
+        // doesn't lay the page out again on each frame.
+        let away = format!("{:.1}px {:.1}px", x - size.0 / 2.0, y - size.1 / 2.0);
+        style.push((format!("--at{stop}"), away));
     }
     style
 }
