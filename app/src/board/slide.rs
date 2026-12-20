@@ -563,9 +563,33 @@ impl Moves<'_> {
         if let Some(rail) = self.found.rail.clone() {
             self.go(&rail, "translate", &across(by), "0px");
         }
+        // A copy that is still leaving starts again with the tabs, on their edge.
+        // Else it runs ahead of them when something beside the circle settles a
+        // moment after it closed.
+        let leaving = self.state.leaving.get(&Panel::Sheet).cloned();
+        if closed.is_none()
+            && let Some(copy) = leaving.filter(|copy| copy.is_connected())
+            && let Some(base) = copy
+                .style()
+                .get_property_value("left")
+                .ok()
+                .and_then(|left| left.trim_end_matches("px").parse::<f64>().ok())
+        {
+            self.go(
+                &copy,
+                "translate",
+                &across(from.right - base),
+                &across(now.right - base),
+            );
+        }
         // One that is smaller than the one before is in its place already. But one that
-        // opens while a larger one was still closing comes with the tabs.
-        let comes = by > 0.0 || self.last.sheet.is_none();
+        // opens while a larger one was still closing comes with the tabs, and so does
+        // one still on its way with them when they start again.
+        let on_its_way = matches!(
+            (self.drawn.sheet, self.now.sheet),
+            (Some(drawn), Some(now)) if (drawn.left - now.left).abs() > 0.5
+        );
+        let comes = by > 0.0 || self.last.sheet.is_none() || on_its_way;
         if let Some(sheet) = self.found.sheet.clone().filter(|_| comes) {
             self.go(&sheet, "translate", &across(by), "0px");
         }

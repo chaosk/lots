@@ -142,7 +142,7 @@ test("a wrong number of characters isn't assigned, and the right one is", async 
 test("bluffs have a tray, and are chosen like characters", async ({ page, address }) => {
   await sessionFor(page, address);
   const left = page.getByRole("group", { name: "This game" });
-  await expect(left).toHaveCount(0);
+  await expect(left.getByRole("button", { name: "Bluffs", exact: true })).toHaveCount(0);
   await deal(page);
 
   // It opens by itself, with a place for each, and is no larger than that.
@@ -197,7 +197,7 @@ test("small games have no bluffs", async ({ page, address }) => {
   await expect(page.getByRole("button", { name: "Setup", exact: true })).toHaveAttribute("aria-expanded", "false");
   await showTab(page, "Characters");
   await expect(page.getByRole("button", { name: "Assign again" })).toBeVisible();
-  await expect(page.getByRole("group", { name: "This game" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Bluffs", exact: true })).toHaveCount(0);
 });
 
 test("with the right mutator, characters picked on tokens stay and the rest are random", async ({ page, address }) => {

@@ -1068,7 +1068,7 @@ body:has(.board.revealing) { --ground: #0a0e1c; --card: #151b31; --line: #39426a
 .colors-red-green img.evil { filter: hue-rotate(32deg) saturate(1.15); }
 .colors-blue-yellow img:is(.good, .evil) { filter: hue-rotate(-28deg) saturate(1.1); }
 /* A seat nobody sits in. */
-.player.empty { background: color-mix(in srgb, var(--text) 72%, var(--ground)); }
+.player.empty { background: color-mix(in srgb, var(--text) 82%, var(--ground)); }
 /* Someone who isn't connected. */
 .player.away { outline: 2px dashed var(--evil); outline-offset: 2px; }
 /* A token that pressing does nothing to. */
