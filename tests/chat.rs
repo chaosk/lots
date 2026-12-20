@@ -28,7 +28,7 @@ async fn say_again(live: &mut Live, id: Uuid, to: Talk, text: &str) -> Told {
     live.send_text(&serde_json::to_string(&said).unwrap()).await;
     loop {
         match live.next().await.unwrap() {
-            Told::View { .. } | Told::Chat { .. } | Told::Passed { .. } => {}
+            Told::View { .. } | Told::Changes { .. } | Told::Chat { .. } | Told::Passed { .. } => {}
             answer => return answer,
         }
     }

@@ -8,11 +8,11 @@ use std::time::Duration;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos::web_sys::{CloseEvent, MessageEvent, WebSocket};
-use lots_types::ErrorCode;
 use lots_types::sessions::command::{Command, Warning};
 use lots_types::sessions::content::Content;
 use lots_types::sessions::view::View;
 use lots_types::sessions::{Asked, ChatMessage, NewMessage, Said, Talk, Told, VoiceSaid, closed};
+use lots_types::{ErrorCode, changes};
 use uuid::Uuid;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
@@ -166,6 +166,8 @@ struct Line {
     content: String,
     /// What to show once its files are here.
     next: Option<(String, View)>,
+    /// The last view on this connection, which the next changes are to.
+    last: Option<Last>,
     clock: Clock,
     /// Questions about the time on this connection, and when the last one was
     /// asked and whether it was answered.
@@ -174,6 +176,13 @@ struct Line {
     answered: bool,
     /// Connections that failed in a row.
     failures: u32,
+}
+
+struct Last {
+    number: u64,
+    view: serde_json::Value,
+    code: String,
+    content: String,
 }
 
 struct Socket {
@@ -324,6 +333,7 @@ impl Link {
         socket.set_onmessage(Some(message.as_ref().unchecked_ref()));
         socket.set_onclose(Some(close.as_ref().unchecked_ref()));
         self.line.try_update_value(|line| {
+            line.last = None;
             line.socket = Some(Socket {
                 socket,
                 _message: message,
@@ -396,23 +406,49 @@ impl Link {
     fn hear(self, told: Told) {
         match told {
             Told::View {
+                number,
                 now,
                 code,
                 content,
                 view,
-                ..
             } => {
-                // Before the first answer about the time, this has to do.
-                if self.line.with_value(|line| line.clock.ahead().is_none()) {
-                    self.ahead.set_value(now - js_sys::Date::now() as i64);
-                }
-                self.now.set(self.time());
-                self.follow_the_code(code);
-                let known = self.line.with_value(|line| line.content == content);
-                if known {
-                    self.show(view);
-                } else {
-                    self.fetch_content(content, view);
+                let last = serde_json::to_value(&view).ok().map(|value| Last {
+                    number,
+                    view: value,
+                    code: code.clone(),
+                    content: content.clone(),
+                });
+                self.line.update_value(|line| line.last = last);
+                self.see(now, code, content, view);
+            }
+            Told::Changes {
+                number,
+                now,
+                changes,
+            } => {
+                let next = self.line.try_update_value(|line| {
+                    let last = line.last.as_mut()?;
+                    let fits =
+                        last.number + 1 == number && changes::apply(&mut last.view, &changes);
+                    let view = fits.then(|| serde_json::from_value(last.view.clone()).ok());
+                    match view.flatten() {
+                        Some(view) => {
+                            last.number = number;
+                            Some((last.code.clone(), last.content.clone(), view))
+                        }
+                        None => {
+                            line.last = None;
+                            None
+                        }
+                    }
+                });
+                match next.flatten() {
+                    Some((code, content, view)) => self.see(now, code, content, view),
+                    // Whatever went wrong, a whole view comes after connecting again.
+                    None => {
+                        self.line.try_update_value(|line| line.socket.take());
+                        self.lost(0);
+                    }
                 }
             }
             Told::Chat { afresh, messages } => self.chat.update(|chat| {
@@ -475,6 +511,22 @@ impl Link {
     }
 
     /// The address stays right for whoever loads the page again.
+    /// Shows a view, once its files are here.
+    fn see(self, now: i64, code: String, content: String, view: View) {
+        // Before the first answer about the time, this has to do.
+        if self.line.with_value(|line| line.clock.ahead().is_none()) {
+            self.ahead.set_value(now - js_sys::Date::now() as i64);
+        }
+        self.now.set(self.time());
+        self.follow_the_code(code);
+        let known = self.line.with_value(|line| line.content == content);
+        if known {
+            self.show(view);
+        } else {
+            self.fetch_content(content, view);
+        }
+    }
+
     fn follow_the_code(self, code: String) {
         if self.code.get_untracked() == code {
             return;

@@ -37,6 +37,8 @@ pub struct Live {
     pub code: String,
     pub number: u64,
     pub content: String,
+    /// The newest view as it was sent, which changes are to.
+    value: serde_json::Value,
 }
 
 impl Browser {
@@ -130,6 +132,7 @@ impl Browser {
             said: VecDeque::new(),
             voices: VecDeque::new(),
             number: 0,
+            value: serde_json::Value::Null,
             content: String::new(),
         };
         live.view().await;
@@ -167,23 +170,39 @@ impl Live {
                 Some(Ok(Message::Text(text))) => {
                     let told: Told = serde_json::from_str(&text).unwrap();
                     self.heard.push(text.to_string());
-                    if let Told::View {
-                        number,
-                        content,
-                        code,
-                        view,
-                        ..
-                    } = &told
-                    {
-                        assert_eq!(*number, self.number + 1, "views are numbered one by one");
-                        self.number = *number;
-                        self.content.clone_from(content);
-                        self.code.clone_from(code);
-                        self.view = Some(view.clone());
-                        self.board = match view {
+                    let view = match &told {
+                        Told::View {
+                            number,
+                            content,
+                            code,
+                            view,
+                            ..
+                        } => {
+                            assert_eq!(*number, self.number + 1, "views are numbered one by one");
+                            self.content.clone_from(content);
+                            self.code.clone_from(code);
+                            self.value = serde_json::to_value(view).unwrap();
+                            Some((*number, view.clone()))
+                        }
+                        Told::Changes {
+                            number, changes, ..
+                        } => {
+                            assert_eq!(*number, self.number + 1, "changes are numbered too");
+                            assert!(!changes.is_empty(), "a change with nothing in it");
+                            let fits = lots_types::changes::apply(&mut self.value, changes);
+                            assert!(fits, "changes to another view");
+                            let view = serde_json::from_value(self.value.clone()).unwrap();
+                            Some((*number, view))
+                        }
+                        _ => None,
+                    };
+                    if let Some((number, view)) = view {
+                        self.number = number;
+                        self.board = match &view {
                             View::Storyteller(board) => *board.clone(),
                             _ => empty(),
                         };
+                        self.view = Some(view);
                     }
                     if matches!(told, Told::Voice { .. }) {
                         self.voices.push_back(told.clone());
@@ -302,6 +321,7 @@ impl Live {
             match self.next().await {
                 Ok(
                     Told::View { .. }
+                    | Told::Changes { .. }
                     | Told::Chat { .. }
                     | Told::Passed { .. }
                     | Told::Voice { .. },
