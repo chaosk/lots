@@ -323,6 +323,11 @@ pub fn follow(desk: Desk) {
             clicked.set_value(None);
         }
         let clicked = clicked.get_value();
+        if desk.shortcuts.get_untracked() && closes_settings(desk, &event, clicked.clone()) {
+            event.prevent_default();
+            desk.settings.set(None);
+            return;
+        }
         if desk.shortcuts.get_untracked() && !meant_for_something_else(&event, clicked) {
             // Not also pressing the button that has the keyboard.
             let bound = name_of(&event).is_some_and(|name| {
@@ -349,6 +354,35 @@ fn button_at(target: EventTarget) -> Option<Element> {
 
 /// Typing, the browser's own shortcuts, and open questions come first.
 fn meant_for_something_else(event: &KeyboardEvent, clicked: Option<Element>) -> bool {
+    typed_or_pressed(event, clicked)
+        || document()
+            .query_selector("dialog[open]")
+            .ok()
+            .flatten()
+            .is_some()
+}
+
+/// The key that opens the settings closes them again, when nothing is open over
+/// them.
+fn closes_settings(desk: Desk, event: &KeyboardEvent, clicked: Option<Element>) -> bool {
+    if desk.settings.with_untracked(Option::is_none) || typed_or_pressed(event, clicked) {
+        return false;
+    }
+    let open = document().query_selector_all("dialog[open]").ok();
+    let only_settings = open.is_some_and(|open| {
+        open.length() == 1
+            && open
+                .get(0)
+                .and_then(|dialog| dialog.dyn_into::<Element>().ok())
+                .and_then(|dialog| dialog.query_selector(".settings").ok().flatten())
+                .is_some()
+    });
+    let settings = untrack(|| key(desk, Action::Settings));
+    only_settings && name_of(event).is_some_and(|name| settings.as_deref() == Some(name.as_str()))
+}
+
+/// Typing, the browser's own shortcuts, and the keyboard on a button.
+fn typed_or_pressed(event: &KeyboardEvent, clicked: Option<Element>) -> bool {
     if event.default_prevented()
         || event.repeat()
         || event.is_composing()
@@ -372,7 +406,6 @@ fn meant_for_something_else(event: &KeyboardEvent, clicked: Option<Element>) -> 
     }
     let fields = "input:not([type=checkbox]), textarea, select, [contenteditable]";
     on_it.is_some_and(|target| found(target.closest(fields).ok().flatten()))
-        || found(document().query_selector("dialog[open]").ok().flatten())
 }
 
 fn press(desk: Desk, event: &KeyboardEvent) {
@@ -483,7 +516,7 @@ fn raise(desk: Desk, board: &Board) {
         Some(_) => Sign::Hand,
         None => desk.sign.get_untracked(),
     };
-    if untrack(|| desk.live()) && !untrack(|| desk.ended()) {
+    if untrack(|| desk.live()) {
         desk.send(Command::RaiseHand {
             raised,
             hands: None,

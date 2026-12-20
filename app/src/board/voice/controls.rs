@@ -45,13 +45,15 @@ pub fn Controls() -> impl IntoView {
                 aria-pressed=move || on.get().microphone.to_string()
                 aria-keyshortcuts=move || keys::hint(desk, Action::Microphone)
                 title=move || {
-                    if deaf.get() {
+                    if !voice.kept.with(|kept| kept.use_microphone) {
+                        "Your microphone is off in your settings".to_string()
+                    } else if deaf.get() {
                         "Turn your microphone on, and hear everyone again".to_string()
                     } else {
                         words("microphone", on.get().microphone)
                     }
                 }
-                disabled=move || !works.get()
+                disabled=move || !works.get() || !voice.kept.with(|kept| kept.use_microphone)
                 on:click=move |_| voice.toggle_microphone()
             >
                 {move || {
@@ -72,7 +74,9 @@ pub fn Controls() -> impl IntoView {
                 aria-pressed=move || on.get().camera.to_string()
                 aria-keyshortcuts=move || keys::hint(desk, Action::Camera)
                 title=move || {
-                    if !voice.kept.with(|kept| kept.pictures) {
+                    if !voice.kept.with(|kept| kept.use_camera) {
+                        "Your camera is off in your settings".to_string()
+                    } else if !voice.kept.with(|kept| kept.pictures) {
                         "Cameras at the seats are off in your settings".to_string()
                     } else if dark.get() {
                         "At night, nobody sees any camera in the circle".to_string()
@@ -81,7 +85,8 @@ pub fn Controls() -> impl IntoView {
                     }
                 }
                 disabled=move || {
-                    !works.get() || dark.get() || !voice.kept.with(|kept| kept.pictures)
+                    !works.get() || dark.get()
+                        || !voice.kept.with(|kept| kept.pictures && kept.use_camera)
                 }
                 on:click=move |_| voice.toggle_camera()
             >
@@ -198,6 +203,16 @@ pub fn Invite(
 }
 
 /// The same in a seat's details, and beside someone's name.
+/// Whether this person can ask whoever sits there to talk in private.
+pub fn may_ask(desk: Desk, seat: Uuid) -> bool {
+    let who = desk.link.seen.with(|seen| {
+        let talking = seen.as_ref()?.board.talking.as_ref()?;
+        let sitter = talking.people.iter().find(|one| one.seat == Some(seat))?;
+        (sitter.id != talking.you.id).then_some(sitter.id)
+    });
+    who.is_some_and(|who| may_speak(desk.kind()) && asking(desk, who, true).is_ok())
+}
+
 #[component]
 pub fn InviteFrom(#[prop(into)] who: Signal<Option<Uuid>>, plays: bool) -> impl IntoView {
     let desk: Desk = expect_context();

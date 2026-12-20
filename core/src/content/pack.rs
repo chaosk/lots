@@ -9,8 +9,8 @@ use super::fields::{self, Fields, Problems, check_whole};
 use super::ids;
 use super::presets::{self, Preset};
 use super::{
-    About, Counted, DeadVotes, PACK_BYTES, Problem, Side, Sides, Size, Team, TeamKind, Terms, Ties,
-    Votes,
+    About, Counted, DeadVotes, PACK_BYTES, PackReminder, Problem, Side, Sides, Size, Team,
+    TeamKind, Terms, Ties, Votes,
 };
 use crate::talk::{LOCATION_LONGEST, MOST_LOCATIONS};
 
@@ -26,6 +26,8 @@ pub struct Pack {
     pub(super) terms: Terms,
     pub(super) steps: Vec<Step>,
     pub(super) death_reminders: Vec<String>,
+    /// Reminder tokens of no character.
+    pub(super) reminders: Vec<PackReminder>,
     /// Reminder token texts that take a seat's ability away, for traits.
     pub(super) no_ability: Vec<String>,
     /// Where people can go to talk by day.
@@ -55,6 +57,80 @@ fn locations(file: &Fields, problems: &mut Problems) -> Vec<String> {
     names
 }
 
+/// Reminder tokens of no character: each its text, or the text with a picture
+/// and the side it stands for. Up to 20, each text once.
+fn reminders(file: &Fields, problems: &mut Problems) -> Vec<PackReminder> {
+    let Some(given) = file.get("reminders") else {
+        return Vec::new();
+    };
+    let Some(given) = given.as_array().filter(|all| all.len() <= 20) else {
+        problems.add(
+            "reminders",
+            "This must be a list of up to 20 reminder tokens.",
+        );
+        return Vec::new();
+    };
+    let mut all: Vec<PackReminder> = Vec::new();
+    for (at, one) in given.iter().enumerate() {
+        let path = format!("reminders[{at}]");
+        let (text, image, side) = match one {
+            Value::String(text) => (Some(text.as_str()), None, None),
+            Value::Object(fields) => (
+                fields.get("text").and_then(Value::as_str),
+                fields.get("image"),
+                fields.get("side"),
+            ),
+            _ => (None, None, None),
+        };
+        let text = text.map(str::trim).filter(|text| {
+            (1..=60).contains(&text.chars().count()) && !text.chars().any(char::is_control)
+        });
+        let Some(text) = text else {
+            problems.add(
+                path,
+                "This must be the token's text, up to 60 characters, or an object with \
+                 that as its \"text\".",
+            );
+            continue;
+        };
+        let image = match image {
+            None => None,
+            Some(Value::String(link))
+                if link.starts_with("https://") && link.chars().count() <= 500 =>
+            {
+                Some(link.clone())
+            }
+            Some(_) => {
+                problems.add(
+                    format!("{path}.image"),
+                    "This must be a link that starts with https://, no longer than 500 \
+                     characters.",
+                );
+                None
+            }
+        };
+        let side = match side.and_then(Value::as_str) {
+            None if side.is_none() => None,
+            Some("good") => Some(Side::Good),
+            Some("evil") => Some(Side::Evil),
+            _ => {
+                problems.add(format!("{path}.side"), "This must be \"good\" or \"evil\".");
+                None
+            }
+        };
+        if all.iter().any(|before| before.text == text) {
+            problems.add(path, "Each reminder token needs a text of its own.");
+            continue;
+        }
+        all.push(PackReminder {
+            text: text.to_string(),
+            image,
+            side,
+        });
+    }
+    all
+}
+
 /// A night step that isn't a character's.
 #[derive(Debug)]
 pub(super) struct Step {
@@ -65,7 +141,7 @@ pub(super) struct Step {
     pub other: Option<f64>,
 }
 
-const KNOWN: [&str; 17] = [
+const KNOWN: [&str; 18] = [
     "format",
     "formatVersion",
     "name",
@@ -79,6 +155,7 @@ const KNOWN: [&str; 17] = [
     "terms",
     "nightSteps",
     "deathReminders",
+    "reminders",
     "noAbility",
     "locations",
     "footnote",
@@ -123,6 +200,7 @@ impl Pack {
         let terms = terms(&file, &mut problems);
         let steps = steps(&file, &mut problems);
         let death_reminders = file.texts("deathReminders", 20, 60, &mut problems);
+        let reminders = reminders(&file, &mut problems);
         let no_ability = file.texts("noAbility", 20, 60, &mut problems);
         let locations = locations(&file, &mut problems);
         let footnote = file.text("footnote", 200, &mut problems);
@@ -156,6 +234,7 @@ impl Pack {
                 terms,
                 steps,
                 death_reminders,
+                reminders,
                 no_ability,
                 locations,
                 footnote: footnote.filter(|text| !text.is_empty()),

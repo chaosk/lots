@@ -33,7 +33,7 @@ use kept::Kept;
 type Told = Closure<dyn FnMut(String)>;
 
 pub use asks::Asks;
-pub use controls::{Controls, Invite, InviteFrom};
+pub use controls::{Controls, Invite, InviteFrom, may_ask};
 pub use devices::Check;
 pub use gallery::Gallery;
 pub use numbers::Numbers;
@@ -254,6 +254,9 @@ pub struct Voice {
     checking: RwSignal<Option<On>>,
     /// Whether the settings show the microphone and camera, which opens both.
     previewing: RwSignal<bool>,
+    /// The most lines and pictures a second the camera can do, once it is open and
+    /// where the browser says.
+    can: RwSignal<Option<(u32, u32)>>,
     /// What this browser remembers.
     kept: RwSignal<Kept>,
     /// Their own line in the list of those who may speak.
@@ -298,6 +301,7 @@ impl Voice {
             notes: StoredValue::new(0),
             refusal: RwSignal::new(None),
             level: RwSignal::new(0.0),
+            can: RwSignal::new(None),
             devices: RwSignal::new(Vec::new()),
             checking: RwSignal::new(None),
             previewing: RwSignal::new(false),
@@ -507,9 +511,17 @@ impl Voice {
     /// isn't meant for them.
     fn follow_the_person(self) {
         let (night, me, private) = (self.night(), self.me, self.private);
-        // Without cameras at the seats, nobody sees this person's either.
+        // Without cameras at the seats, nobody sees this person's either. What this
+        // browser may not use is off.
         Effect::new(move |_| {
-            if !self.kept.with(|kept| kept.pictures) {
+            if !self.kept.with(|kept| kept.use_microphone) {
+                self.on.update(|on| on.microphone = false);
+                self.on_aside.update(|on| on.microphone = false);
+                self.said_muted.update(|said| *said = (true, true));
+            }
+        });
+        Effect::new(move |_| {
+            if !self.kept.with(|kept| kept.pictures && kept.use_camera) {
                 self.on.update(|on| on.camera = false);
                 self.on_aside.update(|on| on.camera = false);
             }
@@ -633,7 +645,8 @@ impl Voice {
         // A camera that nobody should see is closed, also while it is night.
         let camera = Memo::new(move |_| {
             let (here, aside) = showing.get();
-            let previewing = self.previewing.get() && self.kept.with(|kept| kept.pictures);
+            let previewing =
+                self.previewing.get() && self.kept.with(|kept| kept.pictures && kept.use_camera);
             here || aside || previewing || self.checking.get().is_some_and(|on| on.camera)
         });
         Effect::new(move |_| {
@@ -646,7 +659,8 @@ impl Voice {
         // moment and changes how headphones sound.
         let microphone = Memo::new(move |_| {
             let on = self.on.get().microphone || self.on_aside.get().microphone;
-            on || self.previewing.get() || self.checking.get().is_some_and(|on| on.microphone)
+            let previewing = self.previewing.get() && self.kept.with(|kept| kept.use_microphone);
+            on || previewing || self.checking.get().is_some_and(|on| on.microphone)
         });
         Effect::new(move |_| {
             let wanted = microphone.get();
@@ -727,6 +741,9 @@ impl Voice {
                     }
                 }
                 Ok(()) => {
+                    if camera {
+                        self.can.set(adapter::camera_can());
+                    }
                     if !camera {
                         adapter::measure(
                             self.checking.get_untracked().is_some()
@@ -984,7 +1001,7 @@ impl Voice {
 
     pub fn toggle_microphone(self) {
         let on = !self.current().get_untracked().microphone;
-        if !self.is_usable() {
+        if !self.is_usable() || !self.allows(false) {
             return;
         }
         // Whoever speaks hears the others too.
@@ -1025,8 +1042,9 @@ impl Voice {
         let kept = self.kept.get_untracked();
         let private = self.private.get_untracked();
         let deaf = kept.deaf;
-        let microphone = kept.microphone_on && kept.checked && !deaf && !private;
-        let camera = kept.camera_on && kept.looked && kept.pictures;
+        let microphone =
+            kept.microphone_on && kept.checked && kept.use_microphone && !deaf && !private;
+        let camera = kept.camera_on && kept.looked && kept.pictures && kept.use_camera;
         self.deaf.set(deaf);
         self.on.set(On { microphone, camera });
         self.said_muted.update(|said| said.0 = !microphone);
@@ -1065,7 +1083,7 @@ impl Voice {
         self.before_deaf.set_value(None);
         let same =
             before.is_some_and(|(private, was)| was && private == self.private.get_untracked());
-        if same && self.is_usable() {
+        if same && self.is_usable() && self.allows(false) {
             self.current().update(|now| now.microphone = true);
             self.say_muted(false);
             self.keep(|kept| kept.microphone_on = true);
@@ -1073,7 +1091,7 @@ impl Voice {
     }
 
     pub fn toggle_camera(self) {
-        if !self.kept.with_untracked(|kept| kept.pictures) {
+        if !self.kept.with_untracked(|kept| kept.pictures) || !self.allows(true) {
             return;
         }
         let on = !self.current().get_untracked().camera;
@@ -1091,6 +1109,29 @@ impl Voice {
             });
         }
         self.turn_camera(on);
+    }
+
+    /// Lets this browser use the microphone or the camera, or not at all. Off,
+    /// it is off at once, everywhere.
+    pub fn allow(self, camera: bool, allowed: bool) {
+        self.kept.update(|kept| {
+            if camera {
+                kept.use_camera = allowed;
+            } else {
+                kept.use_microphone = allowed;
+            }
+        });
+        self.kept.with_untracked(Kept::write);
+    }
+
+    fn allows(self, camera: bool) -> bool {
+        self.kept.with_untracked(|kept| {
+            if camera {
+                kept.use_camera
+            } else {
+                kept.use_microphone
+            }
+        })
     }
 
     fn turn_camera(self, on: bool) {

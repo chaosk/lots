@@ -25,6 +25,7 @@ mod kept_open;
 mod keys;
 mod lid;
 mod link;
+mod look;
 mod motion;
 mod mutators;
 mod night;
@@ -130,6 +131,7 @@ fn Board(link: Link, voice: Voice, kind: Signal<Kind>) -> impl IntoView {
     provide_context(Slides::new());
     provide_context(seat::Phone::watch());
     keys::follow(desk);
+    seat::follow_offers(desk);
     sounds::follow_votes(desk);
     // The controls are for setting up. Once the game starts, they make way.
     let phase = desk.phase();
@@ -164,11 +166,19 @@ fn Board(link: Link, voice: Voice, kind: Signal<Kind>) -> impl IntoView {
         }
     };
     view! {
-        <Title text=move || format!("{} · LOTS", title())/>
+        <Title text=move || crate::titled(&title())/>
         <div
             class="board"
-            style:--seat=move || format!("{:.1}px", desk.token.get())
+            style:--seat=move || format!("{:.1}px", desk.teller_size())
             class:night=desk.night()
+            class:no-hints=move || !desk.key_hints.get()
+            class:colors-red-green=move || desk.look.with(|look| look.colors == look::Colors::RedGreen)
+            class:colors-blue-yellow=move || {
+                desk.look.with(|look| look.colors == look::Colors::BlueYellow)
+            }
+            style:--reminder-scale=move || {
+                format!("{:.2}", look::Look::scale(desk.look.with(|look| look.reminders)))
+            }
             class:day=move || matches!(phase.get(), Phase::Day { .. })
             class:revealing=revealing
             class:naming=move || desk.letters.writing.naming.get().is_some()
@@ -195,7 +205,6 @@ fn Board(link: Link, voice: Voice, kind: Signal<Kind>) -> impl IntoView {
 fn Table() -> impl IntoView {
     let desk: Desk = expect_context();
     let locked = move || !desk.live();
-    let ended = Memo::new(move |_| desk.ended());
     let picking = Memo::new(move |_| desk.picks());
     let pickable = motion::linger(Signal::derive(move || picking.get().is_some()));
     let picked = motion::last(move || picking.get());
@@ -241,9 +250,7 @@ fn Table() -> impl IntoView {
         <Bar>
             <Show when=move || !revealing.get() fallback=|| view! { <reveal::Steps/> }>
                 <PhaseBar/>
-                <Show when=move || !ended.get()>
-                    <timer::Timer/>
-                </Show>
+                <timer::Timer/>
             </Show>
         </Bar>
         <Show when=move || shown.get()>
@@ -469,7 +476,10 @@ fn PhaseBar() -> impl IntoView {
                     // The board stays until characters are assigned again, or it is cleared.
                     <button
                         type="button"
-                        on:click=move |_| {
+                        on:click=move |event| {
+                            // Pressing beside the picker puts it away, and this is
+                            // beside it.
+                            event.stop_propagation();
                             desk.again.set(true);
                             desk.show(Tab::Characters);
                             desk.picking.set(Some(Picking::Characters));

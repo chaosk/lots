@@ -13,6 +13,7 @@ use crate::board::art::{Icon, Small};
 use crate::board::desk::Desk;
 use crate::board::dialogs::listed;
 use crate::board::seen::Kind;
+use crate::board::sounds;
 
 /// Someone's name, or what stands for it once they have left.
 pub fn name(talking: &Talking, who: Uuid) -> String {
@@ -41,6 +42,20 @@ pub fn Asks() -> impl IntoView {
         let now = count.get();
         if before.is_some_and(|before| now > before) {
             desk.sheets.voices.set(true);
+            sounds::play(sounds::Sound::Asked);
+        }
+        now
+    });
+    // Going into a chat away from the circle, and back, is heard.
+    let at = voice.part(|talking| talking.you.at);
+    Effect::new(move |before: Option<Option<Uuid>>| {
+        let now = at.get();
+        match before {
+            Some(before) if before != now && now.is_some() => {
+                sounds::play(sounds::Sound::Enter);
+            }
+            Some(Some(_)) if now.is_none() => sounds::play(sounds::Sound::Leave),
+            _ => {}
         }
         now
     });
@@ -207,13 +222,18 @@ fn Own() -> impl IntoView {
 }
 
 /// Why a microphone or camera didn't open, and what to do about it.
-pub fn explain(camera: bool, refusal: Refusal) -> &'static str {
-    match (camera, refusal) {
+pub fn explain(camera: bool, refusal: Refusal) -> String {
+    let name = crate::site_name();
+    let said = match (camera, refusal) {
         (false, Refusal::Denied) => {
-            "Your browser doesn't let LOTS use the microphone. Allow it beside the address, then try again."
+            return format!(
+                "Your browser doesn't let {name} use the microphone. Allow it beside the address, then try again."
+            );
         }
         (true, Refusal::Denied) => {
-            "Your browser doesn't let LOTS use the camera. Allow it beside the address, then try again."
+            return format!(
+                "Your browser doesn't let {name} use the camera. Allow it beside the address, then try again."
+            );
         }
         (false, Refusal::NotFound) => "No microphone was found.",
         (true, Refusal::NotFound) => "No camera was found.",
@@ -221,7 +241,8 @@ pub fn explain(camera: bool, refusal: Refusal) -> &'static str {
         (true, Refusal::Busy) => "Something else is using the camera.",
         (false, Refusal::Impossible) => "This browser can't use a microphone here.",
         (true, Refusal::Impossible) => "This browser can't use a camera here.",
-    }
+    };
+    said.into()
 }
 
 /// What has just happened, or what is wrong.

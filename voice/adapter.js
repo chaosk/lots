@@ -637,6 +637,17 @@ window.lotsVoice = {
   closeMicrophone,
   openCamera,
   closeCamera,
+
+  /**
+   * The most the open camera can do, as lines and pictures a second, where the
+   * browser says. Lines are the shorter side, whichever way it is turned.
+   */
+  cameraCan() {
+    const can = camera?.getVideoTracks()[0]?.getCapabilities?.();
+    const lines = Math.min(can?.width?.max ?? Infinity, can?.height?.max ?? Infinity);
+    const rate = can?.frameRate?.max;
+    return JSON.stringify(Number.isFinite(lines) && rate ? [lines, rate] : null);
+  },
   frame,
   unframe,
 

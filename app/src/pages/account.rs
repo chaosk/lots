@@ -14,7 +14,7 @@ use crate::{DiscordSetUp, Person, api};
 pub fn AccountPage() -> impl IntoView {
     view! {
         <ForMembers>
-            <Title text="Your account · LOTS"/>
+            <Title text=crate::titled("Your account")/>
             <div class="stack">
                 <h1>"Your account"</h1>
                 <ReturnTrouble/>

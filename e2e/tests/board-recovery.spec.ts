@@ -119,9 +119,11 @@ test("the end is revealed one by one, and can be called off", async ({ page, add
   await expect(page.getByRole("region", { name: "The circle" })).toContainText("Good");
   await expect(page.getByText("has won")).toBeVisible();
   await expect(page.getByRole("button", { name: /^(End game|Votes|Go to day)$/ })).toHaveText(["Votes"]);
-  await expect(page.getByRole("button", { name: "Timer", exact: true })).toHaveCount(0);
+  // The timer stays, for talking it over after.
+  await expect(page.getByRole("button", { name: "Timer", exact: true })).toBeVisible();
   await seat(page, "Bo").click();
-  await expect(seat(page, "Bo")).toHaveAttribute("aria-pressed", "true");
+  // With nothing left to change, the seat isn't even taken up.
+  await expect(seat(page, "Bo")).toHaveAttribute("aria-pressed", "false");
   await expect(page.getByRole("button", { name: /^Mark dead/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Change character" })).toHaveCount(0);
   await page.keyboard.press("Escape");

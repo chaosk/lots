@@ -210,6 +210,8 @@ pub struct Preferences {
     /// A list of bluffs to note, for players.
     pub show_bluffs: bool,
     pub hotkeys: bool,
+    /// Whether buttons show their keys, while hotkeys are on.
+    pub key_hints: bool,
     /// Keys chosen instead of the usual ones, by shortcut. None switches one off.
     pub keys: std::collections::BTreeMap<String, Option<String>>,
 }
@@ -221,6 +223,7 @@ impl Default for Preferences {
             duplicate_reminders: false,
             show_bluffs: false,
             hotkeys: true,
+            key_hints: true,
             keys: std::collections::BTreeMap::new(),
         }
     }

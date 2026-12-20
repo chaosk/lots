@@ -308,40 +308,129 @@ pub fn squeeze(letters: f64) -> f64 {
     (8.0 / letters).clamp(0.72, 1.0)
 }
 
+/// How much of the arc a name that keeps its size may take: about 165 degrees,
+/// most of the lower half.
+const STEADY_ARC: f64 = 115.0;
+
 /// Words along the bottom edge of a round token, as large as fits. They keep to
-/// the lower third of the rim, so a long name doesn't climb up the sides.
+/// the lower third of the rim, so a long name doesn't climb up the sides; or,
+/// `steady`, they keep their size and a long name goes further round, up to most
+/// of the lower half.
 #[component]
-pub fn Curved(#[prop(into)] text: Signal<String>, largest: f64) -> impl IntoView {
+pub fn Curved(
+    #[prop(into)] text: Signal<String>,
+    largest: f64,
+    #[prop(optional)] steady: bool,
+) -> impl IntoView {
     let arc = format!("arc-{}", ARCS.fetch_add(1, Ordering::Relaxed));
-    // Capitals in this face, with their spacing, are about 0.8 as wide as they are
-    // high. A long name takes more
-    // of the rim, and smaller letters, but never narrower ones: squeezed along a
-    // curve they look broken.
-    let fit = move || {
-        let letters = text.with(|text| text.chars().count().max(1)) as f64;
-        let size = (arc_for(letters) / (0.8 * letters)).min(largest);
-        // Past eight letters only the gaps between them give, so that the name
-        // ends where it should whatever the face.
-        let length = (letters > 8.0).then(|| format!("{:.1}", 0.8 * letters * size));
-        (format!("{size:.1}"), length)
+    let letters = move || text.with(|text| text.chars().count().max(1)) as f64;
+    let room = move |letters: f64| {
+        if steady { STEADY_ARC } else { arc_for(letters) }
     };
-    let fit = Memo::new(move |_| fit());
+    // Until the browser has measured them, a guess: capitals in this face, with
+    // their spacing, are about 0.8 as wide as they are high, and other letters
+    // about 0.55.
+    let wide = if steady { 0.55 } else { 0.8 };
+    let guess = move || (room(letters()) / (wide * letters())).min(largest);
+    // Then as large as the name, drawn as it is, fits: the letters keep their own
+    // spacing, as squeezed or spread apart along a curve they look broken.
+    let measured = RwSignal::new(None::<(String, f64)>);
+    let size = move || {
+        let now = text.with(|text| {
+            let measured = measured.get()?;
+            (measured.0 == *text).then_some(measured.1)
+        });
+        format!("{:.1}", now.unwrap_or_else(guess))
+    };
+    let node = NodeRef::<leptos::svg::Text>::new();
+    #[cfg(feature = "hydrate")]
+    measure(node, text, largest, measured, room);
     view! {
         <svg class="arc" viewBox="0 0 100 100" aria-hidden="true">
             <path id=arc.clone() d="M10 50A40 40 0 0 0 90 50" fill="none"/>
-            <text font-size=move || fit.get().0>
-                <textPath
-                    href=format!("#{arc}")
-                    startOffset="50%"
-                    text-anchor="middle"
-                    textLength=move || fit.get().1
-                    lengthAdjust="spacing"
-                >
+            <text font-size=size node_ref=node>
+                <textPath href=format!("#{arc}") startOffset="50%" text-anchor="middle">
                     {move || text.get()}
                 </textPath>
             </text>
         </svg>
     }
+}
+
+/// Measures the name as drawn, once it shows and again once the fonts are in,
+/// and sizes it so that it takes as much of the rim as it may.
+#[cfg(feature = "hydrate")]
+fn measure(
+    node: NodeRef<leptos::svg::Text>,
+    text: Signal<String>,
+    largest: f64,
+    measured: RwSignal<Option<(String, f64)>>,
+    room: impl Fn(f64) -> f64 + Copy + Send + Sync + 'static,
+) {
+    use wasm_bindgen::JsCast;
+    use web_sys::SvgTextContentElement;
+
+    // Whether it is done: measured, or gone. A token that isn't showing has no
+    // length yet.
+    let once = move || -> bool {
+        let (Some(name), Some(element)) = (text.try_get_untracked(), node.try_get_untracked())
+        else {
+            return true;
+        };
+        let Some(element) = element else {
+            return false;
+        };
+        let Ok(element) = element.dyn_into::<SvgTextContentElement>() else {
+            return false;
+        };
+        let size: f64 = element
+            .get_attribute("font-size")
+            .and_then(|size| size.parse().ok())
+            .unwrap_or(largest);
+        let length = f64::from(element.get_computed_text_length());
+        if length <= 0.0 || size <= 0.0 {
+            return false;
+        }
+        let letters = name.chars().count().max(1) as f64;
+        let fits = (size * room(letters) / length).min(largest);
+        measured.try_set(Some((name, fits)));
+        true
+    };
+    Effect::new(move |_| {
+        text.track();
+        if node.get().is_none() {
+            return;
+        }
+        // After it is drawn; a few more tries while it is hidden, then again
+        // once the fonts have come, as they change how wide it is.
+        leptos::task::spawn_local(async move {
+            for _ in 0..20 {
+                a_moment().await;
+                if once() {
+                    break;
+                }
+            }
+            if let Some(fonts) = web_sys::window()
+                .and_then(|window| window.document())
+                .map(|document| document.fonts())
+                && let Ok(ready) = fonts.ready()
+            {
+                let _ = wasm_bindgen_futures::JsFuture::from(ready).await;
+                once();
+            }
+        });
+    });
+}
+
+/// Waits for the next frame, or a moment.
+#[cfg(feature = "hydrate")]
+async fn a_moment() {
+    let promise = js_sys::Promise::new(&mut |resolve, _| {
+        if let Some(window) = web_sys::window() {
+            let _ = window.set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, 100);
+        }
+    });
+    let _ = wasm_bindgen_futures::JsFuture::from(promise).await;
 }
 
 /// A leaf on the edge of a token, for something about its character.

@@ -43,9 +43,9 @@ pub fn Pace() -> impl IntoView {
     };
     view! {
         <section>
-            <h3>"Votes that you run as a storyteller"</h3>
-            <div class="pairs">
-                <label class="speed">
+            <h3 class="heading">"Votes that you run"</h3>
+            <div class="group">
+                <label class="setting speed">
                     <span>"Speed of the pointer"</span>
                     <input
                         type="range"
@@ -59,12 +59,12 @@ pub fn Pace() -> impl IntoView {
                     />
                     <output>{move || each_player(speed())}</output>
                 </label>
-                <label class="check">
+                <label class="setting">
+                    <span>"Count down from 3 first"</span>
                     <Check
                         checked=Signal::derive(move || pace.get().countdown)
                         change=move |countdown| change(&|pace| pace.countdown = countdown)
                     />
-                    <span>"Count down from 3 first"</span>
                 </label>
             </div>
             <Trouble task/>

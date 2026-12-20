@@ -2,7 +2,7 @@
 
 mod support;
 
-use lots_core::command::{Command, Rejection};
+use lots_core::command::{Command, Rejection, Says};
 use lots_core::game::Phase;
 use support::{Table, custom, label};
 
@@ -34,6 +34,39 @@ fn phases_follow_each_other() {
         table.tell(Command::Advance);
         assert_eq!(table.board().phase, phase);
     }
+}
+
+/// A pack's own tokens belong to no character, and only those it lists are there.
+#[test]
+fn the_pack_has_reminders_of_its_own() {
+    let mut table = table();
+    let seat = table.id("P2");
+    let pack = |text: &str| Command::AddReminder {
+        seat,
+        says: Says::Pack {
+            reminder: text.into(),
+        },
+        cause: false,
+        duplicates: false,
+    };
+    table.tell(pack("Sweet"));
+    table.tell(pack("Sour"));
+    let reminders = table.seat("P2").reminders;
+    let says: Vec<_> = reminders.iter().map(|one| one.says.clone()).collect();
+    let sweet = Says::Pack {
+        reminder: "Sweet".into(),
+    };
+    assert_eq!(says[0], sweet);
+    assert_eq!(table.rejected(pack("Bitter")), Rejection::NoSuchLabel);
+    // Their words are the pack's.
+    let rewrite = Command::RewriteReminder {
+        reminder: reminders[0].id,
+        text: "Bitter".into(),
+    };
+    assert_eq!(table.rejected(rewrite), Rejection::NotYourWords);
+    // Saved, they read back as they were.
+    let saved = serde_json::to_string(&sweet).unwrap();
+    assert_eq!(serde_json::from_str::<Says>(&saved).unwrap(), sweet);
 }
 
 #[test]

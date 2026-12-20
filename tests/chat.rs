@@ -450,6 +450,7 @@ async fn preferences_stay_with_the_account() {
         duplicate_reminders: true,
         show_bluffs: true,
         hotkeys: false,
+        key_hints: false,
         keys: [("hand".to_string(), Some("H".to_string()))].into(),
     };
     assert_eq!(ada.patch(path, &chosen).await.status(), 200);

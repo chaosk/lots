@@ -206,7 +206,7 @@ fn Characters(seat: Uuid) -> impl IntoView {
         let either = team.is_some_and(|team| team.kind == TeamKind::Traveller);
         let tiles = characters.into_iter().map(&tile).collect_view();
         view! {
-            <ul class="tiles" class:either=either aria-label=name style:--team=color>
+            <ul class="tiles" class:either=either aria-label=name style:--team=super::look::tint(color)>
                 {tiles}
             </ul>
         }

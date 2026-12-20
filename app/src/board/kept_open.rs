@@ -19,6 +19,8 @@ struct Open {
     voices: bool,
     texts: bool,
     history: bool,
+    /// Another game is being set up over one that has ended.
+    again: bool,
 }
 
 thread_local! {
@@ -58,6 +60,7 @@ pub fn keep(desk: Desk) -> bool {
         sheets.voices.set(open.voices);
         sheets.texts.set(open.texts);
         desk.history.set(open.history);
+        desk.again.set(open.again);
     }
     Effect::new(move |_| {
         let sheets = desk.sheets;
@@ -71,6 +74,7 @@ pub fn keep(desk: Desk) -> bool {
             voices: sheets.voices.get(),
             texts: sheets.texts.get(),
             history: desk.history.get(),
+            again: desk.again.get(),
         };
         if let (Some(storage), Ok(open)) = (storage(), serde_json::to_string(&open)) {
             let _ = storage.set_item(&key(), &open);

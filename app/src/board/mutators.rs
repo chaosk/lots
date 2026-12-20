@@ -11,23 +11,53 @@ use super::faces::Picture;
 pub fn Mutators() -> impl IntoView {
     let desk: Desk = expect_context();
     let none = desk.teams(TeamKind::Mutator).is_empty();
+    let query = RwSignal::new(String::new());
     view! {
         <h2>{desk.terms().mutators().to_string()}</h2>
         {none.then(|| view! { <p class="note">"This script and rules pack have none."</p> })}
-        <MutatorPicker/>
+        {(!none)
+            .then(|| {
+                view! {
+                    <input
+                        type="search"
+                        class="find"
+                        placeholder="Search"
+                        aria-label=format!("Search {}", desk.terms().mutators().to_lowercase())
+                        autocomplete="off"
+                        prop:value=move || query.get()
+                        on:input=move |event| query.set(event_target_value(&event))
+                    />
+                }
+            })}
+        <MutatorPicker query/>
     }
 }
 
-/// Mutators by type. They can come and go at any time.
+/// Mutators by type, narrowed down to those whose name or ability has what is
+/// searched for. They can come and go at any time.
 #[component]
-pub fn MutatorPicker() -> impl IntoView {
+pub fn MutatorPicker(#[prop(into)] query: Signal<String>) -> impl IntoView {
     let desk: Desk = expect_context();
     let here = desk.part(|board| board.mutators.clone());
-    desk.teams(TeamKind::Mutator)
+    let wanted = Memo::new(move |_| query.with(|query| query.trim().to_lowercase()));
+    let matches = move |text: &str| wanted.with(|wanted| text.contains(wanted.as_str()));
+    let teams = desk.teams(TeamKind::Mutator);
+    let every: Vec<String> = teams
+        .iter()
+        .flat_map(|(_, characters)| characters)
+        .map(|one| format!("{}\n{}", one.name, one.ability).to_lowercase())
+        .collect();
+    let nothing = move || !every.is_empty() && !every.iter().any(|text| matches(text));
+    let teams = teams
         .into_iter()
         .map(|(team, characters)| {
+            let texts: Vec<String> = characters
+                .iter()
+                .map(|one| format!("{}\n{}", one.name, one.ability).to_lowercase())
+                .collect();
+            let empty = move || !texts.iter().any(|text| matches(text));
             view! {
-                <section class="team">
+                <section class="team" hidden=empty>
                     <h3>{team}</h3>
                     <ul class="characters">
                         {characters
@@ -38,6 +68,9 @@ pub fn MutatorPicker() -> impl IntoView {
                                     .is_some()
                                     .then(|| Signal::stored(Some((character.clone(), String::new()))));
                                 let id = StoredValue::new(character.id);
+                                let text = format!("{}\n{}", character.name, character.ability)
+                                    .to_lowercase();
+                                let hidden = move || !matches(&text);
                                 let added = Memo::new(move |_| {
                                     id.with_value(|id| here.with(|here| here.contains(id)))
                                 });
@@ -52,7 +85,7 @@ pub fn MutatorPicker() -> impl IntoView {
                                     );
                                 };
                                 view! {
-                                    <li>
+                                    <li hidden=hidden>
                                         <button
                                             type="button"
                                             class="choice"
@@ -78,5 +111,11 @@ pub fn MutatorPicker() -> impl IntoView {
                 </section>
             }
         })
-        .collect_view()
+        .collect_view();
+    view! {
+        {teams}
+        <Show when=nothing>
+            <p class="note">"Nothing has that in its name or ability."</p>
+        </Show>
+    }
 }

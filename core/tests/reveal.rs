@@ -2,9 +2,9 @@
 
 mod support;
 
-use lots_core::command::{Command, Rejection};
+use lots_core::command::{Command, Rejection, Sign};
 use lots_core::content::Side;
-use lots_core::game::Phase;
+use lots_core::game::{Phase, Timer};
 use support::Table;
 
 #[test]
@@ -138,4 +138,37 @@ fn someone_who_played_as_another_character_is_shown_as_what_they_are() {
     table.tell(Command::CancelReveal);
     assert_eq!(table.see(wren), quiet);
     assert_eq!(table.seat("P4").character, Some(played));
+}
+
+#[test]
+fn hands_go_up_once_the_game_has_ended() {
+    let mut table = Table::by_day(8);
+    let ada = table.join_at(1, "P1");
+    table.tell(Command::StartReveal { winner: Side::Good });
+    table.tell(Command::FinishReveal);
+    let raise = |raised| Command::RaiseHand {
+        raised,
+        hands: None,
+        sign: Sign::Hand,
+    };
+    table.tell_as(ada, raise(true));
+    table.tell(raise(true));
+    let seat = table.id("P1");
+    let teller = table.session.owner;
+    assert_eq!(table.public(ada).hands, vec![seat, teller]);
+    table.tell_as(ada, raise(false));
+    assert_eq!(table.public(ada).hands, vec![teller]);
+}
+
+#[test]
+fn the_timer_runs_once_the_game_has_ended() {
+    let mut table = Table::by_day(8);
+    let ada = table.join_at(1, "P1");
+    table.tell(Command::StartReveal { winner: Side::Good });
+    table.tell(Command::FinishReveal);
+    table.tell(Command::StartTimer { seconds: 60 });
+    let ends_at = table.now + 60_000;
+    assert_eq!(table.public(ada).timer, Timer::Running { ends_at });
+    table.tell(Command::StopTimer);
+    assert_eq!(table.public(ada).timer, Timer::Stopped);
 }

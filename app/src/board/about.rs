@@ -171,8 +171,14 @@ fn Managing() -> impl IntoView {
             .map(|managing| managing.removed.clone())
             .unwrap_or_default()
     });
+    // A spectator who isn't connected is gone from the list, as for everyone else.
     let ids = Memo::new(move |_| {
-        people.with(|people| people.iter().map(|one| one.id).collect::<Vec<_>>())
+        people.with(|people| {
+            let here = people
+                .iter()
+                .filter(|one| !(one.part == Part::Spectator && one.away.is_some()));
+            here.map(|one| one.id).collect::<Vec<_>>()
+        })
     });
     view! {
         <fieldset disabled=move || !desk.live()>

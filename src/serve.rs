@@ -108,7 +108,7 @@ pub async fn run(pages: impl FnOnce(Web) -> Router) -> anyhow::Result<()> {
         config: Arc::new(config),
     };
     let listener = TcpListener::bind(web.config.listen).await?;
-    tracing::info!("LOTS is at {}", web.config.public_url);
+    tracing::info!("{} is at {}", web.config.name, web.config.public_url);
     sessions::start(&web, &web.config.database_url, None).await?;
     let cleaning = web.clone();
     crate::tasks::keep_running("the daily cleanup", move || {

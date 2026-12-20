@@ -79,6 +79,32 @@ pub fn Popover(
     }
 }
 
+/// Keeps which seats' popovers have anything in them for this person, by the
+/// same rules as what is in them.
+pub fn follow_offers(desk: Desk) {
+    let own = desk.own_seat();
+    let written = super::chat::written_to(desk);
+    let here = desk.part(super::desk::in_play);
+    Effect::new(move |_| {
+        let board = desk.board();
+        let ended = board.phase == lots_types::sessions::game::Phase::Ended;
+        let changes = !ended && (desk.runs() || desk.plays());
+        let own = own.get();
+        let offering = board.seats.iter().filter(|seat| {
+            let id = seat.id;
+            changes
+                || own == Some(id)
+                || (desk.sees_all() && super::night::has_window(desk, id))
+                || written.with(|written| written.contains(&id))
+                || super::voice::may_ask(desk, id)
+                || seat.character.as_ref().is_some_and(|character| {
+                    here.with(|here| super::pairs::has_pairs(desk, character, here))
+                })
+        });
+        desk.offering.set(offering.map(|seat| seat.id).collect());
+    });
+}
+
 /// On a phone, the chosen seat's popover is a sheet at the bottom of the
 /// screen instead, so that it doesn't cover the other seats.
 #[component]

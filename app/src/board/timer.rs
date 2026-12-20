@@ -30,7 +30,7 @@ pub fn Timer() -> impl IntoView {
         let now = left.get();
         let running = matches!(timer.get_untracked(), game::Timer::Running { .. });
         if before.is_some_and(|before| before > 0) && now == 0 && running {
-            super::sounds::chime();
+            super::sounds::play(super::sounds::Sound::Timer);
         }
         now
     });

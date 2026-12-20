@@ -9,6 +9,9 @@ pub struct PageState {
     pub me: Option<Me>,
     /// Whether people can sign in with Discord here.
     pub discord: bool,
+    /// What the site calls itself.
+    #[serde(default)]
+    pub name: String,
 }
 
 /// Where browsers get sound and pictures, on a server with voice. The page's policy
@@ -67,6 +70,7 @@ mod tests {
                 picture: None,
             }),
             discord: true,
+            name: "</script>".into(),
         };
         let (mut parts, ()) = axum::http::Request::new(()).into_parts();
         parts.extensions.insert(state.clone());

@@ -12,7 +12,7 @@ pub fn SessionPage() -> impl IntoView {
     let params = use_params_map();
     let code = Memo::new(move |_| params.with(|params| params.get("code")).unwrap_or_default());
     view! {
-        <Title text="Session · LOTS"/>
+        <Title text=crate::titled("Session")/>
         <ForMembers>{move || view! { <InBrowser code=code.get()/> }}</ForMembers>
     }
 }

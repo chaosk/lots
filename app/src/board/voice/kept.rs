@@ -19,6 +19,9 @@ pub struct Kept {
     /// Whether they have tried their microphone and camera here.
     pub checked: bool,
     pub looked: bool,
+    /// Whether this browser may use the microphone and the camera at all.
+    pub use_microphone: bool,
+    pub use_camera: bool,
     /// Whether seats have a place for pictures.
     pub pictures: bool,
     /// Whether the numbers for debugging are shown.
@@ -56,6 +59,8 @@ impl Default for Kept {
             quiet: -45.0,
             checked: false,
             looked: false,
+            use_microphone: true,
+            use_camera: true,
             pictures: true,
             numbers: false,
             small_gallery: false,

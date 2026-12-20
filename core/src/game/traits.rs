@@ -77,6 +77,7 @@ pub fn text(says: &Says) -> &str {
     match says {
         Says::Character { label, .. } => label,
         Says::Custom { text } => text,
+        Says::Pack { reminder } => reminder,
     }
 }
 
@@ -158,7 +159,7 @@ impl Seat {
         let up = self.reminders.iter().filter(|one| !one.turned);
         let by = up.filter_map(|one| match &one.says {
             Says::Character { character, .. } => multipliers.get(character),
-            Says::Custom { .. } => None,
+            Says::Custom { .. } | Says::Pack { .. } => None,
         });
         by.fold(1, |weight, by| weight.saturating_mul(*by))
     }
@@ -191,7 +192,7 @@ impl Seat {
         let up = self.reminders.iter().filter(|one| !one.turned);
         let mut named = up.filter_map(|one| match &one.says {
             Says::Character { character, .. } => content.character(character)?.replace_type(),
-            Says::Custom { .. } => None,
+            Says::Custom { .. } | Says::Pack { .. } => None,
         });
         if let Some(team) = named.next_back() {
             return Some(team.clone());

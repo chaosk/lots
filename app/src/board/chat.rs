@@ -89,6 +89,17 @@ fn Crown() -> impl IntoView {
 /// Whom this person can talk to alone. Players have each other and each
 /// storyteller, and storytellers have every player and each other. Players write
 /// only to those beside them and to the storytellers (feature 006).
+/// The seats this person can write a message to.
+pub fn written_to(desk: Desk) -> Memo<Vec<Uuid>> {
+    let contacts = contacts(desk);
+    Memo::new(move |_| {
+        contacts.with(|contacts| {
+            let open = contacts.iter().filter(|one| one.beside);
+            open.filter_map(|one| one.seat).collect()
+        })
+    })
+}
+
 fn contacts(desk: Desk) -> Memo<Vec<Contact>> {
     let Person(person) = expect_context();
     Memo::new(move |_| {
@@ -210,18 +221,6 @@ pub fn open_talk(desk: Desk, talk: Talk) {
     if !texts.open.get_untracked() {
         desk.sheets.toggle(texts.open);
     }
-}
-
-/// Whether there is anyone to write to. At a table, the storyteller is alone
-/// here.
-pub fn is_there(desk: Desk) -> bool {
-    let others = |board: &lots_types::sessions::view::Board| {
-        let managing = board.managing.as_ref();
-        managing.is_some_and(|managing| managing.people.len() > 1)
-    };
-    desk.kind() != Kind::Storyteller
-        || others(&desk.board())
-        || desk.link.chat.with(|chat| !chat.is_empty())
 }
 
 /// How many messages are waiting in all tabs.

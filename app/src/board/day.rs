@@ -457,7 +457,7 @@ fn Hand(id: Uuid) -> impl IntoView {
     }
 }
 
-/// At any time apart from a vote that runs and the final reveal: asks for attention. At night only the
+/// At any time apart from a vote that runs, also once the game has ended: asks for attention. At night only the
 /// storytellers see it.
 #[component]
 pub fn AskToSpeak() -> impl IntoView {
@@ -469,7 +469,7 @@ pub fn AskToSpeak() -> impl IntoView {
     });
     let there = Memo::new(move |_| {
         let board = desk.board();
-        open_vote(&board).is_none() && !desk.ended()
+        open_vote(&board).is_none()
     });
     let at_night = desk.night();
     view! {

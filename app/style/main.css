@@ -352,7 +352,9 @@ body:has(.board, .opening) header.site { display: none; }
 .tile:focus-visible { outline: none; }
 .tile:focus-visible .disc { outline: 3px solid var(--text); outline-offset: 2px; }
 /* How many, at the top over the tick, so that nothing hangs below the token. */
-.copies { position: absolute; z-index: 3; top: 0; right: 0; display: flex; align-items: center; gap: 0.3rem; padding: 0.1rem; background: var(--card); border-radius: 1rem; box-shadow: 0 1px 3px rgb(0 0 0 / 0.3); pointer-events: none; }
+/* Over the middle of the ring, where the count says more than the tick would. */
+.tiles li:has(> .copies) .tile::after { display: none; }
+.copies { position: absolute; z-index: 3; top: -0.45rem; left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 0.3rem; padding: 0.1rem; background: var(--card); border-radius: 1rem; box-shadow: 0 1px 3px rgb(0 0 0 / 0.3); pointer-events: none; }
 .copies button { pointer-events: auto; display: grid; place-items: center; width: 1.6rem; min-height: 1.6rem; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--accent); border-radius: 50%; color: var(--accent); font-size: 1.1rem; line-height: 1; }
 .copies button:disabled { border-color: var(--line); color: var(--soft); }
 .copies strong { min-width: 1ch; text-align: center; }
@@ -363,11 +365,50 @@ body:has(.board, .opening) header.site { display: none; }
 kbd { display: inline-grid; flex: none; place-items: center; min-width: 1.25rem; height: 1.25rem; padding: 0 0.25rem; border: 1px solid var(--line); border-radius: 0.3rem; background: var(--ground); color: var(--text); font: 600 0.72rem/1 system-ui, sans-serif; writing-mode: horizontal-tb; vertical-align: middle; }
 /* No keyboard, no hints. */
 @media (hover: none) { button kbd { display: none; } }
-.settings .tabs { display: flex; gap: 0.25rem; margin-bottom: 0.9rem; border-bottom: 1px solid var(--line); }
-.settings .tabs button { margin: 0 0 -1px; padding: 0.4rem 0.8rem; background: none; border: 1px solid transparent; border-radius: 0.5rem 0.5rem 0 0; color: var(--soft); }
-.settings .tabs button[aria-selected="true"] { background: var(--card); border-color: var(--line); border-bottom-color: var(--card); color: var(--text); font-weight: 700; }
-.settings .sound { display: grid; justify-items: start; gap: 0.6rem; }
-.keys { display: grid; gap: 0.3rem; margin: 0.5rem 0 1rem; padding: 0; list-style: none; }
+.no-hints kbd[aria-hidden="true"] { display: none; }
+/* Settings: the panes in a list on the side, and in the chosen one, rows in
+   rounded groups, each with what it is on the left and its control on the right. */
+.settings { display: grid; grid-template-columns: 11rem minmax(0, 1fr); height: 100%; }
+.settings nav { padding: 1.1rem 0.6rem; background: color-mix(in srgb, var(--ground) 60%, var(--card)); border-right: 1px solid var(--line); }
+.settings nav h2 { margin: 0 0.6rem 0.6rem; color: var(--soft); font-size: 0.8rem; font-weight: 600; }
+.settings .tabs { display: grid; gap: 0.15rem; margin: 0; border: 0; }
+.settings .tabs button { justify-content: flex-start; width: 100%; min-height: 2.25rem; margin: 0; padding: 0.3rem 0.65rem; background: none; border: 0; border-radius: 0.45rem; color: var(--text); text-align: left; }
+.settings .tabs button:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.settings .tabs button[aria-selected="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.settings-pane { min-width: 0; padding: 1.1rem 1.5rem 1.5rem; overflow-y: auto; }
+.pane-title { margin: 0 0 0.25rem; font-size: 1.3rem; }
+.heading { margin: 1.25rem 0.2rem 0.4rem; font-size: 0.95rem; font-weight: 700; }
+.group { --hairline: color-mix(in srgb, var(--line) 65%, transparent); margin: 0; padding: 0; background: light-dark(#f3f6f4, #243534); border: 1px solid var(--hairline); border-radius: 0.65rem; list-style: none; overflow: hidden; }
+.group > * + * { border-top: 1px solid var(--hairline); }
+/* Two groups in a row are apart, as two cards. */
+.group + .group { margin-top: 0.75rem; }
+.group ~ .note { margin: 0.4rem 0.85rem 0; font-size: 0.82rem; }
+.setting { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.75rem; margin: 0; padding: 0.35rem 0.85rem; }
+label.setting { cursor: pointer; }
+.setting > span:first-child { flex: 1; min-width: 0; }
+.setting select { width: auto; min-width: 0; max-width: 60%; min-height: 2.1rem; margin: 0; padding-block: 0.2rem; }
+.setting.speed input { flex: none; width: 9rem; }
+.setting.speed output { min-width: 6.5rem; color: var(--soft); font-size: 0.85rem; text-align: right; }
+.setting .loud { flex: none; width: min(12rem, 50%); height: 0.5rem; }
+/* Switches, not boxes, as on a phone. */
+.group input[type="checkbox"] { position: relative; flex: none; width: 2.3rem; height: 1.35rem; margin: 0; appearance: none; background: color-mix(in srgb, var(--text) 25%, transparent); border-radius: 1rem; cursor: pointer; transition: background-color 0.15s; }
+.group input[type="checkbox"]::before { content: ""; position: absolute; top: 0.125rem; left: 0.125rem; width: 1.1rem; height: 1.1rem; background: #fff; border-radius: 50%; box-shadow: 0 1px 2px rgb(0 0 0 / 0.35); transition: translate 0.15s; }
+.group input[type="checkbox"]:checked { background: var(--accent); }
+.group input[type="checkbox"]:checked::before { translate: 0.95rem 0; }
+.group input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .group input[type="checkbox"], .group input[type="checkbox"]::before { transition: none; } }
+.preview { padding: 0.85rem; }
+.preview video { display: block; max-width: 20rem; margin: 0 auto; }
+.footer-row { display: flex; justify-content: flex-end; margin-top: 1.25rem; }
+.footer-row button { margin: 0; }
+@media (max-width: 40rem) {
+  .settings { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .settings nav { padding: 0.6rem; border-right: 0; border-bottom: 1px solid var(--line); }
+  .settings nav h2 { display: none; }
+  .settings .tabs { grid-auto-flow: column; grid-auto-columns: 1fr; }
+  .settings .tabs button { justify-content: center; text-align: center; }
+  .settings-pane { padding: 1rem; }
+}
 .keys li { display: grid; grid-template-columns: 1fr auto auto auto; align-items: center; gap: 0.5rem; }
 .keys .key { min-width: 5.5rem; min-height: 2.2rem; justify-content: center; }
 .keys .key.waits { border-color: var(--accent); color: var(--accent); }
@@ -407,7 +448,7 @@ dialog:has(.past) { max-width: min(60rem, 100vw - 2rem); max-height: calc(100dvh
 .past th[scope="rowgroup"] { padding-top: 1rem; color: var(--text); font-size: 1rem; }
 .past .passed { color: var(--accent); font-weight: 700; }
 /* The same size whichever tab is open. */
-dialog:has(.settings) { width: min(36rem, 100vw - 2rem); height: min(38rem, 100dvh - 2rem); max-width: none; max-height: none; overflow-y: auto; }
+dialog:has(.settings) { width: min(46rem, 100vw - 2rem); height: min(40rem, 100dvh - 2rem); max-width: none; max-height: none; padding: 0; overflow: hidden; }
 dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 
 /* Sheets. Wide ones lie over the circle, so that it keeps its size. */
@@ -427,7 +468,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 .sheet .note { margin: 0.6rem 0 0; }
 .sheet h2 { margin: 0.9rem 0 0.2rem; color: var(--soft); font-size: 0.85rem; }
 .sheet h2:first-child { margin-top: 0; }
-.sheet li { padding: 0.3rem 0 0.3rem 0.65rem; border-top: 1px solid var(--line); box-shadow: inset 4px 0 var(--team, var(--soft)); }
+.sheet li { padding: 0.05rem 0; }
 .sheet li p { margin: 0; color: var(--text); font-size: 0.95rem; line-height: 1.4; }
 .sheet li { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr); align-items: center; gap: 0 0.75rem; }
 .wide .sheet li { grid-template-columns: 3.5rem minmax(6rem, 9rem) minmax(0, 1fr); }
@@ -483,6 +524,14 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 .tray.text.open { flex: 0 1 27rem; min-height: min(16rem, 100%); }
 .tray.text section { flex-wrap: nowrap; align-content: stretch; width: 19rem; max-width: none; }
 .tray > button .unread { writing-mode: horizontal-tb; }
+/* How many there are: not new, so not in the colour of what is. */
+.tray > button .count { margin-inline-start: 0.4em; padding: 0.1em 0.45em; border: 1px solid var(--line); border-radius: 1em; color: var(--soft); font-size: 0.8em; font-weight: 600; }
+@media (prefers-reduced-motion: no-preference) {
+  .tray.arrives { animation: tray-in 0.25s ease-out; }
+  .tray.going { animation: tray-out 0.18s ease-in forwards; pointer-events: none; }
+}
+@keyframes tray-in { from { opacity: 0; translate: -0.75rem 0; scale: 0.95; } }
+@keyframes tray-out { to { opacity: 0; translate: -0.75rem 0; scale: 0.95; } }
 /* Voice fits what is in it, and scrolls once that is more than the texts' height. */
 .tray.voice.open { flex: 0 0 auto; min-height: 0; max-height: min(27rem, 100%); }
 .tray.voice section { align-content: start; overflow-y: auto; }
@@ -559,10 +608,9 @@ input[type="range"] { min-height: 2rem; padding: 0; border: 0; background: none;
 .locations .bin .line { width: 1.15rem; height: 1.15rem; }
 /* Trying the microphone and camera. */
 .devices { display: grid; gap: 1rem; width: min(24rem, 100vw - 5rem); }
-.devices section { display: grid; gap: 0.5rem; }
-.devices .quality { display: flex; gap: 0.5rem; }
-.devices .quality select { flex: 1; min-width: 0; }
-.devices :is(h2, p) { margin: 0; }
+.devices > p { margin: 0; }
+.devices:not(.inline) > section:first-child > .heading { margin-top: 0; }
+.devices.inline { gap: 0; width: auto; }
 .devices video { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--ground); border-radius: 0.75rem; }
 .mirrored { transform: scaleX(-1); }
 .loud { height: 0.9rem; overflow: hidden; background: var(--ground); border: 1px solid var(--line); border-radius: 1rem; }
@@ -1012,6 +1060,19 @@ body:has(.board.revealing) { --ground: #0a0e1c; --card: #151b31; --line: #39426a
 .plate { z-index: 1; display: grid; justify-items: center; align-content: start; height: 1.55em; margin-top: calc(var(--token) * -0.1); font-size: max(0.72rem, calc(var(--token) * 0.14)); line-height: 1.35; }
 .player { z-index: 1; display: grid; max-width: calc(var(--token) * 1.2); padding: 0.1em 0.6em; background: var(--text); border-radius: 0.8em; color: var(--ground); font-weight: 600; text-align: center; white-space: nowrap; transition: background 0.2s; }
 .player > * { overflow: hidden; text-overflow: ellipsis; }
+/* Colours for those who tell some apart less well, near Okabe and Ito's. */
+.colors-red-green { --good: light-dark(#005f96, #56b4e9); --evil: light-dark(#a34700, #e69f00); }
+.colors-blue-yellow { --good: light-dark(#00707a, #4db6ac); --evil: light-dark(#ad1457, #f06292); }
+/* Pictures of each side take the same turn of colour: evil's red goes to orange,
+   or blue to teal and red to magenta. */
+.colors-red-green img.evil { filter: hue-rotate(32deg) saturate(1.15); }
+.colors-blue-yellow img:is(.good, .evil) { filter: hue-rotate(-28deg) saturate(1.1); }
+/* A seat nobody sits in. */
+.player.empty { background: color-mix(in srgb, var(--text) 72%, var(--ground)); }
+/* Someone who isn't connected. */
+.player.away { outline: 2px dashed var(--evil); outline-offset: 2px; }
+/* A token that pressing does nothing to. */
+.seat.idle .token { cursor: default; }
 .player small { margin-top: -0.2em; font-size: 0.75em; font-weight: 400; }
 .plate .presence { margin-top: 1px; }
 /* While the circle is arranged, a way to take the seat away is on the end of its name. The name stays as it is. */
@@ -1171,7 +1232,7 @@ body:has(.board.revealing) { --ground: #0a0e1c; --card: #151b31; --line: #39426a
 
 /* Reminder tokens go from a seat towards the middle: half over each other, and apart once someone
    points at them. */
-.reminders { --size: max(1.9rem, calc(var(--token) * 0.46)); --from: calc(var(--token) * 0.5 + 0.35rem + max(0, var(--inward-y)) * (var(--token) * 0.16 + 0.55rem)); --step: calc(var(--size) * 0.3); position: absolute; z-index: 4; top: calc(var(--token) / 2); left: 50%; width: 0; height: 0; }
+.reminders { --size: calc(max(1.9rem, var(--token) * 0.46) * var(--reminder-scale, 1)); --from: calc(var(--token) * 0.5 + 0.35rem + max(0, var(--inward-y)) * (var(--token) * 0.16 + 0.55rem)); --step: calc(var(--size) * 0.3); position: absolute; z-index: 4; top: calc(var(--token) / 2); left: 50%; width: 0; height: 0; }
 /* With pictures the name isn't in between. */
 .ring.pictured .reminders { --from: calc(var(--token) * 0.5 + 0.35rem); }
 .reminders:is(.open, :has(ul:focus-within)) { --step: min(var(--size) * 1.08, (var(--room) * 1.6 - var(--from) - var(--size)) / max(var(--count), 1)); }
@@ -1311,7 +1372,7 @@ dialog:has(> .cast) { width: min(62rem, 100vw - 1.5rem); overflow: hidden; }
 .cast .switch { justify-self: center; width: min(26rem, 100%); grid-auto-columns: 1fr; margin: 0; }
 .all-teams { --token: 4.75rem; --gap: 0.9rem; --row: 99; height: min(32rem, 62dvh); overflow-y: auto; }
 .all-teams .tiles { max-width: none; padding: 0.3rem 0; }
-.place .find { display: block; width: min(100%, 22rem); margin: 0 0 0.5rem; }
+.find { display: block; width: min(100%, 22rem); margin: 0 0 0.5rem; }
 .all-teams .tiles li[hidden] { display: none; }
 .all-teams .team:not(:has(li:not([hidden]))) { display: none; }
 .all-teams h3 { margin-top: 0.6rem; }
@@ -1332,7 +1393,17 @@ dialog[open]::backdrop { opacity: 1; }
   dialog[open] { opacity: 0; transform: translateY(0.75rem) scale(0.98); }
   dialog[open]::backdrop { opacity: 0; }
 }
-button, .button { transition: background-color 0.15s, border-color 0.15s, color 0.15s, opacity 0.15s; }
+button, .button { transition: background-color 0.15s, border-color 0.15s, color 0.15s, opacity 0.15s, box-shadow 0.15s; }
+/* What can be pressed answers the pointer. Tokens, tiles and the like have their own. */
+@media (hover: hover) {
+  :where(button, .button):where(:not(:disabled, [aria-disabled="true"], [role="tab"], .tile, .token, .lid, .disc, .alive, .take-away, .link, .sign, .prepared, .place, .part, .reminds, .add, .pinned, .held, .pencil, .up, .down, .title, .secret, .side, .notice, .talk-to button)):hover { box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--text) 12%, transparent); }
+  .link:not(:disabled):hover { text-decoration-thickness: 2px; }
+  :where(select, textarea, input:not([type="checkbox"], [type="range"])):not(:disabled):hover { border-color: var(--text); }
+  label.setting:has(input:not(:disabled)):hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+  .group input[type="checkbox"]:not(:disabled):hover { filter: brightness(1.15); }
+  summary:hover { color: var(--accent); }
+}
+label.setting { transition: background-color 0.15s; }
 .tip { animation: appear 0.15s; }
 .notices > * { animation: appear 0.25s; }
 .state > * { animation: appear 0.2s; }

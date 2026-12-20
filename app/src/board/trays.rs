@@ -11,6 +11,7 @@ use super::desk::{Desk, Picking, Tab, in_sentence};
 use super::faces::Printed;
 use super::floating::Floating;
 use super::keys::{self, Action};
+use super::motion::linger;
 use super::seen::Kind;
 use super::slide::{Panel, Slides};
 use super::{chat, voice};
@@ -24,6 +25,10 @@ pub fn Trays() -> impl IntoView {
     expect_context::<Slides>().watch(all);
     let bluffs = Memo::new(move |_| desk.has_bluffs());
     let mutators = desk.part(|board| !board.mutators.is_empty());
+    let how_many = desk.part(|board| board.mutators.len());
+    // The first one comes in and the last one goes, rather than at once.
+    let mutators_shown = linger(mutators.into());
+    let going = Signal::derive(move || !mutators.get());
     Effect::new(move |before: Option<bool>| {
         let now = bluffs.get();
         // They are the next thing to choose once everyone has a character.
@@ -41,21 +46,22 @@ pub fn Trays() -> impl IntoView {
             sheets.mutators.set(false);
         }
     });
-    let texts = Memo::new(move |_| chat::is_there(desk));
     let voices = desk.voice.is_there();
     view! {
-        <Show when=move || bluffs.get() || mutators.get() || texts.get() || voices.get()>
             <div class="trays" node_ref=all role="group" aria-label="This game">
                 <Show when=move || bluffs.get()>
                     <Tray name="Bluffs" open=sheets.bluffs>
                         <Bluffs/>
                     </Tray>
                 </Show>
-                <Show when=move || mutators.get()>
+                <Show when=move || mutators_shown.get()>
                     <Tray
                         name="Mutators"
                         label=desk.terms().mutators().to_string()
                         open=sheets.mutators
+                        class="arrives"
+                        count=how_many
+                        going
                     >
                         <Mutators/>
                     </Tray>
@@ -63,11 +69,9 @@ pub fn Trays() -> impl IntoView {
                 <Show when=move || voices.get()>
                     <Voices/>
                 </Show>
-                <Show when=move || texts.get()>
-                    <Texts/>
-                </Show>
+                // Always there, so that it doesn't come and go with the people.
+                <Texts/>
             </div>
-        </Show>
     }
 }
 
@@ -105,6 +109,12 @@ fn Tray(
     #[prop(optional, into)]
     waiting: Signal<usize>,
     #[prop(optional)] key: Option<Action>,
+    /// How many there are, beside its name.
+    #[prop(optional, into)]
+    count: Option<Signal<usize>>,
+    /// Whether it is on its way out.
+    #[prop(optional, into)]
+    going: Signal<bool>,
     children: ChildrenFn,
 ) -> impl IntoView {
     let desk: Desk = expect_context();
@@ -136,13 +146,18 @@ fn Tray(
         move || {
             let label = label.clone();
             view! {
-                <div class=format!("tray {class}") class:open=open data-tray=name node_ref=whole>
+                <div
+                    class=format!("tray {class}")
+                    class:open=open
+                    class:going=move || going.get()
+                    data-tray=name
+                    node_ref=whole
+                >
                     <span class="shape"></span>
                     <button
                         type="button"
                         aria-expanded=move || open.get().to_string()
                         aria-keyshortcuts=hint
-                        title="Drag it out to move it anywhere"
                         on:pointerdown=take_out
                         on:click=move |_| {
                             if !float.was_dragged() {
@@ -150,7 +165,10 @@ fn Tray(
                             }
                         }
                     >
-                        <span>{label.clone()}</span>
+                        <span>
+                            {label.clone()}
+                            {count.map(|count| view! { <small class="count" aria-hidden="true">{count}</small> })}
+                        </span>
                         <chat::Count count=waiting/>
                         {move || hint().map(|key| view! { <kbd aria-hidden="true">{key}</kbd> })}
                     </button>
@@ -335,7 +353,7 @@ fn Token(
                 disabled=fixed
                 title=about
                 aria-label=format!("{name}, {does}")
-                style:--team=color
+                style:--team=super::look::tint(color)
                 on:click=move |_| press()
             >
                 <Printed character/>

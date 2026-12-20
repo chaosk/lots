@@ -64,6 +64,7 @@ async fn know_the_visitor(State(web): State<Web>, mut request: Request, next: Ne
             request.extensions_mut().insert(PageState {
                 me,
                 discord: web.discord.is_some(),
+                name: web.config.name.clone(),
             });
             let voice = web.voice.as_ref().map(|voice| voice.url());
             request.extensions_mut().insert(VoiceAddress(voice));
@@ -76,7 +77,10 @@ async fn know_the_visitor(State(web): State<Web>, mut request: Request, next: Ne
         }
         Err(_) => (
             StatusCode::SERVICE_UNAVAILABLE,
-            "LOTS is having trouble. Try again in a moment.",
+            format!(
+                "{} is having trouble. Try again in a moment.",
+                web.config.name
+            ),
         )
             .into_response(),
     }

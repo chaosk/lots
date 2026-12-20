@@ -5,7 +5,7 @@ mod support;
 
 use lots_core::command::{Command, Rejection, Warning};
 use lots_core::part::Part;
-use lots_core::session::SEAT_KEPT_MS;
+use lots_core::session::{BRIEFLY_MS, SEAT_KEPT_MS};
 use lots_core::view::Sitter;
 use support::{Table, custom};
 use uuid::Uuid;
@@ -136,4 +136,77 @@ fn a_screen_waits_for_its_player_until_someone_else_sits_there() {
     table.tell_as(wren, Command::LeaveSeat);
     table.tell_as(ada, Command::Sit { seat });
     assert_eq!(table.player(ada).own.character, None);
+}
+
+#[test]
+fn whoever_is_away_too_long_goes_to_watch() {
+    let mut table = Table::dealt(5);
+    let (ada, wren) = (table.join_at(1, "P1"), table.join_at(2, "P2"));
+    let teller = table.session.owner;
+    let seat = table.id("P1");
+    let left = table.now;
+    table.around.away.insert(ada, left);
+    table.around.away.insert(teller, left + 1);
+    let at = table.session.makes_way_at(&table.around);
+    assert_eq!(at, Some(left + SEAT_KEPT_MS));
+    assert!(
+        table
+            .session
+            .make_way(left + SEAT_KEPT_MS - 1, &table.around)
+            .is_none()
+    );
+
+    let session = table
+        .session
+        .make_way(left + SEAT_KEPT_MS, &table.around)
+        .unwrap();
+    assert_eq!(session.part_of(ada), Some(Part::Spectator));
+    assert_eq!(session.sitter(seat), None);
+    // The seat keeps what is on it, for whoever sits there next.
+    assert!(session.game.seat(seat).unwrap().character.is_some());
+    // Whoever is here stays, and the storyteller has a moment longer.
+    assert_eq!(
+        session.part_of(wren),
+        Some(Part::Player {
+            seat: table.id("P2")
+        })
+    );
+    assert_eq!(session.part_of(teller), Some(Part::Storyteller));
+    // Watching and still away, Ada is gone too, at once.
+    assert_eq!(session.makes_way_at(&table.around), Some(left + BRIEFLY_MS));
+    let session = session
+        .make_way(left + SEAT_KEPT_MS, &table.around)
+        .unwrap();
+    assert_eq!(session.part_of(ada), None);
+
+    let session = session
+        .make_way(left + 1 + SEAT_KEPT_MS, &table.around)
+        .unwrap();
+    assert_eq!(session.part_of(teller), Some(Part::Spectator));
+    // The session's owner stays, to find it again.
+    assert_eq!(session.owner, teller);
+    assert_eq!(session.makes_way_at(&table.around), None);
+}
+
+#[test]
+fn a_spectator_who_is_away_is_gone_once_a_reload_would_be_over() {
+    let mut table = Table::seated(5);
+    let finch = table.join(2, "Finch");
+    let left = table.now;
+    table.around.away.insert(finch, left);
+    let at = table.session.makes_way_at(&table.around);
+    assert_eq!(at, Some(left + BRIEFLY_MS));
+    assert!(
+        table
+            .session
+            .make_way(left + BRIEFLY_MS - 1, &table.around)
+            .is_none()
+    );
+    let session = table
+        .session
+        .make_way(left + BRIEFLY_MS, &table.around)
+        .unwrap();
+    assert_eq!(session.part_of(finch), None);
+    // Coming back, they are new, and not kept out.
+    assert!(session.enter(finch, left + BRIEFLY_MS + 1).is_some());
 }

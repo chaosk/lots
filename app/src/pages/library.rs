@@ -14,7 +14,7 @@ use crate::api;
 #[component]
 pub fn LibraryPage() -> impl IntoView {
     view! {
-        <Title text="Library · LOTS"/>
+        <Title text=crate::titled("Library")/>
         <ForMembers>
             <Library/>
         </ForMembers>
@@ -56,7 +56,8 @@ fn Library() -> impl IntoView {
             <header class="head">
                 <h1>"Library"</h1>
                 <p>
-                    "LOTS comes without any games. You bring the files, and are responsible for \
+                    {crate::site_name()}
+                    " comes without any games. You bring the files, and are responsible for \
                      what is in them. Only you can see them."
                 </p>
             </header>
@@ -248,7 +249,7 @@ pub fn Import(
                                 {(!notes.is_empty())
                                     .then(|| {
                                         view! {
-                                            <p>"LOTS can't do these yet, and leaves them out:"</p>
+                                            <p>{crate::site_name()}" can't do these yet, and leaves them out:"</p>
                                             <ul>
                                                 {notes
                                                     .into_iter()

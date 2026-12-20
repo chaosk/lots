@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::traits::counts;
-use super::{Game, Nomination, Outcome, Phase, Table, VoteState};
+use super::{Game, Nomination, Outcome, Table, VoteState};
 use crate::command::{Rejection, Sign};
 use crate::content::{Content, DeadVotes, Trait};
 
@@ -222,9 +222,7 @@ impl Game {
         now: i64,
     ) -> Result<Self, Rejection> {
         let mut game = self.catch_up(now).unwrap_or_else(|| self.clone());
-        if game.phase == Phase::Ended || game.reveal.is_some() {
-            return Err(Rejection::GameEnded);
-        }
+        // Also once the game has ended, to ask to speak about it.
         if game.open_vote().is_some() {
             return Err(Rejection::NotAllowed);
         }
@@ -248,10 +246,8 @@ impl Game {
     ) -> Result<Self, Rejection> {
         let mut game = self.catch_up(now).unwrap_or_else(|| self.clone());
         // From the nomination on, a hand is a vote. Before that, it asks to speak.
+        // Also once the game has ended, to ask to speak about it.
         let Some(vote) = game.open_vote() else {
-            if game.phase == Phase::Ended || game.reveal.is_some() {
-                return Err(Rejection::GameEnded);
-            }
             game.hands.retain(|hand| *hand != seat);
             if raised {
                 game.hands.push(seat);

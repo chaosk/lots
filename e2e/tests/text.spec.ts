@@ -24,8 +24,8 @@ test("spectators and storytellers write to each other, and players know nothing 
 }) => {
   test.slow();
   const code = await sessionFor(page, address, SEATS);
-  // At a table there is nobody to write to.
-  await expect(tray(page)).toHaveCount(0);
+  // The tray is there even with nobody to write to yet.
+  await expect(tray(page)).toBeVisible();
   const [ada] = await sitDown(page, code, guest, ["Ada"], SEATS);
   const [wes, xan] = [await guest("Wes"), await guest("Xan")];
   for (const them of [wes, xan]) {

@@ -10,9 +10,9 @@ use crate::{Person, api};
 #[component]
 pub fn SignInLink() -> impl IntoView {
     view! {
-        <Title text="Sign in · LOTS"/>
+        <Title text=crate::titled("Sign in")/>
         <section class="card">
-            <h1>"Sign in to LOTS"</h1>
+            <h1>"Sign in to "{crate::site_name()}</h1>
             <UseLink button="Sign in" names="This signs you in with"/>
             <p>
                 <a href="/">"Ask for a new link"</a>
@@ -26,7 +26,7 @@ pub fn AddressLink() -> impl IntoView {
     let Person(person) = expect_context();
     let name = move || person.with(|me| me.as_ref().and_then(|me| me.display_name.clone()));
     view! {
-        <Title text="Add an address · LOTS"/>
+        <Title text=crate::titled("Add an address")/>
         <section class="card">
             <h1>"Add this email address"</h1>
             <Show

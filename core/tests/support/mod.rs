@@ -123,6 +123,7 @@ fn content_with(extra: Vec<Value>, no_ability: &[&str]) -> Content {
             { "name": "Large orchard", "min": 7, "max": 10, "bluffs": 2 }
         ],
         "deathReminders": ["Pecked"],
+        "reminders": [{ "text": "Sweet", "side": "good" }, "Sour"],
         "noAbility": no_ability,
         "locations": ["The mill", "The orchard", "The harbour"],
         "nightSteps": [{ "id": "dusk", "name": "Dusk", "reminder": "Eyes closed.", "firstNight": 1, "otherNight": 1 }],

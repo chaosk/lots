@@ -40,7 +40,7 @@ fn AdminOnly() -> impl IntoView {
         response.set_status(axum::http::StatusCode::FORBIDDEN);
     }
     view! {
-        <Title text="Admin · LOTS"/>
+        <Title text=crate::titled("Admin")/>
         <Show
             when=move || admin.get()
             fallback=|| {
@@ -267,7 +267,7 @@ pub fn MembersPage() -> impl IntoView {
         to.map(|to| view! { <a class="button quiet" href=to>{text}</a> })
     };
     view! {
-        <Title text="Members · Admin · LOTS"/>
+        <Title text=crate::titled("Members · Admin")/>
         <h1>"Members"</h1>
         <div class="tools">
             <form on:submit=submit role="search" novalidate>
@@ -527,7 +527,7 @@ pub fn MemberPage() -> impl IntoView {
         }
     };
     view! {
-        <Title text="Member · Admin · LOTS"/>
+        <Title text=crate::titled("Member · Admin")/>
         <p class="back"><a href=move || last_list.get()>"← Back to members"</a></p>
         <Trouble task=loading/>
         {move || shown.get().map(page)}
@@ -551,7 +551,7 @@ pub fn SettingsPage() -> impl IntoView {
         }
     };
     view! {
-        <Title text="Settings · Admin · LOTS"/>
+        <Title text=crate::titled("Settings · Admin")/>
         <h1>"Settings"</h1>
         <div class="cards">
             <section class="card" aria-labelledby="sign-ups-title">
