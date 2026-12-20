@@ -22,8 +22,7 @@ impl Session {
         Some(session)
     }
 
-    /// The session once someone has left it for good. Coming back, they are new,
-    /// except that they have still seen the board.
+    /// The session once someone has left it for good. Coming back, they are new.
     pub fn forget(&self, who: Uuid, now: i64) -> Self {
         let mut session = self.clone();
         session.take_out(who, now);
@@ -37,7 +36,6 @@ impl Session {
         let mut session = self.forget(who, now);
         session.screens.retain(|screen| screen.person != who);
         session.forget_messages(who);
-        session.seen_board.remove(&who);
         session.removed.remove(&who);
         // A session without storytellers goes with the one it belongs to.
         let mut tellers = session.people.iter();
@@ -191,7 +189,6 @@ impl Session {
                 }
                 if *agree {
                     self.board_access.insert(*person, Access::Granted);
-                    self.seen_board.insert(*person);
                 } else {
                     self.board_access.remove(person);
                 }
@@ -214,9 +211,6 @@ impl Session {
             Command::Sit { seat } => {
                 if self.game.seat(*seat).is_none() {
                     return Err(Rejection::NoSuchSeat);
-                }
-                if self.seen_board.contains(&who) {
-                    return Err(Rejection::HasSeenTheBoard);
                 }
                 if let Some(sitter) = self.sitter(*seat) {
                     let away = given.around.away.get(&sitter);

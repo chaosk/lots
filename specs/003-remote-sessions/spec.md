@@ -288,7 +288,7 @@ Spectators see no characters. One can ask to see the board, and then watches the
 - **FR-043**: Spectators MUST NOT receive any player's character or side by default, apart from the public characters of travellers.
 - **FR-044**: A spectator MUST be able to ask for access to the board, once at a time. Only storytellers MUST learn of the request, and any of them can agree, decline or later withdraw access.
 - **FR-045**: A spectator with access MUST see what storytellers see on the board and MUST NOT be able to change anything or manage the session. Access ends with the game.
-- **FR-046**: Someone who has been given access MUST NOT be able to take a seat until the next game.
+- **FR-046**: Having been given access MUST NOT stop someone from taking a seat later. Whether that is fair is for the people at the table. (Dropped in December 2026: the rule was easy to get round, by leaving a seat or by becoming a storyteller.)
 
 **Permissions**
 

@@ -28,11 +28,11 @@ test("a spectator sees the board once a storyteller agrees, and can't change it"
   await wes.getByRole("group", { name: "This game" }).getByRole("button", { name: /^Text/ }).click();
   await expect(wes.getByText("Others here can't see the board")).toBeVisible();
 
-  // After that they can't play, even without it.
+  // Without it, they can still sit down: whether that is fair is for the table.
   await page.getByRole("button", { name: /^Session,/ }).click();
   const session = page.getByRole("dialog", { name: "This session" });
   await session.getByRole("button", { name: "Stop showing the board: Wes" }).click();
   await expect(seat(wes, "Hal")).toHaveAttribute("aria-label", "Hal, sit here");
   await seat(wes, "Hal").click();
-  await expect(wes.getByText("you can't play until the next game")).toBeVisible();
+  await expect(seat(wes, "Wes")).toHaveAttribute("aria-label", /^Wes, your seat/);
 });

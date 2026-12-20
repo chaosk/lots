@@ -45,8 +45,6 @@ pub struct SpectatorView {
     pub invited: bool,
     /// Asked to see the board, without an answer yet.
     pub asking: bool,
-    /// Saw the board in this game, so can't sit down.
-    pub has_seen_the_board: bool,
 }
 
 impl Session {
@@ -87,7 +85,6 @@ impl Session {
                     public: self.public(content, around),
                     invited,
                     asking: access == Some(&Access::Asked),
-                    has_seen_the_board: self.seen_board.contains(&who),
                 }))
             }
         })
