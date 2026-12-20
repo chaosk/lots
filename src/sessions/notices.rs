@@ -26,17 +26,25 @@ pub async fn connect(url: &str, schema: Option<&str>) -> Result<Connection> {
 /// in `live` still notice everything, a little later.
 pub async fn listen(mut conn: Connection, sessions: Sessions, url: String, schema: Option<String>) {
     loop {
-        {
+        let quiet = {
             let mut notices = pin!(conn.notifications_stream());
-            while let Ok(Some(Ok(notice))) = tokio::time::timeout(QUIET, notices.next()).await {
-                if let Ok(device) = notice.payload.parse() {
-                    sessions.device_signed_out(device);
+            loop {
+                match tokio::time::timeout(QUIET, notices.next()).await {
+                    Ok(Some(Ok(notice))) => {
+                        if let Ok(device) = notice.payload.parse() {
+                            sessions.device_signed_out(device);
+                        }
+                    }
+                    Err(_) => break true,
+                    Ok(_) => break false,
                 }
             }
-        }
-        while conn.batch_execute("SELECT 1").await.is_err() {
+        };
+        // A line that stopped telling is replaced, even if it still answers.
+        let mut broken = !quiet;
+        while broken || conn.batch_execute("SELECT 1").await.is_err() {
             match connect(&url, schema.as_deref()).await {
-                Ok(new) => conn = new,
+                Ok(new) => (conn, broken) = (new, false),
                 Err(err) => {
                     tracing::warn!("{err}");
                     tokio::time::sleep(Duration::from_secs(2)).await;

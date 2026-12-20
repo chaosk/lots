@@ -46,8 +46,10 @@ pub async fn open(
     // Whether they are in this session, its own task looks.
     let id = id.parse().map_err(|_| ErrorCode::NotFound)?;
     let connection = web.sessions.join(&web, id, viewer).await?;
+    // A whole frame is read before its message is measured.
     Ok(upgrade
         .max_message_size(LARGEST_MESSAGE)
+        .max_frame_size(LARGEST_MESSAGE)
         .on_upgrade(move |socket| talk(web, socket, connection)))
 }
 

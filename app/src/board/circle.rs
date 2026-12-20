@@ -605,7 +605,10 @@ pub fn keep_up(picker: NodeRef<Section>) {
         let follow = Closure::<dyn FnMut()>::new(move || follow(&followed));
         if let Ok(observer) = ResizeObserver::new(follow.as_ref().unchecked_ref()) {
             observer.observe(&picker);
-            watching.set_value(Some((observer, follow)));
+            let before = watching.try_update_value(|held| held.replace((observer, follow)));
+            if let Some((before, _)) = before.flatten() {
+                before.disconnect();
+            }
         }
     });
     on_cleanup(move || {
@@ -723,7 +726,10 @@ fn size_of(element: NodeRef<Div>) -> ReadSignal<(f64, f64)> {
         });
         if let Ok(observer) = ResizeObserver::new(measure.as_ref().unchecked_ref()) {
             observer.observe(&element);
-            watching.set_value(Some((observer, measure)));
+            let before = watching.try_update_value(|held| held.replace((observer, measure)));
+            if let Some((before, _)) = before.flatten() {
+                before.disconnect();
+            }
         }
     });
     on_cleanup(move || {

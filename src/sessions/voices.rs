@@ -121,11 +121,13 @@ impl Voices {
         }
     }
 
-    /// Ends the chats of a night before anyone hears that it is over.
-    pub async fn end_night(&self, before: &Session, after: &Session) {
-        if before.talks.nights.is_empty() || after.game.is_night() {
-            return;
-        }
+    /// Whether this change ends a night that had conversations.
+    pub fn ends_night(before: &Session, after: &Session) -> bool {
+        !before.talks.nights.is_empty() && !after.game.is_night()
+    }
+
+    /// Closes the night's conversations, before anyone is told it is day.
+    pub async fn close_nights(&self) {
         let nights = self.names.iter();
         let nights = nights.filter(|(room, _)| matches!(room, Room::Night(_)));
         let nights: BTreeSet<String> = nights.map(|(_, one)| one.name.clone()).collect();
@@ -216,8 +218,9 @@ impl Voices {
                     .as_ref()
                     .map(|visit| self.entry(visit, watcher(who))),
             };
-            window.voice.told = Some(place);
-            window.tell(&told);
+            if window.tell(&told) {
+                window.voice.told = Some(place);
+            }
         }
 
         let conversations = rooms.into_iter().filter_map(|(room, people)| {
