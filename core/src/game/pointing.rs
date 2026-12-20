@@ -66,10 +66,11 @@ impl Game {
             return Err(Rejection::NoSuchSeat);
         }
         let mut game = self.clone();
-        let pointing = game.pointing.as_mut().ok_or(Rejection::NoPointing)?;
-        if !pointing.taking_part.contains(&seat) {
-            return Err(Rejection::NotTakingPart);
-        }
+        // Those outside a team's pointing hear what they would with none, or the
+        // answer would tell them it runs.
+        let pointing = (game.pointing.as_mut())
+            .filter(|pointing| pointing.taking_part.contains(&seat))
+            .ok_or(Rejection::NoPointing)?;
         if pointing.frozen(now) {
             return Err(Rejection::PointingFrozen);
         }

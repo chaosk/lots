@@ -514,7 +514,6 @@ pub enum Rejection {
     NotInPlay,
     NoPointing,
     PointingOpen,
-    NotTakingPart,
     PointingFrozen,
 }
 
@@ -635,7 +634,6 @@ impl fmt::Display for Rejection {
             NotInPlay => "That character isn't in play.",
             NoPointing => "Nobody is pointing now.",
             PointingOpen => "Wait until the pointing is over.",
-            NotTakingPart => "You aren't taking part in this.",
             PointingFrozen => "The arrows are fixed.",
             NotYou => "Use \u{201c}Step down\u{201d} or leave the session instead.",
         })

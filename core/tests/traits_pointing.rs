@@ -122,7 +122,7 @@ fn who_takes_part_is_fixed_as_it_starts() {
     );
     // Another crow later changes nothing.
     night.table.deal_to("P3", "crow-b");
-    assert_eq!(night.point("P3", Some("P1")), Err(Rejection::NotTakingPart));
+    assert_eq!(night.point("P3", Some("P1")), Err(Rejection::NoPointing));
 }
 
 #[test]
@@ -155,10 +155,21 @@ fn an_arrow_is_set_changed_and_taken_back_and_may_point_at_oneself() {
 fn others_cant_point() {
     let mut night = Night::new();
     night.start("flock");
-    assert_eq!(night.point("P3", Some("P1")), Err(Rejection::NotTakingPart));
+    assert_eq!(night.point("P3", Some("P1")), Err(Rejection::NoPointing));
     // Nor anyone, with nothing open.
     night.table.tell(Command::EndPointing);
     assert_eq!(night.point("P1", Some("P3")), Err(Rejection::NoPointing));
+}
+
+#[test]
+fn an_outsider_cant_tell_whether_a_team_is_pointing() {
+    let mut night = Night::new();
+    let without = night.point("P3", Some("P1"));
+    night.start("flock");
+    let during = night.point("P3", Some("P1"));
+    assert_eq!(during, without);
+    // Nor by taking back an arrow they never set.
+    assert_eq!(night.point("P3", None), without);
 }
 
 #[test]
