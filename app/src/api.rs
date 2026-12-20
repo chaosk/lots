@@ -1,6 +1,8 @@
 //! Requests to the server, and leaving the page. Only the browser makes them.
 
 #[cfg(feature = "hydrate")]
+use lots_types::VoiceTraffic;
+#[cfg(feature = "hydrate")]
 use lots_types::sessions::{
     Entered, Files, NewFiles, Preferences, VoteSettings, content::Content, messages::Message,
     random_session_code as clear_session_code,
@@ -10,7 +12,7 @@ use lots_types::sessions::{
 };
 use lots_types::{
     ConfirmLinkRequest, Device, EmailLinkRequest, ErrorBody, ErrorCode, LinkUsed, Me, Member,
-    MemberDetails, Members, Overview, ServerSettings, UpdateMe, UpdateMember, VoiceTraffic,
+    MemberDetails, Members, Overview, ServerSettings, UpdateMe, UpdateMember,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -47,6 +49,7 @@ pub async fn set_profile(display_name: String, pronouns: Option<String>) -> Answ
 }
 
 /// A small square picture, as the browser made it.
+#[cfg(feature = "hydrate")]
 pub async fn set_picture(bytes: Vec<u8>) -> Answer<()> {
     send_bytes("PUT", "/api/me/picture", bytes).await
 }
@@ -101,6 +104,7 @@ pub async fn sign_out_member(id: Uuid) -> Answer<()> {
     send_empty("DELETE", &format!("/api/admin/accounts/{id}/devices")).await
 }
 
+#[cfg(feature = "hydrate")]
 pub async fn voice_traffic() -> Answer<Option<VoiceTraffic>> {
     send_empty("GET", "/api/admin/voice-traffic").await
 }
@@ -282,11 +286,6 @@ async fn send_bytes(method: &str, path: &str, bytes: Vec<u8>) -> Answer<()> {
         reload();
     }
     Err(problem)
-}
-
-#[cfg(not(feature = "hydrate"))]
-async fn send_bytes(_: &str, _: &str, _: Vec<u8>) -> Answer<()> {
-    unreachable!("the server doesn't send itself requests")
 }
 
 /// Someone whose device was signed out, because they were blocked or signed out
