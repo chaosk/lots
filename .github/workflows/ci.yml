@@ -119,22 +119,31 @@ jobs:
         run: |
           sudo rm -f /var/lib/man-db/auto-update
           if [[ "${{ steps.browsers.outputs.cache-hit }}" == true ]]; then
-            npx playwright install-deps chromium firefox webkit
+            npx playwright install-deps chromium firefox
           else
-            npx playwright install --with-deps chromium firefox webkit
+            npx playwright install --with-deps chromium firefox
           fi
       # The tests measure the layout, with a font close to most people's.
-      - name: Font
+      # Sound needs somewhere to go, and a runner has no sound card, so it is
+      # given one that plays nothing.
+      - name: Font and sound
         run: |
-          sudo apt-get install -y --no-install-recommends fonts-inter
+          sudo apt-get install -y --no-install-recommends fonts-inter pulseaudio
           mkdir -p ~/.config/fontconfig
           cp ci/fonts.conf ~/.config/fontconfig/fonts.conf
           fc-match system-ui
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=quiet
+          pactl set-default-sink quiet
       # Shorter than the job, so a slow run still keeps what went wrong.
       - name: Playwright
         working-directory: e2e
         timeout-minutes: 35
-        run: npx playwright test --shard=${{ matrix.shard }}/4
+        # WebKit on Linux isn't Safari, and is too slow on a runner for the
+        # tests' timing. It runs on a Mac, with scripts/check.
+        run: >-
+          npx playwright test --shard=${{ matrix.shard }}/4
+          --project=desktop --project=phone --project=voice --project=firefox
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

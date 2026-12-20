@@ -45,11 +45,12 @@ test("everyone watches the reveal, and plays again", async ({ page, address, gue
   await seat(ada, "Hal").click();
   await expect(seat(ada, "Hal")).toHaveAttribute("aria-pressed", "true");
   await expect(ada.getByLabel("Character", { exact: true })).toHaveCount(0);
-  // With nothing to do about a seat, nothing opens beside it.
+  // With nothing to do about a seat, nothing opens beside it. The deal is random,
+  // and a character that goes with another in play still has its rules shown.
   await seat(ada, "Dee").click();
   await expect(seat(ada, "Dee")).toHaveAttribute("aria-pressed", "true");
-  await expect(ada.getByRole("region", { name: "Dee", exact: true })).toBeHidden();
-  await expect(ada.locator(".popover-tip:visible")).toHaveCount(0);
+  await expect(ada.locator(".popover:visible:not(:has(.pair-notes))")).toHaveCount(0);
+  await expect(ada.locator(".popover:not(:has(.pair-notes)) + .popover-tip:visible")).toHaveCount(0);
   await expect(wes.getByRole("button", { name: "Ask to see the board" })).toHaveCount(0);
 
   // Another game is set up over this one, which stays until it is cleared.
