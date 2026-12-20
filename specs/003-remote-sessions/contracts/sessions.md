@@ -52,6 +52,7 @@ the players beside them ([006 contract](../../006-neighbour-text/contracts/text.
 | Message | Who | Contents |
 |---|---|---|
 | `view` | each person | `view` of type `storyteller` (with `managing` only for storytellers, and not for a spectator with access), `player` or `spectator`; its `number` on this connection; the session's `code` now |
+| `changes` | each person | What changed in their `view` since the last one on this connection, numbered with the views: a list of `set` (a `path` of keys and list places, and a `value`; at the end of a list, it adds), `remove` (a map's key) and `shorten` (a list, to `length`). The first message on a connection is a whole `view`, as is any after the code or the files change, or when the changes would be large. A browser that can't apply them connects again |
 | `accepted`, `warning`, `rejected` | the sender only | As in feature 002. Only storytellers get warnings |
 | `pong` | the sender only | The number sent, and the server's time |
 | `chat` | those each message is for | `messages`, each with `id`, `talk`, `from`, `name`, `with`, `text` and `at`. `talk` has the same values as `to` and says in which conversation the reader sees it; `with` is the other person's name. What two players write to each other has `talk` `between`, with `one` and `other`, for storytellers, and `with` then names both. With `afresh`, they replace all earlier ones: everyone gets the last 5 minutes, and storytellers the last 500 of this game |

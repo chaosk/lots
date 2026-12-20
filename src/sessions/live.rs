@@ -12,8 +12,9 @@ use lots_core::game::Given;
 use lots_core::part::Part;
 use lots_core::session::{Around, Session};
 use lots_core::view::View;
-use lots_types::ErrorCode;
 use lots_types::sessions::{Asked, CHAT_MAX, NewMessage, Told, VoiceSaid, closed};
+use lots_types::{ErrorCode, changes};
+use serde_json::Value;
 use tokio::sync::{broadcast, mpsc, oneshot, watch};
 use tokio::time::MissedTickBehavior;
 use uuid::Uuid;
@@ -51,6 +52,8 @@ const MOST_WINDOWS: usize = 5;
 const EVEN_LENGTH: usize = 256;
 /// What may wait for a slow browser before it has to connect again.
 const WAITING: usize = 64;
+/// Changes longer than this come as a whole view instead.
+const MOST_CHANGES: usize = 16 * 1024;
 
 /// The sessions that this server runs.
 #[derive(Clone)]
@@ -342,14 +345,23 @@ struct Live<'a> {
 pub struct Window {
     pub viewer: Viewer,
     out: mpsc::Sender<Out>,
-    /// Views sent, and what the last one showed.
+    /// Views and changes to them sent, and what the last one showed.
     sent: u64,
-    last: Option<(View, String)>,
+    last: Option<Shown>,
+    /// Whether they see the board, whose messages needn't be the same length.
+    storyteller: bool,
     /// Whose messages they were last sent: for whom, and of which game.
     chat: Option<(Reader, u32)>,
     pub voice: Page,
     /// Something couldn't be sent, so it has to start again with all of it.
     behind: AtomicBool,
+}
+
+/// What a window was last shown, which changes are sent to.
+struct Shown {
+    view: Arc<Value>,
+    code: String,
+    content: String,
 }
 
 impl Window {
@@ -361,13 +373,18 @@ impl Window {
     /// False if the browser doesn't keep up. Then it is let go of, and comes
     /// back for everything, because what it missed may still matter.
     pub fn tell(&self, told: &Told) -> bool {
-        let sent = serde_json::to_string(told).is_ok_and(|mut text| {
-            if !matches!(&self.last, Some((View::Storyteller(_), _))) {
-                let length = text.len().next_multiple_of(EVEN_LENGTH);
-                text.extend(std::iter::repeat_n(' ', length - text.len()));
-            }
-            self.out.try_send(Out::Text(text)).is_ok()
-        });
+        match serde_json::to_string(told) {
+            Ok(text) => self.send(text),
+            Err(_) => false,
+        }
+    }
+
+    fn send(&self, mut text: String) -> bool {
+        if !self.storyteller {
+            let length = text.len().next_multiple_of(EVEN_LENGTH);
+            text.extend(std::iter::repeat_n(' ', length - text.len()));
+        }
+        let sent = self.out.try_send(Out::Text(text)).is_ok();
         if !sent {
             self.behind.store(true, Ordering::Relaxed);
         }
@@ -802,6 +819,7 @@ impl Live<'_> {
             out,
             sent: 0,
             last: None,
+            storyteller: false,
             chat: None,
             voice: Page::default(),
             behind: AtomicBool::new(false),
@@ -899,11 +917,15 @@ impl Live<'_> {
         } = self;
         // Someone's windows all see the same.
         let everyone = saved.session.views(&saved.content, around);
-        let mut views: HashMap<Uuid, Option<View>> = HashMap::new();
+        let mut views: HashMap<Uuid, Option<(View, Arc<Value>)>> = HashMap::new();
         windows.retain(|_, window| {
             let account = window.viewer.account;
-            let view = views.entry(account).or_insert_with(|| everyone.of(account));
-            let Some(view) = view.as_ref() else {
+            let view = views.entry(account).or_insert_with(|| {
+                let view = everyone.of(account)?;
+                let value = serde_json::to_value(&view).unwrap_or_default();
+                Some((view, Arc::new(value)))
+            });
+            let Some((view, value)) = view.as_ref() else {
                 let removed = saved.session.removed.contains(&account);
                 window.close(if removed {
                     closed::REMOVED
@@ -912,20 +934,43 @@ impl Live<'_> {
                 });
                 return false;
             };
-            let same = |(last, code): &(View, String)| last == view && *code == saved.code;
-            if window.last.as_ref().is_some_and(same) {
+            // Changes are to the last view, with the same code and files.
+            let before = window
+                .last
+                .as_ref()
+                .filter(|last| last.code == saved.code && last.content == saved.content_name);
+            if before.is_some_and(|before| *before.view == **value) {
                 return true;
             }
             window.sent += 1;
-            let told = Told::View {
-                number: window.sent,
-                now,
+            let number = window.sent;
+            let changes = before.and_then(|before| {
+                let changes = changes::between(&before.view, value);
+                let told = Told::Changes {
+                    number,
+                    now,
+                    changes,
+                };
+                let text = serde_json::to_string(&told).ok()?;
+                (text.len() <= MOST_CHANGES).then_some(text)
+            });
+            let text = changes.or_else(|| {
+                let told = Told::View {
+                    number,
+                    now,
+                    code: saved.code.clone(),
+                    content: saved.content_name.clone(),
+                    view: view.clone(),
+                };
+                serde_json::to_string(&told).ok()
+            });
+            window.last = Some(Shown {
+                view: value.clone(),
                 code: saved.code.clone(),
                 content: saved.content_name.clone(),
-                view: view.clone(),
-            };
-            window.last = Some((view.clone(), saved.code.clone()));
-            window.tell(&told)
+            });
+            window.storyteller = matches!(view, View::Storyteller(_));
+            text.is_some_and(|text| window.send(text))
         });
     }
 
@@ -1156,6 +1201,7 @@ mod tests {
             out,
             sent: 0,
             last: None,
+            storyteller: false,
             chat: None,
             voice: Page::default(),
             behind: AtomicBool::new(false),

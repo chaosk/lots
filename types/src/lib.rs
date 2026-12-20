@@ -1,6 +1,7 @@
 //! Shapes the server and the browser share. See
 //! `specs/001-accounts/contracts/http.md` for accounts.
 
+pub mod changes;
 pub mod sessions;
 
 use lots_core::content::Problem;

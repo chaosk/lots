@@ -253,7 +253,7 @@ pub struct Asked {
 }
 
 /// From the server, over the live connection.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(
     tag = "type",
     rename_all = "camelCase",
@@ -270,6 +270,14 @@ pub enum Told {
         /// Changes when the session gets other files.
         content: String,
         view: View,
+    },
+    /// What changed in the view since the one before, which has `number` - 1.
+    /// The code and the files are the same; when they change, a whole view
+    /// comes.
+    Changes {
+        number: u64,
+        now: i64,
+        changes: Vec<crate::changes::Change>,
     },
     /// New messages that this person may read. `afresh` means that these are all
     /// there are.

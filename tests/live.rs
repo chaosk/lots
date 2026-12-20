@@ -27,8 +27,10 @@ async fn commands_are_confirmed_and_shown_on_every_board() {
     let mut laptop = ada.open(&session).await;
     let mut tablet = ada.open(&session).await;
     laptop.tell(add("Bo")).await;
-    assert!(matches!(tablet.next().await, Ok(Told::View { .. })));
+    // After the first view, only what changed is sent.
+    assert!(matches!(tablet.next().await, Ok(Told::Changes { .. })));
     assert_eq!(tablet.seat("Bo"), laptop.seat("Bo"));
+    assert_eq!(tablet.view, laptop.view);
 
     // Rejected, or only warned about: nothing changes, so nothing is sent.
     let answer = laptop.ask(&asking(add(" "))).await;
@@ -40,7 +42,7 @@ async fn commands_are_confirmed_and_shown_on_every_board() {
     laptop
         .insist(Command::ClearSeats, vec![Warning::ClearsSeats])
         .await;
-    assert!(matches!(tablet.next().await, Ok(Told::View { .. })));
+    assert!(matches!(tablet.next().await, Ok(Told::Changes { .. })));
     assert!(tablet.board.seats.is_empty());
 }
 
