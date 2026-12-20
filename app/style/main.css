@@ -947,6 +947,13 @@ body:has(.board.revealing) { --ground: #0a0e1c; --card: #151b31; --line: #39426a
 .board.revealing .asking { visibility: hidden; }
 .board.revealing .bar button { padding-inline: 0.75rem; }
 .bar .pace { min-width: 9.6rem; }
+/* When the bar would take two lines on a wide screen, app/src/board/one_line.rs
+   marks it crowded, and it does without the keys, as on a narrow screen. */
+@media (min-width: 62.01rem) {
+  .bar.crowded { column-gap: 0.5rem; }
+  .bar.crowded kbd { display: none; }
+  .bar.crowded button:not(.icon-only, .sends) { padding-inline: 0.8rem; }
+}
 .board.revealing:has(.winner) { --won: #2f7fe0; }
 .board.revealing:has(.winner.evil) { --won: #d2352b; }
 .board.revealing::before { opacity: 0.9; }

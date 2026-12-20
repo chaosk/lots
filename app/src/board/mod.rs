@@ -29,6 +29,7 @@ mod motion;
 mod mutators;
 mod night;
 mod notices;
+mod one_line;
 mod out;
 mod pairs;
 mod people;
@@ -344,8 +345,10 @@ fn Bar(children: Children) -> impl IntoView {
     let desk: Desk = expect_context();
     let open = move || desk.tab.get().is_some();
     let sets_up = desk.part(move |board| desk.runs() && !desk::revealing(board));
+    let bar = NodeRef::new();
+    one_line::keep(bar);
     view! {
-        <div class="bar">
+        <div class="bar" node_ref=bar>
             <notices::Untold/>
             {move || sets_up
                 .get()

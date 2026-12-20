@@ -123,6 +123,13 @@ jobs:
           else
             npx playwright install --with-deps chromium firefox webkit
           fi
+      # The tests measure the layout, with a font close to most people's.
+      - name: Font
+        run: |
+          sudo apt-get install -y --no-install-recommends fonts-inter
+          mkdir -p ~/.config/fontconfig
+          cp ci/fonts.conf ~/.config/fontconfig/fonts.conf
+          fc-match system-ui
       # Shorter than the job, so a slow run still keeps what went wrong.
       - name: Playwright
         working-directory: e2e
