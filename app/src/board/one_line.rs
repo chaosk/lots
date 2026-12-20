@@ -57,7 +57,8 @@ fn fit(bar: &leptos::web_sys::Element) {
     }
 }
 
-/// Whether any button shown is below the first line.
+/// Whether any button shown is below the first line. What opens over the page
+/// from it, such as a menu, isn't part of a line.
 #[cfg(feature = "hydrate")]
 fn wraps(bar: &leptos::web_sys::Element) -> bool {
     use leptos::wasm_bindgen::JsCast;
@@ -72,6 +73,31 @@ fn wraps(bar: &leptos::web_sys::Element) -> bool {
                 .dyn_into::<leptos::web_sys::Element>()
                 .ok()
         })
+        .filter(|button| !floats(bar, button))
         .map(|button| button.get_bounding_client_rect())
         .any(|place| place.width() > 0.0 && place.top() > top + 4.0)
+}
+
+/// Whether it, or what holds it inside the bar, is placed over the page.
+#[cfg(feature = "hydrate")]
+fn floats(bar: &leptos::web_sys::Element, button: &leptos::web_sys::Element) -> bool {
+    let Some(window) = leptos::web_sys::window() else {
+        return false;
+    };
+    let mut at = Some(button.clone());
+    while let Some(element) = at {
+        if &element == bar {
+            return false;
+        }
+        let placed = window
+            .get_computed_style(&element)
+            .ok()
+            .flatten()
+            .and_then(|style| style.get_property_value("position").ok());
+        if matches!(placed.as_deref(), Some("absolute" | "fixed")) {
+            return true;
+        }
+        at = element.parent_element();
+    }
+    false
 }
