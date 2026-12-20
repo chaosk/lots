@@ -21,37 +21,38 @@ pub fn RaisedHand() -> impl IntoView {
 pub fn SignArt(sign: Sign) -> impl IntoView {
     match sign {
         Sign::Hand => view! { <RaisedHand/> }.into_any(),
-        // A fist: knuckles over the back of the hand, and the wrist.
+        // A fist from the front: four curled fingers, apart like the fingers of
+        // the raised hand, and the thumb at the side.
         Sign::Rock => view! {
             <svg class="art" viewBox="0 0 24 24" aria-hidden="true">
-                <circle cx="7.6" cy="8.4" r="2"/>
-                <circle cx="10.9" cy="7.6" r="2.1"/>
-                <circle cx="14.2" cy="7.8" r="2.1"/>
-                <circle cx="17.3" cy="8.9" r="1.9"/>
-                <rect x="5.6" y="8.4" width="13.6" height="9" rx="3.4"/>
-                <rect x="8.6" y="16" width="7.4" height="5.6" rx="1.2"/>
+                <rect x="5.2" y="5.2" width="3.2" height="7.4" rx="1.6"/>
+                <rect x="8.9" y="4.4" width="3.2" height="8.2" rx="1.6"/>
+                <rect x="12.6" y="4.6" width="3.2" height="8" rx="1.6"/>
+                <rect x="16.3" y="5.6" width="3" height="7" rx="1.5"/>
+                <path d="M5.2 13.4h14.1v2.4c0 3.3-2.5 5.6-6.3 5.6h-.9c-3.9 0-6.9-2.5-6.9-5.9z"/>
+                <rect x="2" y="9.6" width="2.8" height="6.8" rx="1.4" transform="rotate(-12 3.4 13)"/>
             </svg>
         }
         .into_any(),
         // A flat hand, fingers together, lying sideways.
         Sign::Paper => view! {
             <svg class="art" viewBox="0 0 24 24" aria-hidden="true">
-                <rect x="9" y="6.2" width="12.2" height="2.5" rx="1.25"/>
-                <rect x="9" y="9.1" width="13" height="2.5" rx="1.25"/>
-                <rect x="9" y="12" width="12.4" height="2.5" rx="1.25"/>
-                <rect x="9" y="14.9" width="10.8" height="2.5" rx="1.25"/>
-                <rect x="2.6" y="6.2" width="9" height="11.2" rx="3"/>
-                <rect x="8" y="2.6" width="2.5" height="6.4" rx="1.25" transform="rotate(35 9.25 5.8)"/>
+                <rect x="10.6" y="6" width="10.6" height="2.6" rx="1.3"/>
+                <rect x="10.6" y="9.1" width="11.6" height="2.6" rx="1.3"/>
+                <rect x="10.6" y="12.2" width="11" height="2.6" rx="1.3"/>
+                <rect x="10.6" y="15.3" width="9.4" height="2.6" rx="1.3"/>
+                <path d="M10.1 6v11.9H6.4C4 17.9 2.4 16.3 2.4 14V9.9C2.4 7.6 4 6 6.4 6z"/>
+                <rect x="6.2" y="1.6" width="2.6" height="6.6" rx="1.3" transform="rotate(38 7.5 4.9)"/>
             </svg>
         }
         .into_any(),
-        // Two fingers apart over a closed hand.
+        // Two fingers apart, over the other two curled, and the thumb at the side.
         Sign::Scissors => view! {
             <svg class="art" viewBox="0 0 24 24" aria-hidden="true">
-                <rect x="7.6" y="2.2" width="2.7" height="12" rx="1.35" transform="rotate(-16 8.95 13.5)"/>
-                <rect x="13.4" y="2.2" width="2.7" height="12" rx="1.35" transform="rotate(16 14.75 13.5)"/>
-                <rect x="6.4" y="11.6" width="11.2" height="7.6" rx="3"/>
-                <rect x="8.8" y="18" width="6.6" height="3.8" rx="1"/>
+                <rect x="7.4" y="1.8" width="3.2" height="11.6" rx="1.6" transform="rotate(-14 9 13)"/>
+                <rect x="13.4" y="1.8" width="3.2" height="11.6" rx="1.6" transform="rotate(14 15 13)"/>
+                <path d="M6 13.4h12.6v2.6c0 3.1-2.3 5.4-5.8 5.4h-.8C8.4 21.4 6 19.1 6 16z"/>
+                <rect x="2.8" y="11.2" width="2.8" height="6.4" rx="1.4" transform="rotate(-12 4.2 14.4)"/>
             </svg>
         }
         .into_any(),
@@ -165,6 +166,7 @@ pub enum Icon {
     NoSound,
     Gear,
     Envelope,
+    Back,
     Megaphone,
     Unplugged,
     WeakSignal,
@@ -236,6 +238,8 @@ pub fn Small(icon: Icon) -> impl IntoView {
             "M3.5 10v4h2.5l9 4.5v-13L6 10zM6 14l1.5 5h2.5l-1-4.2M18 9.5c1.3.7 1.3 4.3 0 5"
         }
         Icon::Down => "M6 9.5l6 6 6-6",
+        // An arrow that turns back.
+        Icon::Back => "M9 4.5L4 9.5l5 5M4 9.5h10.5a5.25 5.25 0 0 1 0 10.5H11",
         Icon::Star => "M12 3l2.7 5.7 6.2.8-4.5 4.3 1.1 6.2L12 17l-5.5 3 1.1-6.2L3.1 9.5l6.2-.8z",
         Icon::Shown(Picture::Spark) => {
             "M12 2.5l2.3 7.2 7.2 2.3-7.2 2.3L12 21.5l-2.3-7.2L2.5 12l7.2-2.3z"
@@ -292,19 +296,47 @@ pub fn Die(number: u32) -> impl IntoView {
 /// Each curve of words needs a name of its own on the page.
 static ARCS: AtomicUsize = AtomicUsize::new(0);
 
-/// Words along the bottom edge of a round token, as large as fits.
+/// How much of the arc along a token's bottom edge its words may take: about
+/// 115 degrees, and for a long name up to about 150.
+fn arc_for(letters: f64) -> f64 {
+    (80.0 + 4.0 * (letters - 8.0).max(0.0)).min(104.0)
+}
+
+/// How much narrower the letters of a word this long are drawn, on a token:
+/// not at all up to eight letters, and then a little more for each, to 0.72.
+pub fn squeeze(letters: f64) -> f64 {
+    (8.0 / letters).clamp(0.72, 1.0)
+}
+
+/// Words along the bottom edge of a round token, as large as fits. They keep to
+/// the lower third of the rim, so a long name doesn't climb up the sides.
 #[component]
 pub fn Curved(#[prop(into)] text: Signal<String>, largest: f64) -> impl IntoView {
     let arc = format!("arc-{}", ARCS.fetch_add(1, Ordering::Relaxed));
-    let size = move || {
+    // Capitals in this face, with their spacing, are about 0.8 as wide as they are
+    // high. A long name takes more
+    // of the rim, and smaller letters, but never narrower ones: squeezed along a
+    // curve they look broken.
+    let fit = move || {
         let letters = text.with(|text| text.chars().count().max(1)) as f64;
-        format!("{:.1}", (112.0 / (0.62 * letters)).min(largest))
+        let size = (arc_for(letters) / (0.8 * letters)).min(largest);
+        // Past eight letters only the gaps between them give, so that the name
+        // ends where it should whatever the face.
+        let length = (letters > 8.0).then(|| format!("{:.1}", 0.8 * letters * size));
+        (format!("{size:.1}"), length)
     };
+    let fit = Memo::new(move |_| fit());
     view! {
         <svg class="arc" viewBox="0 0 100 100" aria-hidden="true">
-            <path id=arc.clone() d="M9 50A41 41 0 0 0 91 50" fill="none"/>
-            <text font-size=size>
-                <textPath href=format!("#{arc}") startOffset="50%" text-anchor="middle">
+            <path id=arc.clone() d="M10 50A40 40 0 0 0 90 50" fill="none"/>
+            <text font-size=move || fit.get().0>
+                <textPath
+                    href=format!("#{arc}")
+                    startOffset="50%"
+                    text-anchor="middle"
+                    textLength=move || fit.get().1
+                    lengthAdjust="spacing"
+                >
                     {move || text.get()}
                 </textPath>
             </text>

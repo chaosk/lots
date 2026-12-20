@@ -20,7 +20,7 @@ impl Part {
     pub fn allows(self, command: &Command) -> bool {
         use Command::*;
         match command {
-            AnswerInvitation { .. } => self != Self::Storyteller,
+            AnswerInvitation { .. } | BecomeStoryteller => self != Self::Storyteller,
             GoTo { .. } => true,
             InviteToChat { .. }
             | AnswerRequest { .. }

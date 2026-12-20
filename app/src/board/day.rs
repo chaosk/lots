@@ -493,7 +493,12 @@ pub fn AskToSpeak() -> impl IntoView {
                     desk.send(Command::RaiseHand { raised, hands: None, sign });
                 }
             >
-                {move || view! { <SignArt sign=desk.sign.get()/> }}
+                // Up, what it shows. Down, what the next one will.
+                {move || {
+                    let raised = own.get().and_then(|own| desk.board().signs.get(&own).copied());
+                    let sign = if up.get() { raised.unwrap_or_default() } else { desk.sign.get() };
+                    view! { <SignArt sign/> }
+                }}
                 // Both take up room, so the button is as wide either way.
                 <span class="both">
                     <span class:unshown=up>"Raise hand"</span>
@@ -504,15 +509,15 @@ pub fn AskToSpeak() -> impl IntoView {
                         .map(|key| view! { <kbd aria-hidden="true">{key}</kbd> })
                 }}
             </button>
-            <Signs up/>
+            <Signs/>
         </Show>
     }
 }
 
-/// Beside raising a hand: what it shows. Nobody else learns it before it is up,
-/// and changing it while it is up shows the new one.
+/// Beside raising a hand: what the next one shows. Nobody else learns it before
+/// it is up.
 #[component]
-fn Signs(up: Memo<bool>) -> impl IntoView {
+fn Signs() -> impl IntoView {
     let desk: Desk = expect_context();
     let open = RwSignal::new(false);
     let beside = window_event_listener(leptos::ev::pointerdown, move |event| {
@@ -530,16 +535,10 @@ fn Signs(up: Memo<bool>) -> impl IntoView {
             open.set(false);
         }
     };
+    // A hand that is up keeps what it shows. This is for the next one.
     let choose = move |sign: Sign| {
         open.set(false);
         desk.sign.set(sign);
-        if up.get_untracked() {
-            desk.send(Command::RaiseHand {
-                raised: true,
-                hands: None,
-                sign,
-            });
-        }
     };
     let option = move |sign: Sign| {
         view! {
@@ -562,7 +561,7 @@ fn Signs(up: Memo<bool>) -> impl IntoView {
                 class="quiet"
                 aria-label=move || format!("Sign to show: {}", desk.sign.get().name())
                 aria-expanded=move || open.get().to_string()
-                title="What your hand shows. Nobody else knows until it is up."
+                title="What your next raised hand shows. Nobody else knows until it is up."
                 on:click=move |_| open.update(|open| *open = !*open)
             >
                 <Small icon=Icon::Down/>

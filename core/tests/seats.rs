@@ -88,6 +88,7 @@ fn an_absent_players_seat_is_kept_for_three_minutes() {
         Command::AddNote {
             seat,
             says: custom("secret"),
+            duplicates: true,
         },
     );
     table.mark("P1");

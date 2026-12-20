@@ -21,6 +21,7 @@ A JSON object describing a game. See the [schema](rules-pack.schema.json) and a 
 | `footnote` | no | One line under the list of characters, up to 200 characters, that says what a mark in their text means, such as `"* Not the first night"` |
 | `messages` | no | Night messages to start from. See [below](#night-messages) |
 | `characters` | no | Character library, written as in a [script](script.md) |
+| `idsIgnoreUnderscores` | no | `true` or `false` (the default). When `true`, underscores in character and night step IDs don't count, here and in every script used with this pack: `tea_cup` and `teacup` are the same character. They are taken out of each ID, its pair rules, night orders and the characters messages name, before anything else is read, so two IDs that differ only by underscores are the same ID twice |
 
 ## Teams
 

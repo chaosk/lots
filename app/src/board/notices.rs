@@ -37,6 +37,32 @@ pub fn Notices() -> impl IntoView {
     }
 }
 
+/// A session whose storytellers have all stepped down: anyone here can take it on,
+/// with the button in the top corner.
+#[component]
+pub fn Untold() -> impl IntoView {
+    let desk: Desk = expect_context();
+    let none = desk.part(|board| board.storytellers.is_empty());
+    let invited = Memo::new(move |_| desk.you().invited);
+    let shown = move || !desk.runs() && none.get() && !invited.get();
+    view! {
+        <Show when=shown>
+            <button
+                type="button"
+                class="become"
+                title=move || match desk.kind() {
+                    Kind::Player => "Nobody is the storyteller. You would leave your seat and see everything.",
+                    _ => "Nobody is the storyteller. You would see everything.",
+                }
+                disabled=move || !desk.live()
+                on:click=move |_| desk.send(Command::BecomeStoryteller)
+            >
+                "Become the storyteller"
+            </button>
+        </Show>
+    }
+}
+
 /// How long the session stays without a storyteller, once they have been away for
 /// longer than a page takes to load.
 #[component]

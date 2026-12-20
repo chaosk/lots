@@ -3,6 +3,7 @@
 
 mod character;
 mod fields;
+mod ids;
 mod pack;
 mod presets;
 mod script;

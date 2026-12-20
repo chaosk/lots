@@ -88,6 +88,7 @@ fn players_note_what_storytellers_hold_for_themselves() {
         Command::AddNote {
             seat: TELLER,
             says: custom("has it"),
+            duplicates: true,
         },
     );
     let noted = &table.player(ada).own.suspicions[&TELLER];
@@ -107,6 +108,7 @@ fn players_note_what_storytellers_hold_for_themselves() {
             Command::AddNote {
                 seat: wren,
                 says: custom("watching"),
+                duplicates: true,
             }
         ),
         Rejection::NoSuchSeat

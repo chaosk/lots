@@ -518,6 +518,12 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 .voices { flex: 1; display: flex; flex-direction: column; gap: 0.6rem; min-width: 0; min-height: 0; overflow-y: auto; }
 .voices button { min-height: 2.25rem; margin: 0; padding: 0.15rem 0.7rem; font-size: 0.9rem; }
 .voices .note { margin: 0; font-size: 0.85rem; }
+.voices .requests { display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+.voices .requests li { display: grid; gap: 0.4rem; padding: 0.5rem 0.6rem; border: 2px solid var(--accent); border-radius: 0.6rem; background: var(--card); animation: pop 0.25s; }
+.voices .requests p { margin: 0; font-size: 0.9rem; }
+.voices .requests .actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.voices > .back { flex: none; align-self: flex-end; min-width: 2.25rem; padding: 0.3rem; }
+.voices > .back .line { width: 1.2rem; height: 1.2rem; }
 .places { display: grid !important; gap: 0.35rem; margin: 0; padding: 0; }
 /* Each conversation is pressed as a whole. Pressing the one this person is in takes them back to the circle. */
 .places li { display: block; }
@@ -795,13 +801,22 @@ dialog:has(.wake.mine .copied) { width: min(60rem, 100vw - 1.5rem); }
 .pointing-vote { display: grid; gap: 0.4rem; justify-items: center; text-align: center; }
 .pointing-vote .most { margin: 0; font-weight: 700; }
 .pointing-vote .note { margin: 0; }
-.passing { position: absolute; z-index: 30; left: var(--to-x); top: var(--to-y); width: calc(1.5rem + var(--size) * 1.75rem); transform: translate(-50%, -50%); color: var(--accent); pointer-events: none; animation: pass var(--takes) ease-in-out forwards; }
+/* Under the tokens, over the cameras. */
+.passing { position: absolute; z-index: -1; left: var(--x10); top: var(--y10); width: calc(1.5rem + var(--size) * 1.75rem); transform: translate(-50%, -50%); color: var(--accent); pointer-events: none; opacity: 0; animation: pass var(--takes) linear forwards; }
 .passing svg { display: block; width: 100%; fill: var(--card); stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.35)); }
 @keyframes pass {
-  0% { left: var(--from-x); top: var(--from-y); opacity: 0; }
-  15% { left: var(--from-x); top: var(--from-y); opacity: 1; }
-  85% { left: var(--to-x); top: var(--to-y); opacity: 1; }
-  100% { left: var(--to-x); top: var(--to-y); opacity: 0; }
+  0% { left: var(--x0); top: var(--y0); opacity: 0; }
+  10% { left: var(--x1); top: var(--y1); }
+  20% { left: var(--x2); top: var(--y2); }
+  30% { left: var(--x3); top: var(--y3); }
+  40% { left: var(--x4); top: var(--y4); }
+  50% { left: var(--x5); top: var(--y5); }
+  60% { left: var(--x6); top: var(--y6); }
+  70% { left: var(--x7); top: var(--y7); }
+  80% { left: var(--x8); top: var(--y8); }
+  90% { left: var(--x9); top: var(--y9); }
+  100% { left: var(--x10); top: var(--y10); opacity: 0; }
+  12%, 88% { opacity: 1; }
 }
 .seat { position: absolute; z-index: var(--layer, 0); width: var(--token); transform: translate(-50%, -50%); color: var(--text); transition: left 0.25s, top 0.25s; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .ring .seat { animation: appear 0.25s; }
@@ -817,7 +832,7 @@ dialog:has(.wake.mine .copied) { width: min(60rem, 100vw - 1.5rem); }
 .seat.still .token { cursor: default; }
 .disc { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 1; padding: 5%; overflow: hidden; border: max(2px, calc(var(--token) * 0.025)) solid var(--rim); border-radius: 50%; background: var(--paper-fill); box-shadow: 0 1px 4px rgb(0 0 0 / 0.2); }
 .disc img { position: absolute; top: -2%; left: 4%; width: 92%; height: 92%; object-fit: contain; pointer-events: none; }
-.disc .arc text { fill: var(--ink); stroke: none; }
+.disc .arc text { fill: var(--ink); stroke: none; font-family: var(--token-face); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; filter: drop-shadow(0 0.4px 0 rgb(255 255 255 / 0.55)); }
 /* Leaves on the rim, half in and half out. */
 /* Leaves grow in from under the rim, behind the picture. The token's edge cuts them. */
 .leaves { position: absolute; inset: 0; pointer-events: none; }
@@ -844,6 +859,11 @@ dialog:has(.wake.mine .copied) { width: min(60rem, 100vw - 1.5rem); }
 .petals { fill: #f0a03c; stroke: #94561a; stroke-width: 1.5; }
 .heart { fill: #ffe08a; stroke: #94561a; stroke-width: 1.5; }
 .character { position: relative; max-width: 100%; font-size: max(0.5rem, min(var(--token) * 0.135, var(--token) * 1.2 / var(--longest, 6))); font-weight: 700; line-height: 1.1; overflow-wrap: anywhere; }
+/* Names on tokens, printed rather than typed: a book face in small capitals,
+   pressed into the paper, with room inside the rim. Only faces already on the
+   device. */
+.disc, .teller-disc { --token-face: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; }
+.disc .character { max-width: 84%; font-size: max(0.34rem, min(var(--token) * 0.105, var(--token) * 0.98 / (var(--longest, 6) * var(--squeeze, 1)))); font-family: var(--token-face); text-transform: uppercase; letter-spacing: 0.05em; transform: scaleX(var(--squeeze, 1)); line-height: 1; text-align: center; text-wrap: balance; overflow-wrap: normal; hyphens: manual; text-shadow: 0 1px 0 rgb(255 255 255 / 0.55); }
 /* Under a picture the circle is already narrower. */
 .disc img ~ .character { align-self: end; margin-bottom: 7%; padding: 0 0.3em; font-size: max(0.45rem, min(var(--token) * 0.12, var(--token) * 0.98 / var(--longest, 6))); background: color-mix(in srgb, var(--paper) 82%, transparent); border-radius: 0.4em; }
 /* Both sides of a token, which turns over. */
@@ -889,8 +909,9 @@ dialog:has(.wake.mine .copied) { width: min(60rem, 100vw - 1.5rem); }
 .reverse .final.instead { display: none; }
 @media (hover: hover) {
   .seat.turned.dead .token:has(.final.instead) { cursor: pointer; }
-  .seat.turned.dead .token:hover .reverse .final.instead { display: grid; opacity: 0.85; }
-  .seat.turned.dead .token:hover .reverse .final:not(.instead) { display: none; }
+  /* Only where pressing would change it, which is only for storytellers. */
+  .seat.turned.dead .token:has(.final.instead):hover .reverse .final.instead { display: grid; opacity: 0.85; }
+  .seat.turned.dead .token:has(.final.instead):hover .reverse .final:not(.instead) { display: none; }
 }
 .reverse:has(.final.gone) .count.none { opacity: 0.65; }
 /* Where it is on the front: the back's rim doesn't move it. */
@@ -904,6 +925,8 @@ dialog:has(.wake.mine .copied) { width: min(60rem, 100vw - 1.5rem); }
 .drape { fill: #262d35; stroke: #4c5662; stroke-width: 1.2; vector-effect: non-scaling-stroke; }
 .fold { fill: none; stroke: #3a434e; stroke-width: 1; vector-effect: non-scaling-stroke; }
 .shroud.on { opacity: 1; transform: none; }
+/* The end shows characters, not deaths. They come back once it is over. */
+.board.revealing .shroud { opacity: 0; transform: translateY(-14%) scaleY(0.7); }
 .shroud.untold { opacity: 1; transform: none; }
 .shroud.untold .cloth { opacity: 0.55; }
 .shroud.untold.returning .cloth { opacity: 0.25; }
@@ -1125,7 +1148,7 @@ body:has(.board.revealing) { --ground: #0a0e1c; --card: #151b31; --line: #39426a
 .tellers:has(.square) { --picture: calc(var(--token) * 1.25); }
 .tellers:has(.square) li { width: var(--picture); }
 .tellers:has(.square) .talk-to { top: calc(var(--picture) / 2); }
-.teller-disc.square { border-radius: calc(var(--picture) * 0.07); }
+.teller-disc.square { width: var(--picture); height: var(--picture); aspect-ratio: auto; border-radius: calc(var(--picture) * 0.07); }
 .teller-disc.square.speaking { border-radius: calc(var(--picture) * 0.07); }
 .teller-disc.square:has(video) { background: #000000; }
 .seat.own .player { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -1195,7 +1218,9 @@ body:has(.board.revealing) { --ground: #0a0e1c; --card: #151b31; --line: #39426a
 /* Only its half towards the token is drawn, so none of it shows through the popover as that fades in. */
 .popover-tip { position: absolute; z-index: 4; top: calc(var(--token) * 0.5); left: calc(50% + var(--outside) * (var(--token) * 0.5 + 0.6rem)); width: 1rem; height: 1rem; background: var(--card); border: 1px solid var(--soft); transform: translate(-50%, -50%) rotate(45deg); pointer-events: none; animation: open 0.18s ease-out; clip-path: polygon(0 0, calc((1 - var(--outside)) * 50%) calc((1 + var(--outside)) * 50%), 100% 100%); }
 .popover-tip.going { visibility: hidden; animation: none; }
-.seat-sheet .popover-tip, .popover-tip:has(+ .popover:not(.cause):not(:has(> :not(fieldset, .unseen), > fieldset > *))) { display: none; }
+.seat-sheet .popover-tip { display: none; }
+/* With nothing in the popover, such as for a player once a game is over, nothing points at the token. One :has() can't hold another, so this goes by order. */
+.popover:not(.cause):not(:has(> :not(fieldset, .unseen), > fieldset > *)) + .popover-tip { display: none; }
 /* A spectator may have nothing to read or do there. */
 .popover:not(.cause):not(:has(> :not(fieldset), > fieldset > *)) { display: none; }
 .popover h2 { margin: 0; font-size: 1.1rem; }
@@ -1247,7 +1272,7 @@ dialog:has(.chooser) { width: min(46rem, 100vw - 1.5rem); max-width: none; max-h
 textarea.words { font: inherit; }
 /* Everyone there is, in rows around the middle, with the empty token last. */
 dialog:has(> .cast) { width: min(62rem, 100vw - 1.5rem); overflow: hidden; }
-.cast { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 0.75rem; height: min(46rem, 100dvh - 4.5rem); container-type: inline-size; }
+.cast { --cast-tall: min(54rem, 100dvh - 4.5rem); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 0.75rem; height: var(--cast-tall); container-type: inline-size; }
 .cast:has(> .note) { grid-template-rows: auto auto minmax(0, 1fr) auto; }
 .cast header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; }
 .cast h2 { margin: 0; font-size: 1.25rem; font-weight: 500; }
@@ -1256,11 +1281,12 @@ dialog:has(> .cast) { width: min(62rem, 100vw - 1.5rem); overflow: hidden; }
 .cast .side.evil { border-color: var(--evil); color: var(--evil); }
 .cast header input { flex: 0 1 15rem; width: auto; min-width: 9rem; margin: 0; }
 .cast .note { margin: 0; }
-.cast .everyone { --row: 7; --gap: 1.1rem; --token: clamp(4.5rem, (100cqw - 2rem) / 7 - var(--gap), 7rem); overflow-y: auto; padding: 0.9rem 0.25rem; }
+/* As large as fits seven across and six rows down, so that a whole script shows at once. */
+.cast .everyone { --row: 7; --gap: 1.1rem; --token: clamp(3.25rem, min((100cqw - 2rem) / 7 - var(--gap), (var(--cast-tall) - 10rem) / 6 - var(--down)), 7rem); --down: clamp(0.5rem, (var(--cast-tall) - 10rem) / 40, 1.1rem); overflow-y: auto; padding: 0.9rem 0.25rem; }
 .cast .everyone .note { text-align: center; }
-.cast .tiles { justify-content: center; gap: 1.1rem var(--gap); margin-inline: auto; }
+.cast .tiles { justify-content: center; gap: var(--down) var(--gap); margin-inline: auto; }
 .cast .tiles li[hidden], .cast .tiles[hidden], .cast .tiles:not(:has(li:not([hidden]))) { display: none; }
-.cast .tiles:not([hidden]):has(li:not([hidden])) ~ .tiles { margin-top: 1.1rem; }
+.cast .tiles:not([hidden]):has(li:not([hidden])) ~ .tiles { margin-top: var(--down); }
 .cast .tile .character { overflow-wrap: normal; }
 @container (max-width: 30rem) {
   .cast header input { flex: 1 1 100%; }
@@ -1310,7 +1336,7 @@ button, .button { transition: background-color 0.15s, border-color 0.15s, color 
   ::view-transition-group(gallery) { animation: none; }
   .ring.moves, .tellers, .player, .seat, .flip, .shroud, .reminder, .reminders :is(li, .add), .does, .hint, dialog, dialog::backdrop, button, .button, .hands button, .talk-to button, .board::before, .board::after, .board > :is(.side, .sheets), .stage > .standing, .choosing-over, .board .tray, .places .place, .seat.covered .front, .reverse.blank, .reverse.dead, .reverse.dead::before, .reverse.dead::after, body:has(.board) { transition: none; }
   .seat, .ring .seat, .seat-sheet .popover, .hand, .hand-up, .count, .raised, .eye, .popover, .tip, .ask, .notices > *, .waiting .notice, .state > *, .reminders li, .take-away, .tag.played, .tag.mark, .skull, .points, .talk-to, .tellers li, .hands svg, .seat.fresh .flare, .wakes, .nameable, .finale .winner, .finale .winner + span { animation: none; }
-  .passing { left: calc((var(--from-x) + var(--to-x)) / 2); top: calc((var(--from-y) + var(--to-y)) / 2); animation: none; }
+  .passing { left: var(--x5); top: var(--y5); opacity: 1; animation: none; }
 }
 @media (max-width: 80rem) and (min-width: 62.01rem) {
   .board:has(> .side:not(.ghost)) { --side: 21rem; }
@@ -1434,6 +1460,7 @@ html.dragging, html.dragging * { user-select: none !important; -webkit-user-sele
 /* Beside raising a hand: what it shows. See day.rs. */
 .signs { position: relative; display: inline-flex; }
 .signs > button { min-width: 0; padding-inline: 0.45rem; }
+.signs > button .line { width: 1rem; height: 1rem; }
 .asking:has(+ .signs) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .asking + .signs { margin-left: -0.5rem; }
 .asking + .signs > button { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-color: transparent; box-shadow: inset 1px 0 var(--line); }
@@ -1442,4 +1469,4 @@ html.dragging, html.dragging * { user-select: none !important; -webkit-user-sele
 .signs li button:hover { background: var(--ground); }
 .signs li button[aria-pressed="true"] { color: var(--accent); font-weight: 700; }
 .signs li svg { width: 1.3rem; height: 1.3rem; }
-.hand-up.sign { background: var(--accent); }
+.hand-up.showing { background: var(--accent); }

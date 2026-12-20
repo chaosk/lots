@@ -104,6 +104,7 @@ async fn a_storytellers_token_of_extra_hands_sends_its_player_nothing() {
                 .tell(Command::AddNote {
                     seat,
                     says: token(),
+                    duplicates: true,
                 })
                 .await;
         }

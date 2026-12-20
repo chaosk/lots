@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 
 use super::character::{self, Entry};
 use super::fields::{self, Fields, Problems, check_whole};
+use super::ids;
 use super::presets::{self, Preset};
 use super::{
     About, Counted, DeadVotes, PACK_BYTES, Problem, Side, Sides, Size, Team, TeamKind, Terms, Ties,
@@ -34,6 +35,8 @@ pub struct Pack {
     pub(super) messages: Vec<Preset>,
     /// Fields of the pack itself that LOTS doesn't know.
     pub(super) unsupported: Vec<String>,
+    /// Whether underscores in character IDs count, here and in scripts.
+    pub(super) ignores_underscores: bool,
 }
 
 /// Where people can go to talk by day: as many and as long as storytellers can
@@ -85,8 +88,12 @@ const KNOWN: [&str; 17] = [
 impl Pack {
     /// Reads a file, or lists everything wrong with it.
     pub fn read(text: &str) -> Result<Self, Vec<Problem>> {
-        let file = fields::parse(text, PACK_BYTES)?;
+        let mut file = fields::parse(text, PACK_BYTES)?;
         let mut problems = Problems::default();
+        let ignores_underscores = ids::ignored(&file, &mut problems);
+        if ignores_underscores {
+            ids::in_pack(&mut file);
+        }
         let Some(file) = fields::fields(&file, String::new(), &mut problems) else {
             return Err(problems.0);
         };
@@ -125,7 +132,10 @@ impl Pack {
         mentions.extend(characters.iter().flat_map(|one| one.mentions.clone()));
         let exists = |id: &str| characters.iter().any(|one| one.character.id == id);
         presets::check_mentions(&mentions, exists, &mut problems);
-        let known: Vec<&str> = KNOWN.into_iter().chain(["characters"]).collect();
+        let known: Vec<&str> = KNOWN
+            .into_iter()
+            .chain(["characters", ids::FIELD])
+            .collect();
         let unsupported = file
             .unknown(&known)
             .into_iter()
@@ -152,6 +162,7 @@ impl Pack {
                 characters,
                 messages,
                 unsupported,
+                ignores_underscores,
             }),
             _ => Err(problems.0),
         }

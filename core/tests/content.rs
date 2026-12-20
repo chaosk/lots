@@ -780,3 +780,41 @@ fn wrong_trait_options_are_reported_and_do_nothing() {
     }
     assert!(notes.contains("Magpie: "), "{notes}");
 }
+
+#[test]
+fn a_pack_can_say_that_ids_ignore_underscores() {
+    let mut loose = pack();
+    loose["idsIgnoreUnderscores"] = json!(true);
+    loose["characters"][1]["id"] = json!("graft_er");
+    loose["characters"][1]["jinxes"] = json!([{ "id": "mag_pie", "reason": "Together." }]);
+    let script = json!([
+        { "id": "_meta", "firstNight": ["gr_after", "dark", "bee_keeper"] },
+        "bee_keeper", "_grafter", { "id": "mag_pie" }
+    ]);
+    let content = read(&loose, &script).unwrap();
+    let ids: Vec<&str> = content
+        .characters
+        .iter()
+        .map(|one| one.id.as_str())
+        .collect();
+    for id in ["beekeeper", "grafter", "magpie"] {
+        assert!(
+            ids.contains(&id),
+            "{id} is on the script, by the pack's own ID"
+        );
+    }
+    assert_eq!(steps(&content, true), ["grafter", "dark", "beekeeper"]);
+    assert_eq!(content.pair_rules[0].characters, ["grafter", "magpie"]);
+
+    // The same character twice is still twice.
+    let twice = listed(read(&loose, &json!(["beekeeper", "bee_keeper"])).unwrap_err());
+    assert_eq!(paths(&twice), ["[1]"]);
+
+    // Without it, an underscore counts.
+    let strict = listed(read(&pack(), &json!(["bee_keeper"])).unwrap_err());
+    assert_eq!(paths(&strict), ["[0]"]);
+
+    // It is true or false.
+    let wrong = pack_problems(|pack| pack["idsIgnoreUnderscores"] = json!("yes"));
+    assert_eq!(paths(&wrong), ["idsIgnoreUnderscores"]);
+}

@@ -151,9 +151,9 @@ impl Passing {
         (f64::from(self.length) / 200.0).min(1.0)
     }
 
-    /// For how many milliseconds it is seen. A longer one takes longer.
+    /// For how many milliseconds it is seen. A longer one takes a little longer.
     pub fn takes(self) -> u64 {
-        2_500 + (self.size() * 3_500.0) as u64
+        700 + (self.size() * 500.0) as u64
     }
 }
 
@@ -629,7 +629,8 @@ impl Link {
         }
     }
 
-    /// Shows a message on its way from one seat to another, until it is there.
+    /// Shows a message on its way from one seat to another, until it is there. Its
+    /// words stay a little after, for those who hear the page read.
     fn pass(self, from: Uuid, to: Uuid, length: u32) {
         let id = new_id();
         let passing = Passing {
@@ -643,7 +644,7 @@ impl Link {
             self.passing
                 .try_update(|all| all.retain(|one| one.id != id));
         };
-        set_timeout(gone, Duration::from_millis(passing.takes()));
+        set_timeout(gone, Duration::from_millis(passing.takes() + 2_000));
     }
 
     fn say(self, said: Said) {

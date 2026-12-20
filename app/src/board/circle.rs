@@ -344,24 +344,33 @@ pub fn Circle(
             let place = place_of(seat)?;
             layout.with(|layout| layout.places.get(place).copied())
         };
-        let side = move |seat, across: bool| {
-            move || {
-                let (at, size) = (spot(seat).unwrap_or_default(), size.get());
-                if across {
-                    from_middle(at.x, size.0)
-                } else {
-                    from_middle(at.y, size.1)
-                }
-            }
+        // Along a curve that bows out of the circle, from the edge of one token to
+        // the edge of the other, under both.
+        let path = move || {
+            let (a, b) = (spot(passing.from)?, spot(passing.to)?);
+            let (size, token) = (size.get(), layout.with(|layout| layout.token));
+            let middle = Point {
+                x: size.0 / 2.0,
+                y: size.1 / 2.0,
+            };
+            Some(flight(a, b, middle, token * 0.45, size))
         };
+        // One by one: the page may not be given a whole style.
+        let envelope = NodeRef::<leptos::html::Span>::new();
+        Effect::new(move |_| {
+            let (Some(envelope), Some(path)) = (envelope.get(), path()) else {
+                return;
+            };
+            let style = HtmlElement::style(&envelope);
+            for (name, value) in path {
+                let _ = style.set_property(&name, &value);
+            }
+        });
         view! {
             <span
                 class="passing"
                 aria-hidden="true"
-                style:--from-x=side(passing.from, true)
-                style:--from-y=side(passing.from, false)
-                style:--to-x=side(passing.to, true)
-                style:--to-y=side(passing.to, false)
+                node_ref=envelope
                 style:--size=format!("{:.2}", passing.size())
                 style:--takes=format!("{}ms", passing.takes())
             >
@@ -491,6 +500,50 @@ fn rem() -> f64 {
     let size = style.and_then(|style| style.get_property_value("font-size").ok());
     let size = size.and_then(|size| size.trim_end_matches("px").parse().ok());
     size.unwrap_or(16.0)
+}
+
+/// How many points of its way an envelope goes through, after the first.
+const STOPS: usize = 10;
+
+/// The points of an envelope's way, as style properties: on a curve from the edge
+/// of `a` to the edge of `b`, bowing away from `middle`, faster in the middle.
+fn flight(a: Point, b: Point, middle: Point, edge: f64, size: (f64, f64)) -> Vec<(String, String)> {
+    let (across, down) = (b.x - a.x, b.y - a.y);
+    let length = across.hypot(down).max(1.0);
+    let half = Point {
+        x: f64::midpoint(a.x, b.x),
+        y: f64::midpoint(a.y, b.y),
+    };
+    // Away from the middle of the circle, on whichever side that is.
+    let (mut nx, mut ny) = (-down / length, across / length);
+    if (half.x - middle.x) * nx + (half.y - middle.y) * ny < 0.0 {
+        (nx, ny) = (-nx, -ny);
+    }
+    let bow = length * 0.35;
+    let control = Point {
+        x: half.x + nx * bow,
+        y: half.y + ny * bow,
+    };
+    let toward = |from: Point| {
+        let (x, y) = (control.x - from.x, control.y - from.y);
+        let far = x.hypot(y).max(1.0);
+        Point {
+            x: from.x + x / far * edge,
+            y: from.y + y / far * edge,
+        }
+    };
+    let (start, end) = (toward(a), toward(b));
+    let mut style = Vec::new();
+    for stop in 0..=STOPS {
+        let t = stop as f64 / STOPS as f64;
+        let t = t * t * (3.0 - 2.0 * t);
+        let u = 1.0 - t;
+        let x = u * u * start.x + 2.0 * u * t * control.x + t * t * end.x;
+        let y = u * u * start.y + 2.0 * u * t * control.y + t * t * end.y;
+        style.push((format!("--x{stop}"), from_middle(x, size.0)));
+        style.push((format!("--y{stop}"), from_middle(y, size.1)));
+    }
+    style
 }
 
 fn from_middle(at: f64, side: f64) -> String {

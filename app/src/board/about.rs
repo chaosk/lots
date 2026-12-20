@@ -139,19 +139,6 @@ fn Code() -> impl IntoView {
 #[component]
 fn Leaving() -> impl IntoView {
     let desk: Desk = expect_context();
-    let after = move || {
-        let board = desk.board();
-        let people = board.managing.iter().flat_map(|managing| &managing.people);
-        let mut others = people.filter(|person| !person.you && person.away.is_none());
-        let last = desk.runs() && !others.any(|one| one.part == Part::Storyteller);
-        last.then(|| {
-            view! {
-                <p class="note">
-                    "It stays for 15 minutes. If you aren't back by then, it is deleted."
-                </p>
-            }
-        })
-    };
     let leave = move |_| {
         if !desk.plays() || !desk.link.state.get_untracked().is_open() {
             return api::load("/");
@@ -162,7 +149,6 @@ fn Leaving() -> impl IntoView {
         set_timeout(|| api::load("/"), Duration::from_millis(300));
     };
     view! {
-        {after}
         <button type="button" class="danger leave-session" on:click=leave>
             "Leave session"
         </button>
@@ -241,13 +227,6 @@ fn Person(id: Uuid, people: Memo<Vec<PersonHere>>) -> impl IntoView {
         let rest = [you, away, invited].into_iter().flatten();
         Some(rest.fold(part, |all, one| all + one))
     };
-    let alone = Memo::new(move |_| {
-        let tellers = |people: &Vec<PersonHere>| {
-            let tellers = people.iter().filter(|one| one.part == Part::Storyteller);
-            tellers.count()
-        };
-        people.with(tellers) < 2
-    });
     let act = move |text: &'static str, class: &'static str, command: Command| {
         let label = format!("{text}: {}", name());
         view! {
@@ -264,7 +243,8 @@ fn Person(id: Uuid, people: Memo<Vec<PersonHere>>) -> impl IntoView {
     let actions = move || {
         let person = person.get()?;
         if person.you {
-            return (!alone.get()).then(|| act("Step down", "quiet", Command::StepDown).into_any());
+            // The last one may go too. Then anyone here can take it on.
+            return Some(act("Step down", "quiet", Command::StepDown).into_any());
         }
         let seat = match person.part {
             Part::Player { seat } => {

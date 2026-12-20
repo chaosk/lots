@@ -44,9 +44,44 @@ pub struct Note {
     pub says: Says,
     #[serde(default)]
     pub turned: bool,
+    /// When it was placed among their notes, so that the first goes first.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub placed: u64,
+}
+
+fn is_zero(placed: &u64) -> bool {
+    *placed == 0
 }
 
 impl Screen {
+    /// As on the board: a character's token placed again takes the place of the
+    /// first, unless the pack lists more of it or they want several. Says when
+    /// the new one is placed.
+    fn make_room(&mut self, content: &Content, says: &Says, duplicates: bool) -> u64 {
+        let all = self.suspicions.values().flat_map(|one| &one.notes);
+        let placed = all.clone().map(|one| one.placed).max().unwrap_or(0) + 1;
+        let Says::Character { character, label } = says else {
+            return placed;
+        };
+        if duplicates {
+            return placed;
+        }
+        let copies = content
+            .character(character)
+            .map_or(1, |found| found.copies_of(label));
+        let mut same: Vec<(u64, Uuid)> = all
+            .filter(|one| one.says == *says)
+            .map(|one| (one.placed, one.id))
+            .collect();
+        same.sort_unstable();
+        let extra = (same.len() + 1).saturating_sub(copies);
+        let going: Vec<Uuid> = same.into_iter().take(extra).map(|(_, id)| id).collect();
+        for suspicion in self.suspicions.values_mut() {
+            suspicion.notes.retain(|one| !going.contains(&one.id));
+        }
+        placed
+    }
+
     /// How many hands their own notes let them raise when dead: those of a face-up
     /// token on their own seat of a character with extra hands. Nobody else's
     /// tokens count, so that their screen tells them nothing.
@@ -237,17 +272,23 @@ impl Session {
                 suspicion.character.clone_from(character);
                 suspicion.alignment = *alignment;
             }
-            Command::AddNote { seat, says } => {
+            Command::AddNote {
+                seat,
+                says,
+                duplicates,
+            } => {
                 there(seat)?;
                 let says = says.checked(content)?;
-                let notes = &mut screen.suspicions.entry(*seat).or_default().notes;
-                if notes.len() >= MOST_NOTES {
+                if screen.suspicions.get(seat).map_or(0, |one| one.notes.len()) >= MOST_NOTES {
                     return Err(Rejection::TooManyReminders);
                 }
+                let placed = screen.make_room(content, &says, *duplicates);
+                let notes = &mut screen.suspicions.entry(*seat).or_default().notes;
                 notes.push(Note {
                     id: given.new_id(),
                     says,
                     turned: false,
+                    placed,
                 });
             }
             Command::TurnNote { note, turned } => {

@@ -21,6 +21,13 @@ struct Open {
     history: bool,
 }
 
+thread_local! {
+    /// The pages whose board was opened since this page was loaded. The board is
+    /// built again when files arrive, and then shows what suits them instead.
+    static OPENED: std::cell::RefCell<std::collections::BTreeSet<String>> =
+        const { std::cell::RefCell::new(std::collections::BTreeSet::new()) };
+}
+
 fn key() -> String {
     let page = window().location().pathname().unwrap_or_default();
     format!("lots.open:{page}")
@@ -30,10 +37,14 @@ fn storage() -> Option<leptos::web_sys::Storage> {
     window().session_storage().ok().flatten()
 }
 
-/// Opens what was open before, and from then on keeps what is.
-pub fn keep(desk: Desk) {
+/// Opens what was open before, and from then on keeps what is. Says whether
+/// that is what a reload should show, rather than what suits the board.
+pub fn keep(desk: Desk) -> bool {
+    let reloaded = OPENED.with_borrow_mut(|opened| opened.insert(key()));
     let kept = storage().and_then(|storage| storage.get_item(&key()).ok().flatten());
-    if let Some(open) = kept.and_then(|kept| serde_json::from_str::<Open>(&kept).ok()) {
+    let open = kept.and_then(|kept| serde_json::from_str::<Open>(&kept).ok());
+    let restored = open.is_some();
+    if let Some(open) = open {
         let sheets = desk.sheets;
         desk.town.set(open.town);
         desk.tab.set(open.tab);
@@ -65,4 +76,5 @@ pub fn keep(desk: Desk) {
             let _ = storage.set_item(&key(), &open);
         }
     });
+    restored && reloaded
 }

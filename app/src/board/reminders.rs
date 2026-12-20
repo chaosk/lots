@@ -369,7 +369,12 @@ fn Chooser(seat: Uuid) -> impl IntoView {
                 duplicates,
             }
         } else {
-            Command::AddNote { seat, says }
+            let duplicates = desk.duplicate_reminders.get_untracked();
+            Command::AddNote {
+                seat,
+                says,
+                duplicates,
+            }
         });
         desk.reminding.set(None);
     };

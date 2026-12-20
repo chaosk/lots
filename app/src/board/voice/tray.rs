@@ -23,6 +23,7 @@ pub fn VoicePane() -> impl IntoView {
     let night = voice.night();
     view! {
         <div class="voices">
+            <super::asks::Received/>
             <Show when=move || night.get() fallback=|| view! { <Places/> }>
                 <Night/>
             </Show>
@@ -110,6 +111,8 @@ fn Places() -> impl IntoView {
         rows
     });
     let voting = desk.part(voting);
+    // Away from the circle, a way back to it, in the corner.
+    let away = desk.voice.part(|talking| talking.you.at.is_some());
     let row = move |row: Row| {
         let Row { to, private, .. } = row;
         let now =
@@ -170,6 +173,18 @@ fn Places() -> impl IntoView {
         }
     };
     view! {
+        <Show when=move || away.get()>
+            <button
+                type="button"
+                class="quiet icon-only back"
+                aria-label="Back to the circle"
+                title="Back to the circle"
+                disabled=move || !desk.live()
+                on:click=move |_| desk.send(Command::GoTo { to: None })
+            >
+                <Small icon=Icon::Back/>
+            </button>
+        </Show>
         <ul class="places">
             <For
                 each=move || rows.get()

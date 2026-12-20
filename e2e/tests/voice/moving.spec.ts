@@ -51,6 +51,12 @@ test("a location and a private chat at once, and nobody hears the other", async 
   await expect(tray.getByRole("button", { name: "Go there: The mill" })).toBeEnabled();
   await go(cleo, "Go there: The mill");
   await hearsNothingOf(page, cleo);
+
+  // The icon at the top of the tray takes her back, and only while she is away.
+  const icon = { name: "Back to the circle", exact: true };
+  await (await openVoice(cleo)).getByRole("button", icon).click();
+  await hears(page, cleo);
+  await expect((await openVoice(cleo)).getByRole("button", icon)).toHaveCount(0);
 });
 
 test("a spectator follows a player, and shows only as an eye", async ({ page, address, guest }) => {

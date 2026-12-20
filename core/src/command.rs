@@ -225,7 +225,10 @@ pub enum Command {
     TakeBackInvitation {
         person: Uuid,
     },
+    /// A storyteller is one no longer, even the last. Then anyone here can be one.
     StepDown,
+    /// Someone becomes the storyteller of a session that has none.
+    BecomeStoryteller,
     /// Agrees to a spectator's request to see the board, or declines it.
     AnswerBoardRequest {
         person: Uuid,
@@ -330,6 +333,11 @@ pub enum Command {
     AddNote {
         seat: Uuid,
         says: Says,
+        /// Whether their tokens that say the same stay where they are, however
+        /// many the pack lists. Otherwise the one placed first goes, as on the
+        /// storyteller's board.
+        #[serde(default)]
+        duplicates: bool,
     },
     TurnNote {
         note: Uuid,
@@ -478,7 +486,7 @@ pub enum Rejection {
     SeatTaken,
     HasSeenTheBoard,
     NotHere,
-    LastStoryteller,
+    HasAStoryteller,
     AlreadyStoryteller,
     NotInvited,
     NotAsked,
@@ -604,7 +612,7 @@ impl fmt::Display for Rejection {
             SeatTaken => "Someone else sits there.",
             HasSeenTheBoard => "You have seen the board, so you can't play until the next game.",
             NotHere => "That person isn't in this session.",
-            LastStoryteller => "Invite another storyteller first. A session always has one.",
+            HasAStoryteller => "This session has a storyteller. Ask them to invite you.",
             AlreadyStoryteller => "They are already a storyteller.",
             NotInvited => "The invitation is gone.",
             NotAsked => "They are no longer asking.",

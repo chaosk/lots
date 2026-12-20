@@ -103,7 +103,7 @@ pub fn Seats() -> impl IntoView {
             ("voted", vote.is_some_and(|vote| vote.voters.contains(&id))),
             ("secret", vote.is_some_and(|vote| vote.secret)),
             ("nominee", vote.is_some_and(|vote| vote.nominee == id)),
-            ("marked", board.marked == Some(id)),
+            ("marked", !revealing(&board) && board.marked == Some(id)),
             ("raising", board.hands.contains(&id)),
             ("speaking", speaking.with(|all| all.contains(&id))),
             ("apart", apart.with(|all| all.has(id))),
@@ -217,7 +217,7 @@ pub fn Tellers() -> impl IntoView {
                                         None => format!("{name} has a hand up"),
                                     };
                                     view! {
-                                        <span class="hand-up" class:sign=sign.is_some() role="img" aria-label=said>
+                                        <span class="hand-up" class:showing=sign.is_some() role="img" aria-label=said>
                                             <SignArt sign=sign.unwrap_or_default()/>
                                         </span>
                                     }
@@ -793,7 +793,7 @@ fn Face(id: Uuid) -> impl IntoView {
         _ => String::new(),
     };
     let pronouns = desk.part(move |board| board.pronouns.get(&id).cloned());
-    let marked = desk.part(move |board| board.marked == Some(id));
+    let marked = desk.part(move |board| !revealing(board) && board.marked == Some(id));
     // It goes the way it came, when the mark is taken away.
     let skull = linger(Signal::derive(move || marked.get()));
     let hand = desk.part(move |board| !revealing(board) && board.hands.contains(&id));
@@ -894,7 +894,7 @@ fn Face(id: Uuid) -> impl IntoView {
         </Show>
         <VoteMark id/>
         <Show when=move || hand.get()>
-            <span class="hand-up" class:sign=move || sign.get().is_some()>
+            <span class="hand-up" class:showing=move || sign.get().is_some()>
                 {move || view! { <SignArt sign=sign.get().unwrap_or_default()/> }}
             </span>
         </Show>
@@ -971,12 +971,13 @@ fn Design(
         {move || leaves.get().map(|leaves| view! { <Leaves leaves/> })}
         <Picture character/>
         <Show when=pictured>
-            <Curved text=title largest=14.0/>
+            <Curved text=title largest=11.5/>
         </Show>
         <span
             class="character"
             class:unseen=pictured
             style:--longest=move || longest(&title.get())
+            style:--squeeze=move || squeezed(&title.get())
         >
             {title}
         </span>
@@ -1070,7 +1071,7 @@ enum Choice {
 fn Back(id: Uuid) -> impl IntoView {
     let desk: Desk = expect_context();
     // The mark goes under the vote on this side, so the hand stays on top.
-    let marked = desk.part(move |board| board.marked == Some(id));
+    let marked = desk.part(move |board| !revealing(board) && board.marked == Some(id));
     // It stays the same while the token turns back.
     let says = last(move || {
         let board = desk.board();
@@ -1151,6 +1152,13 @@ pub fn Plate(
 }
 
 /// How many letters the longest word of a character's name has, so that it fits.
+/// How much narrower a name's letters are drawn, by its longest word.
+fn squeezed(name: &str) -> String {
+    let words = name.split_whitespace().map(|word| word.chars().count());
+    let longest = words.max().unwrap_or_default().max(1) as f64;
+    format!("{:.3}", super::art::squeeze(longest))
+}
+
 fn longest(name: &str) -> String {
     let words = name.split_whitespace().map(|word| word.chars().count());
     words.max().unwrap_or_default().max(6).to_string()

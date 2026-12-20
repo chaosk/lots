@@ -104,6 +104,7 @@ impl Day {
             Command::AddNote {
                 seat: id,
                 says: support::label("chorus", "Has voice"),
+                duplicates: true,
             },
         );
         let screen = self.table.session.screen(who).unwrap();

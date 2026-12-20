@@ -96,6 +96,9 @@ pub struct Desk {
     pub town: RwSignal<bool>,
     /// Another game is being set up over one that has ended.
     pub again: RwSignal<bool>,
+    /// Whether this tab had the board open before, so that what was open is
+    /// open again rather than what a new page starts with.
+    pub kept: bool,
     /// When this player last set their own character, which then doesn't spin in.
     pub own_set: StoredValue<i64>,
     /// How wide the circle's tokens are, for others of the same size.
@@ -148,13 +151,17 @@ impl Desk {
             talking: RwSignal::new(false),
             town: RwSignal::new(false),
             again: RwSignal::new(false),
+            kept: false,
             own_set: StoredValue::new(i64::MIN / 2),
             token: RwSignal::new(0.0),
             sheets: Sheets::new(texts.open),
             texts,
             letters,
         };
-        super::kept_open::keep(desk);
+        let desk = Desk {
+            kept: super::kept_open::keep(desk),
+            ..desk
+        };
         super::settings::fetch(desk);
         desk
     }
@@ -186,6 +193,7 @@ impl Desk {
             talking: RwSignal::new(false),
             town: RwSignal::new(false),
             again: RwSignal::new(false),
+            kept: false,
             token: RwSignal::new(0.0),
             ..self
         }

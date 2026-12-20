@@ -39,10 +39,10 @@ impl Session {
         session.forget_messages(who);
         session.seen_board.remove(&who);
         session.removed.remove(&who);
+        // A session without storytellers goes with the one it belongs to.
         let mut tellers = session.people.iter();
-        tellers
-            .any(|(_, person)| person.part == Part::Storyteller)
-            .then_some(session)
+        let tells = tellers.any(|(_, person)| person.part == Part::Storyteller);
+        (tells || session.owner != who).then_some(session)
     }
 
     /// Everyone else who plays, in the order they sit. A player can ask any of them
@@ -112,6 +112,11 @@ impl Session {
         if self.owner == who && part != Part::Storyteller {
             self.pass_on();
         }
+        // Without storytellers it stays with the last one, until there is another.
+        let owner_tells = self.part_of(self.owner) == Some(Part::Storyteller);
+        if part == Part::Storyteller && !owner_tells {
+            self.owner = who;
+        }
     }
 
     fn take_out(&mut self, who: Uuid, now: i64) {
@@ -179,12 +184,7 @@ impl Session {
                 self.invited.insert(*person);
             }
             TakeBackInvitation { person } => drop(self.invited.remove(person)),
-            StepDown => {
-                if self.tellers().len() < 2 {
-                    return Err(Rejection::LastStoryteller);
-                }
-                self.put(who, Part::Spectator, now);
-            }
+            StepDown => self.put(who, Part::Spectator, now),
             AnswerBoardRequest { person, agree } => {
                 if self.board_access.get(person) != Some(&Access::Asked) {
                     return Err(Rejection::NotAsked);
@@ -248,6 +248,15 @@ impl Session {
                 if self.board_access.get(&who) == Some(&Access::Asked) {
                     self.board_access.remove(&who);
                 }
+            }
+            Command::BecomeStoryteller => {
+                if !self.tellers().is_empty() {
+                    return Err(Rejection::HasAStoryteller);
+                }
+                self.get_up(who, given);
+                self.invited.remove(&who);
+                self.board_access.remove(&who);
+                self.put(who, Part::Storyteller, now);
             }
             Command::AnswerInvitation { accept } => {
                 if !self.invited.remove(&who) {

@@ -247,7 +247,7 @@ test("assigning right after choosing the last character shows the circle", async
   await expect(page.getByRole("region", { name: "Choose characters" })).toBeVisible();
   // All within a moment, so nothing has been answered yet.
   await page.evaluate((names) => {
-    const press = (name: string) => [...document.querySelectorAll("button")].find((one) => one.innerText.trim() === name)!.click();
+    const press = (name: string) => [...document.querySelectorAll("button")].find((one) => one.textContent!.trim() === name)!.click();
     for (const name of [...names, "Assign characters"]) press(name);
   }, CHARACTERS);
   for (const name of EIGHT) await expect(seat(page, name)).toHaveAttribute("aria-label", /, \w/);
@@ -320,6 +320,21 @@ test("between games it can be night, and a game needs everyone's character", asy
 test("after assigning, the controls stay closed when the page is reloaded", async ({ page, address }) => {
   await sessionFor(page, address);
   await deal(page);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Go to night" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Setup", exact: true })).toHaveAttribute("aria-expanded", "false");
+});
+
+test("while setting up, a reload keeps the controls on the same tab", async ({ page, address }) => {
+  await sessionFor(page, address);
+  const tabs = page.getByRole("group", { name: "Show" });
+  for (const name of ["Game", "Mutators", "Circle"] as const) {
+    await showTab(page, name);
+    await page.reload();
+    await expect(tabs.getByRole("button", { name })).toHaveAttribute("aria-pressed", "true");
+  }
+  // Put away, they stay away.
+  await page.getByRole("button", { name: "Setup", exact: true }).click();
   await page.reload();
   await expect(page.getByRole("button", { name: "Go to night" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Setup", exact: true })).toHaveAttribute("aria-expanded", "false");

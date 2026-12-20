@@ -119,8 +119,6 @@ fn About(id: Uuid, open: Signal<bool>) -> impl IntoView {
     let ended = Memo::new(move |_| desk.ended());
     let sitter = desk.voice.sitter(id);
     view! {
-        // Points at the token the popover is about.
-        <span class="popover-tip" class:going=move || !open.get() aria-hidden="true"></span>
         <section
             class="popover"
             class:going=move || !open.get()
@@ -160,6 +158,9 @@ fn About(id: Uuid, open: Signal<bool>) -> impl IntoView {
                 </Show>
             </fieldset>
         </section>
+        // Points at the token the popover is about. After it, so that it goes when
+        // the popover has nothing in it.
+        <span class="popover-tip" class:going=move || !open.get() aria-hidden="true"></span>
     }
 }
 

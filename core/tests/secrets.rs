@@ -152,6 +152,7 @@ fn command(table: &Table, (what, a, b): Move) -> (Uuid, Command) {
             AddNote {
                 seat: seat(b),
                 says: says(),
+                duplicates: true,
             },
         ),
         43 => (

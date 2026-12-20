@@ -24,6 +24,16 @@ pub enum Pane {
     Shortcuts,
 }
 
+thread_local! {
+    /// The tab that was open last, which the settings open on again.
+    static LAST: std::cell::Cell<Pane> = const { std::cell::Cell::new(Pane::Sound) };
+}
+
+/// Opens the settings where they were left.
+pub fn open(desk: Desk) {
+    desk.settings.set(Some(LAST.get()));
+}
+
 /// Where a browser remembers the preferences, so that they are there at once,
 /// before the account's arrive.
 const STORED: &str = "lots-preferences";
@@ -186,6 +196,12 @@ fn GameSettings() -> impl IntoView {
             <p class="note">
                 "When each character in play wakes: on the left for the first night, on the right for the others."
             </p>
+        }
+    };
+    // Storytellers and players place them the same way.
+    let tokens = move || {
+        view! {
+            <h3>"Reminder tokens"</h3>
             <label class="check">
                 <input type="checkbox" prop:checked=desk.duplicate_reminders on:change=duplicates/>
                 <span>"The same reminder token in several places"</span>
@@ -207,6 +223,7 @@ fn GameSettings() -> impl IntoView {
     };
     view! {
         {grimoire}
+        {tokens}
         {notes}
     }
 }
@@ -215,6 +232,11 @@ fn GameSettings() -> impl IntoView {
 pub fn Settings() -> impl IntoView {
     let desk: Desk = expect_context();
     let open = desk.settings;
+    Effect::new(move |_| {
+        if let Some(pane) = open.get() {
+            LAST.set(pane);
+        }
+    });
     let tab = move |pane: Pane, name: &'static str| {
         view! {
             <button

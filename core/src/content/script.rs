@@ -6,6 +6,7 @@ use serde_json::Value;
 
 use super::character::{self, Entry};
 use super::fields::{self, Fields, Problems};
+use super::ids;
 use super::pack::Pack;
 use super::presets;
 use super::{About, Content, NightStep, PairRule, Problem, SCRIPT_BYTES, TeamKind};
@@ -33,7 +34,10 @@ struct Information {
 impl Content {
     /// Reads a script that uses this pack, or lists everything wrong with it.
     pub fn read(pack: &Pack, script: &str) -> Result<Self, Vec<Problem>> {
-        let file = fields::parse(script, SCRIPT_BYTES)?;
+        let mut file = fields::parse(script, SCRIPT_BYTES)?;
+        if pack.ignores_underscores {
+            ids::in_script(&mut file);
+        }
         let mut problems = Problems::default();
         let Value::Array(file) = file else {
             problems.add("", "A script must be a list, written in [ ].");

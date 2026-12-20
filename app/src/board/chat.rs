@@ -266,15 +266,8 @@ fn tabs(desk: Desk, shown: Memo<Vec<ChatMessage>>) -> Memo<Vec<(Talk, String)>> 
     let texts = desk.texts;
     Memo::new(move |_| {
         let mut tabs = vec![(Talk::Everyone, "Everyone".to_string())];
-        let spectators = match desk.kind() {
-            Kind::Player => false,
-            Kind::Storyteller => {
-                let wrote =
-                    |shown: &Vec<ChatMessage>| shown.iter().any(|one| one.talk == Talk::Spectators);
-                !desk.board().spectators.is_empty() || shown.with(wrote)
-            }
-            Kind::Watcher | Kind::Spectator => true,
-        };
+        // Storytellers always have it, also before anyone is watching.
+        let spectators = !matches!(desk.kind(), Kind::Player);
         if spectators {
             tabs.push((Talk::Spectators, "Spectators".into()));
         }

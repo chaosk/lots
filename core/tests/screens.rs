@@ -129,6 +129,7 @@ fn what_a_player_writes_down_is_only_theirs() {
         Command::AddNote {
             seat: two,
             says: label("crow-a", "Pecked"),
+            duplicates: true,
         },
     );
     table.tell_as(
@@ -136,6 +137,7 @@ fn what_a_player_writes_down_is_only_theirs() {
         Command::AddNote {
             seat: two,
             says: custom("  quiet today "),
+            duplicates: true,
         },
     );
     assert_eq!([TELLER, bo].map(|who| table.see(who)), others);
@@ -190,6 +192,7 @@ fn notes_are_checked_like_the_boards() {
             Command::AddNote {
                 seat,
                 says: label("crow-a", "Other"),
+                duplicates: true,
             },
             Rejection::NoSuchLabel,
         ),
@@ -197,6 +200,7 @@ fn notes_are_checked_like_the_boards() {
             Command::AddNote {
                 seat,
                 says: custom(&long),
+                duplicates: true,
             },
             Rejection::BadText,
         ),
@@ -221,12 +225,14 @@ fn notes_are_checked_like_the_boards() {
             Command::AddNote {
                 seat,
                 says: custom("x"),
+                duplicates: true,
             },
         );
     }
     let one_more = Command::AddNote {
         seat,
         says: custom("x"),
+        duplicates: true,
     };
     assert_eq!(
         table.rejected_as(ada, one_more),
@@ -245,6 +251,7 @@ fn notes_move_and_go_with_their_seats() {
             Command::AddNote {
                 seat,
                 says: custom("x"),
+                duplicates: true,
             },
         );
     }
@@ -269,6 +276,7 @@ fn another_game_starts_with_blank_screens_and_the_same_people() {
         Command::AddNote {
             seat,
             says: custom("x"),
+            duplicates: true,
         },
     );
     assert_eq!(
@@ -285,6 +293,7 @@ fn another_game_starts_with_blank_screens_and_the_same_people() {
         Command::AddNote {
             seat,
             says: custom("x"),
+            duplicates: true,
         },
     );
     table.tell(Command::StartAnotherGame);
@@ -293,6 +302,7 @@ fn another_game_starts_with_blank_screens_and_the_same_people() {
         Command::AddNote {
             seat,
             says: custom("x"),
+            duplicates: true,
         },
     );
 }
@@ -391,4 +401,45 @@ fn a_mutator_can_keep_players_from_their_characters() {
     let own = table.player(ada).own;
     assert_eq!(own.character, table.seat("P1").character);
     assert_eq!(own.hidden_by, None);
+}
+
+#[test]
+fn a_players_token_moves_when_placed_again_unless_they_want_several() {
+    let mut table = Table::dealt(8);
+    let ada = table.join_at(1, "P1");
+    let (two, three) = (table.id("P2"), table.id("P3"));
+    let note = |seat, duplicates| Command::AddNote {
+        seat,
+        says: label("crow-a", "Pecked"),
+        duplicates,
+    };
+    let count = |table: &Table, seat| {
+        let own = table.player(ada).own;
+        own.suspicions.get(&seat).map_or(0, |one| one.notes.len())
+    };
+    table.tell_as(ada, note(two, false));
+    table.tell_as(ada, note(three, false));
+    assert_eq!(
+        (count(&table, two), count(&table, three)),
+        (0, 1),
+        "it moved"
+    );
+    table.tell_as(ada, note(two, true));
+    assert_eq!(
+        (count(&table, two), count(&table, three)),
+        (1, 1),
+        "now two"
+    );
+    // Their own words are never moved.
+    for seat in [two, three] {
+        table.tell_as(
+            ada,
+            Command::AddNote {
+                seat,
+                says: custom("x"),
+                duplicates: false,
+            },
+        );
+    }
+    assert_eq!((count(&table, two), count(&table, three)), (2, 2));
 }

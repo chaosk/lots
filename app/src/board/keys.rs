@@ -394,7 +394,7 @@ fn press(desk: Desk, event: &KeyboardEvent) {
     let (runs, files) = (desk.runs(), !desk.content().is_none());
     match action {
         Action::Shortcuts => desk.settings.set(Some(super::settings::Pane::Shortcuts)),
-        Action::Settings => desk.settings.set(Some(super::settings::Pane::Sound)),
+        Action::Settings => super::settings::open(desk),
         Action::Session => {
             desk.about.set(true);
             // After the dialog has put the keyboard on its first button.

@@ -103,7 +103,7 @@ fn allowed(command: &Command) -> (bool, bool, bool) {
         | AskForStoryteller
         | Point { .. } => player,
         Sit { .. } | AskForBoard | StopAskingForBoard => spectator,
-        AnswerInvitation { .. } => (false, true, true),
+        AnswerInvitation { .. } | BecomeStoryteller => (false, true, true),
         GoTo { .. } => (true, true, true),
         InviteToChat { .. }
         | AnswerRequest { .. }
@@ -239,6 +239,7 @@ fn every_command(id: Uuid) -> Vec<Command> {
         WithdrawBoard { person: id },
         StartAnotherGame,
         AnswerInvitation { accept: true },
+        BecomeStoryteller,
         Sit { seat: id },
         AskForBoard,
         StopAskingForBoard,
@@ -263,6 +264,7 @@ fn every_command(id: Uuid) -> Vec<Command> {
         AddNote {
             seat: id,
             says: says(),
+            duplicates: true,
         },
         TurnNote {
             note: id,
@@ -406,14 +408,47 @@ fn an_invitation_counts_only_once_it_is_accepted() {
 }
 
 #[test]
-fn a_session_always_has_a_storyteller_and_an_owner() {
+fn the_last_storyteller_steps_down_and_then_anyone_can_be_one() {
     let mut table = Table::seated(5);
     let wren = table.join(1, "Wren");
     let finch = table.join(2, "Finch");
+    let p1 = table.join_at(3, "P1");
+    let seat = table.id("P1");
+    // While there is one, nobody takes it on uninvited.
     assert_eq!(
-        table.rejected(Command::StepDown),
-        Rejection::LastStoryteller
+        table.rejected_as(wren, Command::BecomeStoryteller),
+        Rejection::HasAStoryteller
     );
+    table.tell(Command::StepDown);
+    assert_eq!(table.session.part_of(TELLER), Some(Part::Spectator));
+    for person in [TELLER, wren, finch, p1] {
+        assert_ne!(table.session.part_of(person), Some(Part::Storyteller));
+    }
+    // It still belongs to them, and goes with them.
+    assert_eq!(table.session.owner, TELLER);
+    assert!(table.session.without(TELLER, 0).is_none());
+    assert!(table.session.without(wren, 0).is_some());
+
+    // A player leaves their seat for it, and then nobody else can.
+    table.tell_as(p1, Command::BecomeStoryteller);
+    assert_eq!(table.session.part_of(p1), Some(Part::Storyteller));
+    assert_eq!(table.session.owner, p1);
+    assert_eq!(table.session.sitter(seat), None);
+    assert!(matches!(table.see(p1), Some(View::Storyteller(_))));
+    assert_eq!(
+        table.rejected_as(finch, Command::BecomeStoryteller),
+        Rejection::HasAStoryteller
+    );
+    table.tell_as(p1, Command::StepDown);
+    table.tell_as(TELLER, Command::BecomeStoryteller);
+    assert_eq!(table.session.owner, TELLER);
+}
+
+#[test]
+fn a_session_always_has_an_owner() {
+    let mut table = Table::seated(5);
+    let wren = table.join(1, "Wren");
+    let finch = table.join(2, "Finch");
     assert!(table.session.without(TELLER, 0).is_none());
     for person in [finch, wren] {
         table.now += 10;

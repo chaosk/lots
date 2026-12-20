@@ -137,13 +137,13 @@ fn Board(link: Link, voice: Voice, kind: Signal<Kind>) -> impl IntoView {
         _ => desk.hide(),
     };
     // Once characters are assigned, the circle is what to look at, also when the
-    // page is opened again.
+    // page is opened again. A reload keeps what was open instead.
     let dealt = untrack(|| {
         let board = desk.board();
         let mut seats = board.seats.iter();
         seats.any(|seat| !seat.traveller && seat.character.is_some())
     });
-    if !(phase.get_untracked() == Phase::Setup && dealt) {
+    if !desk.kept && !(phase.get_untracked() == Phase::Setup && dealt) {
         follow(phase.get_untracked());
     }
     Effect::new(move |before: Option<Phase>| {
@@ -346,6 +346,7 @@ fn Bar(children: Children) -> impl IntoView {
     let sets_up = desk.part(move |board| desk.runs() && !desk::revealing(board));
     view! {
         <div class="bar">
+            <notices::Untold/>
             {move || sets_up
                 .get()
                 .then(|| {
@@ -394,7 +395,7 @@ fn Bar(children: Children) -> impl IntoView {
                         None => "Settings".to_string(),
                     }
                     aria-keyshortcuts=move || keys::hint(desk, keys::Action::Settings)
-                    on:click=move |_| desk.settings.set(Some(settings::Pane::Sound))
+                    on:click=move |_| settings::open(desk)
                 >
                     <Small icon=Icon::Gear/>
                 </button>

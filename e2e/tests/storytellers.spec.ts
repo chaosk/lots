@@ -15,8 +15,6 @@ test("a storyteller invites another, and steps down", async ({ page, address, gu
   const [ada] = await sitDown(page, code, guest, ["Ada"], SEATS);
   await startNight(page);
   let people = await session(page);
-  // Nobody else could run the game yet.
-  await expect(people.getByRole("button", { name: "Step down" })).toHaveCount(0);
   await people.getByRole("button", { name: "Invite as storyteller: Ada" }).click();
   await expect(people.getByText("Player, invited to be a storyteller")).toBeVisible();
   await ada.getByRole("button", { name: "Become a storyteller" }).click();
@@ -34,6 +32,20 @@ test("a storyteller invites another, and steps down", async ({ page, address, gu
   await people.getByRole("button", { name: "Step down: Robin" }).click();
   await expect(page.getByRole("button", { name: "Setup", exact: true })).toHaveCount(0);
   await expect(seat(page, "Cy")).toHaveAttribute("aria-label", "Cy, sit here");
+});
+
+test("the only storyteller steps down, and a player takes it on", async ({ page, address, guest }) => {
+  const code = await sessionFor(page, address, SEATS);
+  const [ada] = await sitDown(page, code, guest, ["Ada"], SEATS);
+  const people = await session(page);
+  await people.getByRole("button", { name: "Step down: Robin" }).click();
+  await expect(page.getByRole("button", { name: "Setup", exact: true })).toHaveCount(0);
+  // Anyone may take it on, with the button in the corner.
+  const become = (them: Page) => them.getByRole("button", { name: "Become the storyteller" });
+  await expect(become(page)).toBeVisible();
+  await become(ada).click();
+  await expect(ada.getByRole("button", { name: "Setup", exact: true })).toBeVisible();
+  await expect(become(page)).toHaveCount(0);
 });
 
 test("an invitation can be turned down", async ({ page, address, guest }) => {

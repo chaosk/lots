@@ -35,10 +35,18 @@ pub fn company(talking: &Talking) -> Option<Vec<String>> {
 pub fn Asks() -> impl IntoView {
     let desk: Desk = expect_context();
     let voice = desk.voice;
+    // Requests are answered in the voice tray, which opens when one arrives.
+    let count = voice.part(|talking| talking.you.asks.len());
+    Effect::new(move |before: Option<usize>| {
+        let now = count.get();
+        if before.is_some_and(|before| now > before) {
+            desk.sheets.voices.set(true);
+        }
+        now
+    });
     view! {
         <HeldBack voice/>
         <Private/>
-        <Received/>
         <Own/>
         <Notes voice/>
     }
@@ -116,35 +124,43 @@ fn asks_for(talking: &Talking, request: &Request, kind: Kind) -> (String, &'stat
     }
 }
 
-/// Requests from others, each until it is answered or goes by itself.
+/// Requests from others, at the top of the voice tray, the oldest first. Each
+/// stays until it is answered or goes by itself.
 #[component]
-fn Received() -> impl IntoView {
+pub fn Received() -> impl IntoView {
     let desk: Desk = expect_context();
     let voice = desk.voice;
     let asks = voice.part(move |talking| {
-        let asks = talking.you.asks.iter();
+        let mut asks: Vec<&Request> = talking.you.asks.iter().collect();
+        // All last equally long, so the one that goes first came first.
+        asks.sort_by_key(|one| one.until);
+        let asks = asks.into_iter();
         let asks = asks.map(|one| (one.id, asks_for(talking, one, desk.kind())));
         asks.collect::<Vec<_>>()
     });
     view! {
-        <For each=move || asks.get() key=Clone::clone let((request, (text, yes)))>
-            {
-                let answer = move |yes| desk.send(Command::AnswerRequest { request, yes });
-                view! {
-                    <div class="ask" role="alert">
-                        <p>{text}</p>
-                        <div class="actions">
-                            <button type="button" on:click=move |_| answer(true)>
-                                {yes}
-                            </button>
-                            <button type="button" class="quiet" on:click=move |_| answer(false)>
-                                "Not now"
-                            </button>
-                        </div>
-                    </div>
-                }
-            }
-        </For>
+        <Show when=move || asks.with(|asks| !asks.is_empty())>
+            <ul class="requests" aria-label="Chat requests">
+                <For each=move || asks.get() key=Clone::clone let((request, (text, yes)))>
+                    {
+                        let answer = move |yes| desk.send(Command::AnswerRequest { request, yes });
+                        view! {
+                            <li>
+                                <p>{text}</p>
+                                <div class="actions">
+                                    <button type="button" on:click=move |_| answer(true)>
+                                        {yes}
+                                    </button>
+                                    <button type="button" class="quiet" on:click=move |_| answer(false)>
+                                        "Not now"
+                                    </button>
+                                </div>
+                            </li>
+                        }
+                    }
+                </For>
+            </ul>
+        </Show>
     }
 }
 
