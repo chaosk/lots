@@ -89,6 +89,7 @@ pub fn routes() -> Router<Web> {
             get(content).put(choose_files),
         )
         .route("/api/sessions/{session}/messages", get(earlier_messages))
+        .route("/api/sessions/{session}/here", get(here))
         .route("/api/sessions/{session}/live", get(socket::open))
 }
 
@@ -314,11 +315,23 @@ async fn content(
 ) -> Result<Response> {
     let mut conn = web.db.get().await?;
     let (id, _) = find(&mut conn, &person, &session).await?;
-    let saved = store::load(&mut conn, id)
+    let content = store::files_of(&mut conn, id)
         .await?
         .ok_or(ErrorCode::NotFound)?;
     let private = [(header::CACHE_CONTROL, HeaderValue::from_static("no-store"))];
-    Ok((private, Json(&*saved.content)).into_response())
+    Ok((private, Json(&*content)).into_response())
+}
+
+/// Whether a session is still there for this person. A board that lost its
+/// connection asks, until it can connect again.
+async fn here(
+    State(web): State<Web>,
+    person: SignedIn,
+    Path(session): Path<String>,
+) -> Result<StatusCode> {
+    let mut conn = web.db.get().await?;
+    find(&mut conn, &person, &session).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Night messages from before the newest night with any. Views leave them out, so
@@ -363,7 +376,7 @@ async fn choose_files(
         let mut session = saved.session.start_over();
         session.use_locations(&files.locations);
         // Someone may be changing the circle at this moment.
-        if store::replace(&mut conn, id, saved.version, &files, &session).await? {
+        if store::replace(&mut conn, id, saved.version, &files, &mut session).await? {
             break;
         }
         tries += 1;

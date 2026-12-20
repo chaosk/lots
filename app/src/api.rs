@@ -233,6 +233,12 @@ pub async fn session_content(id: Uuid) -> Answer<Content> {
     send_empty("GET", &session(id, "/content")).await
 }
 
+/// Whether the session is still there for this person.
+#[cfg(feature = "hydrate")]
+pub async fn session_here(id: Uuid) -> Answer<()> {
+    send_empty("GET", &session(id, "/here")).await
+}
+
 /// Night messages from before the newest night with any.
 #[cfg(feature = "hydrate")]
 pub async fn earlier_messages(id: Uuid) -> Answer<Vec<Message>> {

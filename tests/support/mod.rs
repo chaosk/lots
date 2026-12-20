@@ -135,7 +135,9 @@ impl TestApp {
         let voice = self.voice.clone().map(Voice::Recorder);
         let web = runtime
             .spawn(async move {
-                let db = store::pool(&database_url(), Some(&schema)).await.unwrap();
+                let db = store::pool(&database_url(), Some(&schema), store::TEST_CONNECTIONS)
+                    .await
+                    .unwrap();
                 let web = Web {
                     mailer: Mailer::Outbox(outbox),
                     sessions: Sessions::new(clock.now()),
