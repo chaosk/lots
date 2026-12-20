@@ -3,7 +3,7 @@
 mod support;
 
 use jiff::SignedDuration;
-use lots_types::{ErrorCode, LinkUsed, Me};
+use lots_types::{ErrorCode, LinkFor, LinkUsed, Me};
 use serde_json::json;
 use support::{TestApp, error, refused};
 
@@ -198,4 +198,23 @@ async fn signing_in_again_signs_the_browser_out_first() {
         ErrorCode::SignedOut,
         error(browser.get("/api/me").await).await,
     );
+}
+
+/// The page a link opens says which address it is for, before it is used.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_says_which_address_it_is_for_without_being_used() {
+    let app = TestApp::start().await;
+    let browser = app.browser();
+    browser.ask_for_link("Ada@example.com").await;
+    let code = app.code_sent_to("ada@example.com");
+    let body = json!({ "code": code });
+    let look = || browser.post("/api/auth/email/look", &body);
+    let link: LinkFor = look().await.json().await.unwrap();
+    assert_eq!(link.address, "ada@example.com");
+    assert_eq!(browser.confirm(&code).await.status(), 200);
+    // Once used, it says nothing.
+    refused(410, ErrorCode::LinkExpired, error(look().await).await);
+    let invented = json!({ "code": "nothing-like-it" });
+    let answer = browser.post("/api/auth/email/look", &invented).await;
+    refused(410, ErrorCode::LinkExpired, error(answer).await);
 }

@@ -10,6 +10,7 @@ Bodies are JSON. Requests that change something must come from the LOTS address.
 | `GET /auth/discord?return=/path` | Start signing in with Discord |
 | `GET /auth/discord/callback` | Return from Discord. Problems lead to the page first asked for, with `?problem=<code>` |
 | `POST /api/auth/email` | Send a link, with an optional `return` path. Always answers 202 unless a limit is reached or sending fails |
+| `POST /api/auth/email/look` | Which address the code from a link is for, without using it. The page the link opens shows it |
 | `POST /api/auth/email/confirm` | Use the code from a link. Answers with the person and the `return` path. One that adds an address works only for the account that asked |
 | `POST /api/auth/sign-out` | Sign out this device |
 

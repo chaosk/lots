@@ -9,7 +9,9 @@ use diesel::prelude::*;
 use diesel_async::{AsyncConnection, RunQueryDsl};
 use jiff::SignedDuration;
 use lettre::Address;
-use lots_types::{ConfirmLinkRequest, EmailLinkRequest, ErrorCode, LinkUsed, Me, MethodKind};
+use lots_types::{
+    ConfirmLinkRequest, EmailLinkRequest, ErrorCode, LinkFor, LinkUsed, Me, MethodKind,
+};
 use uuid::Uuid;
 
 use super::devices::SignedIn;
@@ -113,6 +115,28 @@ async fn send(web: &Web, caller: &Caller, body: Asked, adding: Option<Uuid>) -> 
         })
         .await?;
     Ok(StatusCode::ACCEPTED)
+}
+
+/// Which address a link is for, so that the page it opens can say so before it
+/// is used. Otherwise someone could send a link to their own account, and whoever
+/// opened it would be signed in as them without knowing. It tells only whoever
+/// has the link, who could use it anyway.
+pub async fn look(
+    State(web): State<Web>,
+    body: std::result::Result<Json<ConfirmLinkRequest>, JsonRejection>,
+) -> Result<Json<LinkFor>> {
+    let Json(asked) = body.map_err(|_| ErrorCode::InvalidRequest)?;
+    let mut conn = web.db.get().await?;
+    let address: String = email_links::table
+        .filter(email_links::code_hash.eq(codes::hash(&asked.code)))
+        .filter(email_links::used_at.is_null())
+        .filter(email_links::expires_at.gt(web.clock.now()))
+        .select(email_links::address)
+        .first(&mut conn)
+        .await
+        .optional()?
+        .ok_or(ErrorCode::LinkExpired)?;
+    Ok(Json(LinkFor { address }))
 }
 
 /// Uses a link. One to sign in signs this browser in. One to add an address

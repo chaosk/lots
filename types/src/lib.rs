@@ -51,6 +51,12 @@ pub struct ConfirmLinkRequest {
     pub code: String,
 }
 
+/// What an emailed link is for, before it is used.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LinkFor {
+    pub address: String,
+}
+
 /// Who an emailed link signed in, or whose address it added.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct LinkUsed {
