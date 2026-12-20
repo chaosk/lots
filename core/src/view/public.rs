@@ -145,6 +145,7 @@ fn hide_hands(mut vote: Nomination) -> Nomination {
 impl Session {
     pub(super) fn public(&self, content: &Content, around: &Around) -> Public {
         let game = &self.game;
+        let sitters = self.sitters();
         let players = game.players();
         let size = content.size(players);
         let shown = |seat: &Uuid| {
@@ -162,14 +163,14 @@ impl Session {
             PublicSeat {
                 id: seat.id,
                 name: seat.name.clone(),
-                pronouns: self.pronouns_in(seat.id, around),
+                pronouns: pronouns_of(sitters.get(&seat.id), around),
                 traveller: seat.traveller,
                 character: seat.character.clone().filter(|_| open),
                 alignment: seat.alignment.filter(|_| shown),
                 played_as,
                 dead: seat.dead,
                 final_vote_spent: seat.final_vote_spent && !seat.spent_in_secret,
-                sitter: self.sitter_of(seat.id, around),
+                sitter: sitter_of(sitters.get(&seat.id), around),
                 reminders: seat
                     .reminders
                     .iter()
@@ -218,10 +219,9 @@ impl Session {
         }
     }
 
-    /// With this player's own hand, which nobody else sees at night or in a
-    /// secret vote, and their own final vote.
-    pub(super) fn public_for(&self, seat: Uuid, content: &Content, around: &Around) -> Public {
-        let mut public = self.public(content, around);
+    /// `public` with this player's own hand, which nobody else sees at night or
+    /// in a secret vote, and their own final vote.
+    pub(super) fn public_for(&self, seat: Uuid, mut public: Public) -> Public {
         let pointing = self.game.pointing.as_ref();
         public.pointing = pointing.filter(|one| one.seen_from(Some(seat))).cloned();
         if self.game.hands.contains(&seat) && !public.hands.contains(&seat) {
@@ -271,18 +271,14 @@ impl Session {
         tellers
     }
 
-    pub(super) fn sitter_of(&self, seat: Uuid, around: &Around) -> Sitter {
-        match self.sitter(seat) {
-            None => Sitter::Nobody,
-            Some(person) => match around.away.get(&person) {
-                None => Sitter::Here,
-                Some(since) => Sitter::Away { since: *since },
-            },
-        }
-    }
-
-    pub(super) fn pronouns_in(&self, seat: Uuid, around: &Around) -> Option<String> {
-        around.pronouns.get(&self.sitter(seat)?).cloned()
+    /// Who sits in each seat, looked up once for all of them.
+    pub(super) fn sitters(&self) -> BTreeMap<Uuid, Uuid> {
+        let people = self.people.iter();
+        let sitting = people.filter_map(|(id, person)| match person.part {
+            Part::Player { seat } => Some((seat, *id)),
+            _ => None,
+        });
+        sitting.collect()
     }
 
     /// Who is watching now.
@@ -302,4 +298,18 @@ impl Session {
         watching.sort_by_key(|one| one.name.to_lowercase());
         watching
     }
+}
+
+pub(super) fn sitter_of(sitter: Option<&Uuid>, around: &Around) -> Sitter {
+    match sitter {
+        None => Sitter::Nobody,
+        Some(person) => match around.away.get(person) {
+            None => Sitter::Here,
+            Some(since) => Sitter::Away { since: *since },
+        },
+    }
+}
+
+pub(super) fn pronouns_of(sitter: Option<&Uuid>, around: &Around) -> Option<String> {
+    around.pronouns.get(sitter?).cloned()
 }

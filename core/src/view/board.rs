@@ -12,6 +12,7 @@ use crate::messages::Message;
 use crate::part::Part;
 use crate::session::{Access, Around, Session};
 
+use super::public::{pronouns_of, sitter_of};
 use super::{Onlooker, Sitter, Talking, Teller};
 
 /// The storyteller's board.
@@ -146,13 +147,14 @@ impl Session {
         let game = &self.game;
         let players = game.players();
         let size = content.size(players);
+        let sitting = self.sitters();
         let sitters = game.seats.iter().filter_map(|seat| {
-            let sitter = self.sitter_of(seat.id, around);
+            let sitter = sitter_of(sitting.get(&seat.id), around);
             (sitter != Sitter::Nobody).then_some((seat.id, sitter))
         });
         let pronouns = game.seats.iter();
-        let pronouns =
-            pronouns.filter_map(|seat| Some((seat.id, self.pronouns_in(seat.id, around)?)));
+        let pronouns = pronouns
+            .filter_map(|seat| Some((seat.id, pronouns_of(sitting.get(&seat.id), around)?)));
         let mut played_as = BTreeMap::new();
         let seats = game.seats.iter().map(|seat| {
             if game.reveal.is_none() {
