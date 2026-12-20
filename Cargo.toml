@@ -47,6 +47,9 @@ jiff = { version = "1", default-features = false, features = ["std"] }
 lettre = { version = "0.11.26", default-features = false, features = ["builder", "hostname", "ring", "rustls-native-certs", "smtp-transport", "tokio1-rustls"] }
 lots-core = { workspace = true }
 lots-types = { workspace = true }
+opentelemetry = "0.33"
+opentelemetry-otlp = { version = "0.33", default-features = false, features = ["trace", "metrics", "http-proto", "reqwest-blocking-client", "reqwest-rustls"] }
+opentelemetry_sdk = { version = "0.33", features = ["trace", "metrics"] }
 rand = "0.10"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-native-roots"] }
 serde = { workspace = true }
@@ -54,12 +57,15 @@ serde_json = { workspace = true }
 sha2 = "0.11"
 thiserror = "2"
 tokio = { workspace = true }
+tower-http = { version = "0.6", features = ["trace"] }
 tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+tracing-opentelemetry = "0.34"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json", "registry"] }
 url = "2"
 uuid = { workspace = true, features = ["v4", "v7"] }
 
 [dev-dependencies]
+opentelemetry_sdk = { version = "0.33", features = ["trace", "metrics", "testing"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 reqwest = { version = "0.12", default-features = false, features = ["cookies", "json"] }
 tokio-tungstenite = { version = "0.29", default-features = false, features = ["connect"] }

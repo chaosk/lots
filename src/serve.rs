@@ -4,10 +4,10 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use axum::Router;
-use axum::extract::State;
+use axum::extract::{MatchedPath, State};
 use axum::http::StatusCode;
 use axum::middleware::from_fn_with_state;
-use axum::routing::{any, get};
+use axum::routing::{any, get, post};
 use diesel_async::SimpleAsyncConnection;
 use lots_types::ErrorCode;
 use tokio::net::TcpListener;
@@ -21,6 +21,8 @@ use crate::error::Error;
 use crate::sessions::{self, Sessions};
 use crate::store::{self, Db};
 use crate::voice::Voice;
+
+mod report;
 
 /// What every request can reach.
 #[derive(Clone)]
@@ -48,12 +50,103 @@ pub fn router(web: Web, pages: Router) -> Router {
         )
         .layer(from_fn_with_state(web.clone(), devices::identify))
         .layer(from_fn_with_state(web.clone(), origin::own_site_only));
+    // A browser that panics may belong to someone who hasn't picked a name yet,
+    // so reports skip the check for one.
+    let reports = Router::new()
+        .route(report::PATH, post(report::client_error))
+        .layer(from_fn_with_state(web.clone(), origin::own_site_only));
     Router::new()
         .route("/healthz", get(|| async { "ok" }))
         .route("/readyz", get(ready))
+        .merge(reports)
         .merge(api)
         .with_state(web)
         .merge(pages)
+        .layer(http_trace())
+}
+
+/// A span for each request, named after its route rather than its path, so
+/// that session codes and ids stay out of traces. Health checks and the site's
+/// files are left out: they would bury everything else.
+#[derive(Clone, Copy)]
+struct HttpSpan;
+
+impl<B> tower_http::trace::MakeSpan<B> for HttpSpan {
+    fn make_span(&mut self, request: &axum::http::Request<B>) -> tracing::Span {
+        if quiet_path(request.uri().path()) {
+            return tracing::Span::none();
+        }
+        let route = request
+            .extensions()
+            .get::<MatchedPath>()
+            .map_or("unmatched", MatchedPath::as_str);
+        let name = format!("{} {route}", request.method());
+        let span = tracing::info_span!(
+            parent: None,
+            "http",
+            otel.name = name.as_str(),
+            otel.kind = "server",
+            "http.method" = %request.method(),
+            "http.route" = route,
+            "http.status_code" = tracing::field::Empty,
+            "http.user_agent" = tracing::field::Empty,
+            duration_ms = tracing::field::Empty,
+        );
+        if let Some(agent) = user_agent(request.headers()) {
+            span.record("http.user_agent", agent.as_str());
+        }
+        span
+    }
+}
+
+#[derive(Clone, Copy)]
+struct HttpStatus;
+
+impl<B> tower_http::trace::OnResponse<B> for HttpStatus {
+    fn on_response(
+        self,
+        response: &axum::response::Response<B>,
+        latency: std::time::Duration,
+        span: &tracing::Span,
+    ) {
+        span.record("http.status_code", response.status().as_u16());
+        span.record("duration_ms", latency.as_secs_f64() * 1000.0);
+    }
+}
+
+type HttpTrace = tower_http::trace::TraceLayer<
+    tower_http::classify::SharedClassifier<tower_http::classify::ServerErrorsAsFailures>,
+    HttpSpan,
+    (),
+    HttpStatus,
+    tower_http::trace::DefaultOnBodyChunk,
+    tower_http::trace::DefaultOnEos,
+    (),
+>;
+
+fn http_trace() -> HttpTrace {
+    tower_http::trace::TraceLayer::new_for_http()
+        .make_span_with(HttpSpan)
+        .on_request(())
+        .on_response(HttpStatus)
+        .on_failure(())
+}
+
+fn user_agent(headers: &axum::http::HeaderMap) -> Option<String> {
+    let value = headers
+        .get(axum::http::header::USER_AGENT)?
+        .to_str()
+        .ok()?
+        .trim();
+    (!value.is_empty()).then(|| value.chars().take(256).collect())
+}
+
+fn quiet_path(path: &str) -> bool {
+    path == "/healthz"
+        || path == "/readyz"
+        || path.starts_with("/pkg/")
+        || path.starts_with("/favicon")
+        || path.ends_with(".js")
 }
 
 async fn ready(State(web): State<Web>) -> (StatusCode, &'static str) {
@@ -90,11 +183,8 @@ pub async fn run(pages: impl FnOnce(Web) -> Router) -> anyhow::Result<()> {
     if dotenvy::dotenv().is_err_and(|err| !err.not_found()) {
         anyhow::bail!(".env can't be read: put values with spaces in quotes");
     }
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
-        )
-        .init();
+    // Kept to the end, so that what is left gets sent on the way out.
+    let _telemetry = crate::observe::init();
     crate::tasks::log_panics();
     let config = Config::from_env()?;
     let clock = Clock::default();
@@ -107,6 +197,8 @@ pub async fn run(pages: impl FnOnce(Web) -> Router) -> anyhow::Result<()> {
         voice: config.voice.clone().map(Voice::new).transpose()?,
         config: Arc::new(config),
     };
+    let sessions = web.sessions.clone();
+    crate::observe::metrics::watch_sessions(move || sessions.count());
     let listener = TcpListener::bind(web.config.listen).await?;
     tracing::info!("{} is at {}", web.config.name, web.config.public_url);
     sessions::start(&web, &web.config.database_url, None).await?;

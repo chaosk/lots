@@ -17,6 +17,7 @@ use lots_types::{ErrorCode, changes};
 use serde_json::Value;
 use tokio::sync::{broadcast, mpsc, oneshot, watch};
 use tokio::time::MissedTickBehavior;
+use tracing::Instrument;
 use uuid::Uuid;
 
 use super::chat::{self, Note};
@@ -25,6 +26,7 @@ use super::sweep;
 use super::voices::{Page, Voices};
 use crate::accounts::devices;
 use crate::error::{Error, Result};
+use crate::observe::metrics::{self, Outcome};
 use crate::serve::Web;
 use crate::voice::Report;
 use lots_types::sessions::talk::chat::{Channel, Reader};
@@ -161,6 +163,7 @@ impl Connection {
 
 impl Drop for Connection {
     fn drop(&mut self) {
+        crate::observe::metrics::window_closed();
         let _ = self.session.send(Request::Leave(self.id));
     }
 }
@@ -177,6 +180,11 @@ impl Sessions {
 
     pub fn started_at(&self) -> Timestamp {
         self.0.started_at
+    }
+
+    /// How many sessions this server is running.
+    pub fn count(&self) -> usize {
+        self.running().len()
     }
 
     fn running(&self) -> MutexGuard<'_, HashMap<Uuid, mpsc::UnboundedSender<Request>>> {
@@ -249,6 +257,7 @@ impl Sessions {
     pub async fn join(&self, web: &Web, session: Uuid, viewer: Viewer) -> Result<Connection> {
         let request = |joined| Request::Join { viewer, joined };
         let ((id, out), session) = self.request(web, session, request).await?;
+        crate::observe::metrics::window_opened();
         Ok(Connection { id, session, out })
     }
 
@@ -1090,16 +1099,39 @@ impl Live<'_> {
         };
         let viewer = window.viewer;
         let command_id = asked.command_id;
-        let answer = match self.try_out(viewer, asked).await {
+        let kind = command_kind(&asked.command);
+        let span = tracing::info_span!(
+            "command",
+            otel.name = format!("command {kind}"),
+            command = kind.as_str(),
+            outcome = tracing::field::Empty,
+        );
+        let started = std::time::Instant::now();
+        let done = |outcome: Outcome| {
+            span.record("outcome", outcome.name());
+            metrics::command(&kind, outcome, started.elapsed());
+        };
+        let answer = match self.try_out(viewer, asked).instrument(span.clone()).await {
             Ok(Some(answer)) => answer,
             Ok(None) => {
+                done(Outcome::Rejected);
                 self.close_windows(|one| one.device == viewer.device);
                 return Ok(());
             }
-            Err(unsaved) => return Err(unsaved.stopped()),
+            Err(unsaved) => {
+                done(Outcome::Failed);
+                return Err(unsaved.stopped());
+            }
         };
         // The change comes before its answer.
-        self.settle().await?;
+        let settled = self.settle().instrument(span.clone()).await;
+        done(match &answer {
+            _ if settled.is_err() => Outcome::Failed,
+            Answer::Accepted => Outcome::Accepted,
+            Answer::Refused(Refusal::Warned(_)) => Outcome::Warned,
+            Answer::Refused(Refusal::Rejected(_)) => Outcome::Rejected,
+        });
+        settled?;
         self.settled = true;
         let told = match answer {
             Answer::Accepted => Told::Accepted { command_id },
@@ -1217,6 +1249,14 @@ impl From<Error> for Unsaved {
     fn from(err: Error) -> Self {
         Self::Failed(err)
     }
+}
+
+/// The name a command goes by in the protocol, such as `moveToken`.
+fn command_kind(command: &lots_core::command::Command) -> String {
+    serde_json::to_value(command)
+        .ok()
+        .and_then(|value| value.get("type")?.as_str().map(str::to_string))
+        .unwrap_or_else(|| "unknown".into())
 }
 
 #[cfg(test)]

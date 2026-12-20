@@ -12,6 +12,10 @@ pub struct PageState {
     /// What the site calls itself.
     #[serde(default)]
     pub name: String,
+    /// The trace the page was drawn in, so that a panic in the browser can be
+    /// reported in it. Only there when the server sends traces.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trace: Option<String>,
 }
 
 /// Where browsers get sound and pictures, on a server with voice. The page's policy
@@ -71,6 +75,7 @@ mod tests {
             }),
             discord: true,
             name: "</script>".into(),
+            trace: None,
         };
         let (mut parts, ()) = axum::http::Request::new(()).into_parts();
         parts.extensions.insert(state.clone());
