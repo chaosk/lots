@@ -416,7 +416,6 @@ fn Delete() -> impl IntoView {
                      everything saved in your account: sessions, rules packs and scripts. \
                      Nobody can bring it back."
                 </p>
-                <p>"You need to have signed in within the last 10 minutes."</p>
                 <button class="danger" disabled=move || task.waits() on:click=delete>
                     "Delete my account for good"
                 </button>
