@@ -20,7 +20,7 @@ impl Seat {
         let real = reminders.filter_map(|reminder| match &reminder.says {
             Says::Character { character, label } => content
                 .character(character)
-                .filter(|found| found.replaces_with.as_ref() == Some(label)),
+                .filter(|found| found.replaces_with() == Some(label)),
             Says::Custom { .. } => None,
         });
         let Some(real) = real.into_iter().next() else {

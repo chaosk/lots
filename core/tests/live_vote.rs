@@ -45,7 +45,15 @@ impl Vote {
 
     fn raise(&mut self, player: usize, raised: bool) -> Result<(), Rejection> {
         let who = self.people[player - 1];
-        match self.table.ask(who, &Command::RaiseHand { raised }, &[]) {
+        match self.table.ask(
+            who,
+            &Command::RaiseHand {
+                raised,
+                hands: None,
+                sign: Default::default(),
+            },
+            &[],
+        ) {
             Ok(session) => self.table.session = session,
             Err(lots_core::command::Refusal::Rejected(rejection)) => return Err(rejection),
             Err(other) => panic!("{other:?}"),
@@ -223,9 +231,7 @@ fn each_vote_counts_as_the_pointer_passes() {
         vote.raise(player, true).unwrap();
     }
     let seen = vote.table.board().votes[0].clone();
-    let pointer = seen.pointer.unwrap();
-    let counts = ["P3", "P4", "P5", "P1", "P2"]
-        .map(|name| pointer.count_at(vote.table.id(name), &seen.voters));
+    let counts = ["P3", "P4", "P5", "P1", "P2"].map(|name| seen.count_at(vote.table.id(name)));
     assert_eq!(counts, [Some(1), None, Some(2), None, Some(3)]);
 }
 
@@ -234,14 +240,26 @@ fn a_storyteller_asks_to_speak_but_never_votes() {
     let mut vote = Vote::new(5);
     let nomination = vote.id;
     assert_eq!(
-        vote.table.rejected(Command::RaiseHand { raised: true }),
+        vote.table.rejected(Command::RaiseHand {
+            raised: true,
+            hands: None,
+            sign: Default::default(),
+        }),
         Rejection::NotAllowed
     );
     vote.table.tell(Command::CloseVote { nomination });
-    vote.table.tell(Command::RaiseHand { raised: true });
+    vote.table.tell(Command::RaiseHand {
+        raised: true,
+        hands: None,
+        sign: Default::default(),
+    });
     assert_eq!(vote.table.board().hands, [TELLER]);
     assert_eq!(vote.table.public(vote.people[0]).hands, [TELLER]);
-    vote.table.tell(Command::RaiseHand { raised: false });
+    vote.table.tell(Command::RaiseHand {
+        raised: false,
+        hands: None,
+        sign: Default::default(),
+    });
     assert!(vote.table.board().hands.is_empty());
 }
 
@@ -373,8 +391,14 @@ fn a_hand_goes_down_when_its_player_leaves_unless_it_is_locked() {
     // Whoever sits down next can still choose.
     let wren = vote.table.join(50, "P5");
     vote.table.tell_as(wren, Command::Sit { seat });
-    vote.table
-        .tell_as(wren, Command::RaiseHand { raised: true });
+    vote.table.tell_as(
+        wren,
+        Command::RaiseHand {
+            raised: true,
+            hands: None,
+            sign: Default::default(),
+        },
+    );
     assert_eq!(vote.voters(), ["P5", "P6", "Seat 3"]);
 }
 
@@ -413,6 +437,72 @@ fn without_storytellers_a_vote_holds_where_it_was() {
     assert_eq!(vote.voters(), ["P3"]);
     assert_eq!(vote.table.session.hold(vote.table.now + 9), None);
     // A storyteller has no hand to raise.
-    let raise = Command::RaiseHand { raised: true };
+    let raise = Command::RaiseHand {
+        raised: true,
+        hands: None,
+        sign: Default::default(),
+    };
     assert_eq!(vote.table.rejected_as(TELLER, raise), Rejection::NotAllowed);
+}
+
+#[test]
+fn a_raised_hand_shows_its_sign_only_while_it_is_up_and_seen() {
+    use lots_core::command::Sign;
+    let mut vote = Vote::new(5);
+    let nomination = vote.id;
+    let sign = |vote: &mut Vote, player: usize, raised: bool, sign: Sign| {
+        let who = vote.people[player - 1];
+        let command = Command::RaiseHand {
+            raised,
+            hands: None,
+            sign,
+        };
+        vote.table.tell_as(who, command);
+    };
+    // In a vote, a hand is only a vote.
+    sign(&mut vote, 3, true, Sign::Rock);
+    assert!(vote.table.board().signs.is_empty());
+    sign(&mut vote, 3, false, Sign::Hand);
+    vote.table.tell(Command::CloseVote { nomination });
+
+    // By day everyone sees it, and lowering the hand takes it away.
+    let p3 = vote.table.id("P3");
+    sign(&mut vote, 3, true, Sign::Rock);
+    assert_eq!(
+        vote.table.public(vote.people[0]).signs.get(&p3),
+        Some(&Sign::Rock)
+    );
+    sign(&mut vote, 3, true, Sign::Scissors);
+    assert_eq!(vote.table.board().signs.get(&p3), Some(&Sign::Scissors));
+    sign(&mut vote, 3, false, Sign::Scissors);
+    assert!(vote.table.public(vote.people[0]).signs.is_empty());
+    assert!(vote.table.board().signs.is_empty());
+    // A plain hand has no sign.
+    sign(&mut vote, 3, true, Sign::Hand);
+    assert!(vote.table.board().signs.is_empty());
+    sign(&mut vote, 3, false, Sign::Hand);
+
+    // A storyteller's hand shows one too.
+    vote.table.tell(Command::RaiseHand {
+        raised: true,
+        hands: None,
+        sign: Sign::Paper,
+    });
+    let public = vote.table.public(vote.people[0]);
+    assert_eq!(public.signs.get(&TELLER), Some(&Sign::Paper));
+
+    // At night only the storyteller and that player see it.
+    vote.table.tell(Command::Advance);
+    sign(&mut vote, 5, true, Sign::Paper);
+    let p5 = vote.table.id("P5");
+    assert!(vote.table.public(vote.people[0]).signs.is_empty());
+    assert_eq!(
+        vote.table.public(vote.people[4]).signs.get(&p5),
+        Some(&Sign::Paper)
+    );
+    assert_eq!(vote.table.board().signs.get(&p5), Some(&Sign::Paper));
+    // Hands that go down with the night or day take their signs with them.
+    vote.table.tell(Command::Advance);
+    assert!(vote.table.board().hands.is_empty());
+    assert!(vote.table.board().signs.is_empty());
 }

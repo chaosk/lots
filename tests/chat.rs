@@ -389,6 +389,7 @@ async fn preferences_stay_with_the_account() {
     assert_eq!(show(&ada).await, None);
     let chosen = Preferences {
         night_numbers: true,
+        duplicate_reminders: true,
         show_bluffs: true,
         hotkeys: false,
         keys: [("hand".to_string(), Some("H".to_string()))].into(),

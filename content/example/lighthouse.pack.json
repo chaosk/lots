@@ -106,6 +106,9 @@
   "deathReminders": [
     "Lost"
   ],
+  "noAbility": [
+    "In the fog"
+  ],
   "locations": [
     "The mill",
     "The orchard",
@@ -290,6 +293,12 @@
       "ability": "Once per game, ring the bell by day. The next vote is taken with eyes closed.",
       "reminders": [
         "Bell rung"
+      ],
+      "special": [
+        {
+          "type": "vote",
+          "name": "hidden"
+        }
       ]
     },
     {

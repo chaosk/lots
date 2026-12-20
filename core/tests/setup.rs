@@ -108,6 +108,7 @@ fn everything_attached_moves_with_a_seat() {
         seat,
         says: custom("Suspicious"),
         cause: false,
+        duplicates: false,
     });
     table.tell(Command::MarkDeath { seat });
     table.tell(Command::SetFinalVote { seat, spent: true });
@@ -358,9 +359,9 @@ fn assigned_seats_keep_their_characters_and_the_rest_are_random() {
         character: Some("crow-a".into()),
     });
     assert_eq!(table.board().assigned.len(), 1);
-    // Characters no longer chosen are no longer assigned.
+    // Picks stay, whatever is chosen.
     table.choose(6, 0);
-    assert!(table.board().assigned.is_empty());
+    assert_eq!(table.board().assigned.len(), 1);
     table.tell(Command::AssignCharacter {
         seat: two,
         character: Some("picker-a".into()),
@@ -518,6 +519,11 @@ fn bluffs_follow_the_games_size() {
     assert_eq!(small.board().bluffs_wanted, 2);
     small.tell(bluffs(&["picker-g", "picker-h"]));
     assert_eq!(small.board().bluffs, ["picker-g", "picker-h"]);
+    // Without it, there is no place for them, and they go.
+    small.tell(Command::RemoveMutator {
+        character: "gale".into(),
+    });
+    assert!(small.board().bluffs.is_empty());
 
     // So can a character someone has, which only the storytellers know of.
     let mut small = Table::dealt(5);
@@ -621,4 +627,35 @@ fn a_new_character_brings_its_usual_side() {
     assert_eq!(table.seat("P3").alignment, Some(other));
     table.set_character("P3", "crow-a");
     assert_eq!(table.seat("P3").alignment, usual);
+}
+
+#[test]
+fn with_chosen_assignments_characters_set_by_hand_stay_and_the_rest_are_random() {
+    let mut table = Table::seated(5);
+    table.tell(Command::AddMutator {
+        character: "harvest".into(),
+    });
+    table.choose(4, 1);
+    table.set_character("P1", "crow-a");
+    table.tell(Command::Deal);
+    assert_eq!(table.seat("P1").character.as_deref(), Some("crow-a"));
+    let others = ["P2", "P3", "P4", "P5"].map(|name| table.seat(name).character.unwrap());
+    assert!(others.iter().all(|one| one.starts_with("picker-")));
+    // Changed after assigning, it stays when assigning again, and the rest change.
+    table.set_character("P2", "picker-j");
+    let mut seen = std::collections::BTreeSet::new();
+    for _ in 0..12 {
+        table.tell(Command::Deal);
+        assert_eq!(table.seat("P1").character.as_deref(), Some("crow-a"));
+        assert_eq!(table.seat("P2").character.as_deref(), Some("picker-j"));
+        seen.insert(table.seat("P3").character.unwrap());
+    }
+    assert!(seen.len() > 1);
+    // Taken off by hand, it is random again.
+    let seat = table.id("P2");
+    table.tell(Command::SetCharacter {
+        seat,
+        character: None,
+    });
+    assert!(!table.board().assigned.contains_key(&seat));
 }

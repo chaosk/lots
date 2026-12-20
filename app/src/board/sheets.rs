@@ -6,8 +6,8 @@ use leptos::ev::MouseEvent;
 use leptos::html::{Div, Section};
 use leptos::prelude::*;
 use leptos::web_sys::Element;
-use lots_types::sessions::content::{Character, Content, TeamKind};
-use lots_types::sessions::game::{Change, Phase};
+use lots_types::sessions::content::{Character, Content, NightStep, TeamKind};
+use lots_types::sessions::game::{Change, Phase, TakenTurn, turns_taken};
 use lots_types::sessions::view::Board;
 use uuid::Uuid;
 use wasm_bindgen::JsCast;
@@ -394,14 +394,23 @@ struct Line {
     mutator: bool,
     dead: bool,
     unannounced: Option<Change>,
+    /// For a character waking at another's step: the seat whose step it is.
+    turn_at: Option<Uuid>,
 }
 
 /// Every step of the script, whether or not its character is in play.
-fn lines(board: &Board, content: &Content, night: Sheet) -> Vec<Line> {
+/// With `turns`, and the board's tokens, characters that wake at another's step
+/// too.
+fn lines(board: &Board, content: &Content, night: Sheet, turns: bool) -> Vec<Line> {
     let steps = if night == Sheet::FirstNight {
         &content.first_night
     } else {
         &content.other_night
+    };
+    let taken = if turns {
+        turns_taken(content, &board.seats, steps)
+    } else {
+        Vec::new()
     };
     let mut lines = Vec::new();
     for (at, step) in steps.iter().enumerate() {
@@ -426,6 +435,7 @@ fn lines(board: &Board, content: &Content, night: Sheet) -> Vec<Line> {
                 mutator,
                 dead: seat.is_some_and(|seat| seat.dead),
                 unannounced: seat.and_then(|seat| seat.unannounced),
+                turn_at: None,
             });
         };
         // A storyteller's is in play as a mutator is.
@@ -447,6 +457,46 @@ fn lines(board: &Board, content: &Content, night: Sheet) -> Vec<Line> {
         } else if !held && listed {
             add(None, false, false);
         }
+        for turn in taken.iter().filter(|turn| turn.after == at) {
+            lines.extend(taken_turn(board, content, steps, turn));
+        }
+    }
+    lines
+}
+
+/// The lines of a character waking at another's step: one for each holder, or
+/// one for nobody.
+fn taken_turn(
+    board: &Board,
+    content: &Content,
+    steps: &[NightStep],
+    turn: &TakenTurn,
+) -> Vec<Line> {
+    let Some(character) = content.character(&turn.character) else {
+        return Vec::new();
+    };
+    let own = steps
+        .iter()
+        .find(|step| step.character && step.id == turn.character);
+    let holders = turn.holders.iter();
+    let holders = holders.filter_map(|id| board.seats.iter().find(|seat| seat.id == *id));
+    let line = |seat: Option<&lots_types::sessions::game::Seat>| Line {
+        mark: Mark::Character(Box::new(character.clone())),
+        seat: seat.map(|seat| seat.id),
+        name: character.name.clone(),
+        reminder: own.and_then(|step| step.reminder.clone()),
+        color: content
+            .team_of(&character.id)
+            .map(|team| team.color.clone()),
+        here: true,
+        mutator: false,
+        dead: seat.is_some_and(|seat| seat.dead),
+        unannounced: seat.and_then(|seat| seat.unannounced),
+        turn_at: Some(turn.at),
+    };
+    let mut lines: Vec<Line> = holders.map(|seat| line(Some(seat))).collect();
+    if lines.is_empty() {
+        lines.push(line(None));
     }
     lines
 }
@@ -454,7 +504,7 @@ fn lines(board: &Board, content: &Content, night: Sheet) -> Vec<Line> {
 #[component]
 fn NightSheet(night: Sheet) -> impl IntoView {
     let desk: Desk = expect_context();
-    let lines = desk.part(move |board| lines(board, &desk.content(), night));
+    let lines = desk.part(move |board| lines(board, &desk.content(), night, desk.runs()));
     view! {
         <ol class="steps">
             {move || lines.get().into_iter().map(|line| view! { <Step line/> }).collect_view()}
@@ -478,6 +528,18 @@ fn Step(line: Line) -> impl IntoView {
             </button>
         }
     });
+    // Waking at another's step: whose, which a link chooses too.
+    let turn_at = line.turn_at.map(|id| {
+        view! {
+            <span class="tag turn">
+                "At "
+                <button type="button" class="link" on:click=move |_| desk.chosen.set(Some(id))>
+                    {move || desk.name(id)}
+                </button>
+                "'s step"
+            </span>
+        }
+    });
     let own = |drawing: AnyView| {
         view! { <span class="picture own" aria-hidden="true">{drawing}</span> }.into_any()
     };
@@ -494,6 +556,7 @@ fn Step(line: Line) -> impl IntoView {
                 <strong>{line.name}</strong>
                 <span class="who">
                     {holder} {line.mutator.then(|| tag("tag", "In play"))}
+                    {turn_at}
                     {line.dead.then(|| tag("tag end", "Dead"))}
                     {secret.map(|secret| tag("tag secret", secret))}
                 </span>

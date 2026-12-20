@@ -350,8 +350,8 @@ body:has(.board, .opening) header.site { display: none; }
 .picker .tile[aria-pressed="true"]::after { scale: 1; opacity: 1; }
 .tile:focus-visible { outline: none; }
 .tile:focus-visible .disc { outline: 3px solid var(--text); outline-offset: 2px; }
-/* How many, under the name on the lower edge. */
-.copies { position: absolute; z-index: 1; top: calc(var(--token) - 0.25rem); left: 50%; display: flex; align-items: center; gap: 0.3rem; padding: 0.1rem; transform: translateX(-50%); background: var(--card); border-radius: 1rem; pointer-events: none; }
+/* How many, at the top over the tick, so that nothing hangs below the token. */
+.copies { position: absolute; z-index: 3; top: 0; right: 0; display: flex; align-items: center; gap: 0.3rem; padding: 0.1rem; background: var(--card); border-radius: 1rem; box-shadow: 0 1px 3px rgb(0 0 0 / 0.3); pointer-events: none; }
 .copies button { pointer-events: auto; display: grid; place-items: center; width: 1.6rem; min-height: 1.6rem; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--accent); border-radius: 50%; color: var(--accent); font-size: 1.1rem; line-height: 1; }
 .copies button:disabled { border-color: var(--line); color: var(--soft); }
 .copies strong { min-width: 1ch; text-align: center; }
@@ -563,7 +563,8 @@ input[type="range"] { min-height: 2rem; padding: 0; border: 0; background: none;
 
 /* Night messages. The window of a player, what was said, and what a message is made of. */
 dialog:has(.wake, .place) { width: min(54rem, 100vw - 1.5rem); max-width: none; max-height: calc(100dvh - 1.5rem); padding: 1rem 1.25rem; }
-dialog:has(.wake.mine) { width: min(40rem, 100vw - 1.5rem); }
+/* Wide enough for a usual message to stay on one line. */
+dialog:has(.wake.mine) { width: min(56rem, 100vw - 1.5rem); max-width: none; }
 :is(.wake, .place) > header { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.75rem; }
 :is(.wake, .place) > header h2 { margin: 0; font-size: 1.35rem; font-weight: 500; overflow-wrap: anywhere; }
 :is(.wake, .place) > header button { flex: none; min-height: 2.5rem; margin: 0; }
@@ -582,7 +583,7 @@ dialog:has(.wake.mine) { width: min(40rem, 100vw - 1.5rem); }
 .draft { display: flex; align-items: center; gap: 0.75rem; min-height: 3.5rem; padding: 0.5rem 0.75rem; background: var(--ground); border: 1px solid var(--line); border-radius: 0.75rem; }
 .draft .which { flex: none; font-weight: 600; }
 .draft .blocks, .draft .note { flex: 1; min-width: 0; margin: 0; }
-.draft .bin { flex: none; display: grid; place-items: center; width: 2.5rem; min-height: 2.5rem; margin: 0; padding: 0; }
+.draft .bin { flex: none; display: grid; place-items: center; width: 2.5rem; min-height: 2.5rem; margin: 0 0 0 auto; padding: 0; }
 .draft .bin .line { width: 1.3rem; height: 1.3rem; }
 .blocks { display: grid; gap: 0.35rem; }
 .parts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
@@ -635,7 +636,7 @@ button.part:hover { border-color: var(--trouble); text-decoration: line-through;
 .board.naming :is(.lid, .reminders, .final, .talk-to, .take-away) { pointer-events: none; }
 /* A copy of the board: the same circle, in a window. */
 dialog:has(.copied) { width: min(66rem, 100vw - 1.5rem); }
-dialog:has(.wake.mine .copied) { width: min(52rem, 100vw - 1.5rem); }
+dialog:has(.wake.mine .copied) { width: min(60rem, 100vw - 1.5rem); }
 .copied { min-width: 0; height: min(42rem, 100dvh - 12.5rem); padding-top: 0.5rem; }
 .copied .ring { height: 100%; min-height: 0; }
 .copy { display: grid; gap: 0.5rem; width: 100%; }
@@ -659,7 +660,8 @@ dialog:has(.wake.mine .copied) { width: min(52rem, 100vw - 1.5rem); }
 @media (min-width: 62.01rem) and (min-height: 44rem) {
   /* Over the lists' tabs, which are over windows taken out. */
   .standing { z-index: 7; }
-  .board:has(> .sheets:not(.open, .ghost)) .standing { right: -4.25rem; }
+  /* Without files, there are no tabs to go past. */
+  .board:has(> .sheets:not(.open, .ghost) > .rail > *) .standing { right: -4.25rem; }
   /* A list at its widest reaches over it: it goes to the corner, as with every list
      closed, behind the list. That is past the tabs and the list's usual width. */
   .board:has(> .sheets.open.wide:not(.ghost)) .standing { z-index: 3; right: -19.25rem; }
@@ -689,6 +691,8 @@ dialog:has(.wake.mine .copied) { width: min(52rem, 100vw - 1.5rem); }
 .teller-eye { fill: #2a3440; }
 .tellers .player { margin-top: calc(var(--token) * -0.1); font-size: max(0.72rem, calc(var(--token) * 0.14)); line-height: 1.35; }
 .middle { position: absolute; z-index: 4; inset: 0; display: grid; place-items: center; text-align: center; pointer-events: none; }
+/* A player's hand is over the seats, which crowd the middle on a phone. A seat's popover is over it. */
+.middle:has(.hands, .pointing-vote, .state.voting) { z-index: 50; }
 .state { display: grid; gap: 0.15rem; max-width: 45cqmin; }
 .state strong { font-size: clamp(1.3rem, 5cqmin, 2.4rem); line-height: 1.15; }
 .state .winner { font-size: clamp(2rem, 12cqmin, 5rem); color: var(--good); }
@@ -715,11 +719,12 @@ dialog:has(.wake.mine .copied) { width: min(52rem, 100vw - 1.5rem); }
 /* They turn around their foot, in the middle of the circle. */
 .hand { --wide: 0.6rem; position: absolute; left: 50%; bottom: 50%; width: var(--wide); margin-left: calc(var(--wide) / -2); z-index: 1; transform-origin: 50% 100%; pointer-events: none; filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.4)); animation: appear 0.2s; }
 .hand::before { content: ""; position: absolute; inset: 0 -1rem; background: var(--color); clip-path: polygon(50% 0, calc(50% + var(--wide) * 1.5) calc(var(--wide) * 2.8), calc(50% + var(--wide) * 0.45) calc(var(--wide) * 2.3), calc(50% + var(--wide) * 0.5) 100%, calc(50% - var(--wide) * 0.5) 100%, calc(50% - var(--wide) * 0.45) calc(var(--wide) * 2.3), calc(50% - var(--wide) * 1.5) calc(var(--wide) * 2.8)); }
-.hand.main { --color: var(--warn); z-index: 3; }
-.hand.nominator { --color: light-dark(#1f2f3d, #56657c); z-index: 1; }
+/* Over the seats, whose tokens they reach into. The vote in the middle is over them. */
+.hand.main { --color: var(--warn); z-index: 27; }
+.hand.nominator { --color: light-dark(#1f2f3d, #56657c); z-index: 25; }
 /* Smaller than the others, and it ends earlier. */
-.hand.nominee { --wide: 0.35rem; --color: var(--trouble); z-index: 2; }
-.hand.nominee::before { top: 22%; }
+.hand.nominee { --wide: 0.35rem; --color: var(--trouble); z-index: 26; }
+.hand.nominee::before { top: calc(var(--token) * 0.22); }
 .state button { justify-self: center; margin: 0.25rem 0 0; pointer-events: auto; }
 .state .actions { justify-content: center; margin: 0.25rem 0 0; }
 /* After Enter, on every token of someone to talk to. */
@@ -733,6 +738,7 @@ dialog:has(.wake.mine .copied) { width: min(52rem, 100vw - 1.5rem); }
 .tellers li { --whole: var(--token); }
 .tellers .held { --token: calc(var(--whole) * 0.5); position: absolute; z-index: 5; top: calc(var(--whole) * -0.08); right: calc(var(--whole) * -0.28); width: var(--token); min-height: 0; margin: 0; padding: 0; background: none; border: 0; border-radius: 50%; }
 .tellers .held .disc { padding: 4%; }
+.tellers .held-menu { position: absolute; z-index: 7; top: calc(var(--whole) * 0.45); left: calc(100% + var(--whole) * 0.3); display: grid; gap: 0.4rem; width: max-content; padding: 0.5rem; background: var(--card); border: 1px solid var(--soft); border-radius: 0.75rem; box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 0.4); }
 .tellers .held[aria-disabled="true"] { cursor: default; }
 .tellers .held.empty { opacity: 0; pointer-events: none; transition: opacity 0.15s; }
 .tellers .held.empty .disc { background: color-mix(in srgb, var(--card) 70%, transparent); border: 2px dashed var(--accent); box-shadow: none; }
@@ -752,6 +758,15 @@ dialog:has(.wake.mine .copied) { width: min(52rem, 100vw - 1.5rem); }
 .hands button { justify-self: stretch; display: inline-flex; justify-content: center; align-items: center; gap: 0.4rem; min-height: 3rem; margin: 0; padding: 0.3rem 1rem; background: none; border: 0; border-radius: 0.7rem; color: var(--soft); font-size: 1.15rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; transition: background 0.2s, color 0.2s; }
 .hands button[aria-pressed="true"] { background: var(--card); color: var(--text); box-shadow: 0 1px 4px rgb(0 0 0 / 0.3); }
 .hands .up[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+/* How many hands a dead player raises, when their notes give them more. */
+.hand-count { display: flex; gap: 3px; align-items: center; justify-content: center; margin-top: 0.3rem; pointer-events: auto; }
+.hand-count span { margin-right: 0.3rem; color: var(--soft); font-size: 0.9rem; }
+.hand-count button { min-width: 2.4rem; padding: 0.2rem 0.5rem; }
+.hand-count button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.raised { position: relative; }
+/* Several hands from one player: drawn side by side, fanned out, each with a pale edge so they stay apart. */
+.raised.many { display: grid; }
+.raised.many .one { --at: calc(var(--i) - (var(--hands) - 1) / 2); grid-area: 1 / 1; transform: translateX(calc(var(--at) * 30%)) rotate(calc(var(--at) * 16deg)) scale(0.8); filter: drop-shadow(-1px 0 0 #f3f7fa) drop-shadow(1px 0 0 #f3f7fa); }
 .hands button:disabled { opacity: 1; cursor: default; }
 .hands button:disabled:not([aria-pressed="true"]) { opacity: 0.45; }
 .hands svg { width: 1.3rem; height: 1.3rem; }
@@ -772,6 +787,14 @@ dialog:has(.wake.mine .copied) { width: min(52rem, 100vw - 1.5rem); }
   .state button { min-height: 2rem; margin-top: 0; padding: 0.2rem 0.7rem; font-size: 0.85rem; }
 }
 /* A message that one player passes to the next. Everyone sees it, and the longer it is, the larger. */
+/* A pointing vote's arrows: a line from token to token, its head at the end. At oneself, a ring. */
+.arrow { position: absolute; z-index: 1; left: var(--x); top: var(--y); width: var(--length); height: 0.2rem; border-radius: 0.1rem; background: var(--accent); opacity: 0.85; transform-origin: 0 50%; transform: translateY(-50%) rotate(var(--angle)); pointer-events: none; }
+.arrow::after { content: ""; position: absolute; right: -0.15rem; top: 50%; border: 0.45rem solid transparent; border-right: 0; border-left: 0.75rem solid var(--accent); transform: translateY(-50%); }
+.arrow.itself { width: calc(var(--token) * 1.2); height: auto; aspect-ratio: 1; border: 0.2rem dashed var(--accent); border-radius: 50%; background: none; transform: translate(-50%, -50%); }
+.arrow.itself::after { content: none; }
+.pointing-vote { display: grid; gap: 0.4rem; justify-items: center; text-align: center; }
+.pointing-vote .most { margin: 0; font-weight: 700; }
+.pointing-vote .note { margin: 0; }
 .passing { position: absolute; z-index: 30; left: var(--to-x); top: var(--to-y); width: calc(1.5rem + var(--size) * 1.75rem); transform: translate(-50%, -50%); color: var(--accent); pointer-events: none; animation: pass var(--takes) ease-in-out forwards; }
 .passing svg { display: block; width: 100%; fill: var(--card); stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.35)); }
 @keyframes pass {
@@ -786,6 +809,8 @@ dialog:has(.wake.mine .copied) { width: min(52rem, 100vw - 1.5rem); }
 /* Whatever is open on a seat is in front of the others. */
 .seat:is(:has(> .reminders:hover, > .reminders:focus-within, > .reminders.open, > .lid:hover)) { z-index: 60; }
 .seat:is(.chosen, :has(> .popover)) { z-index: 70; }
+/* A popover on its way out goes under the one that opens instead. */
+.seat:not(.chosen):has(> .popover.going) { z-index: 65; }
 .ring.editing .token { cursor: grab; touch-action: none; }
 .seat.dragged { z-index: 99; transition: none; }
 .seat.dragged .token { cursor: grabbing; }
@@ -831,6 +856,9 @@ dialog:has(.wake.mine .copied) { width: min(52rem, 100vw - 1.5rem); }
 .vote-mark .count { box-shadow: 0 1px 6px rgb(0 0 0 / 0.35); }
 .vote-mark .raised { width: 52%; padding: 6%; aspect-ratio: 1; border-radius: 50%; background: #f3f7fa; box-shadow: 0 1px 6px rgb(0 0 0 / 0.35); }
 .seat.turned .vote-mark { display: none; }
+/* In a secret vote, hands are grey, for whoever may see them. */
+.seat.secret .raised, .seat.secret .count:not(.none) { color: #5d6266; filter: grayscale(1); }
+.secret-vote { display: inline-flex; gap: 0.35rem; align-items: center; font-size: 0.9rem; }
 /* One's own character, just arrived: it spins in like a tossed coin and settles. */
 .flip.arrives { animation: arrive 1.9s cubic-bezier(0.12, 0.7, 0.2, 1); }
 .flip.arrives .disc { animation: shine 1.9s ease-out; }
@@ -945,6 +973,8 @@ body:has(.board.revealing) { --ground: #0a0e1c; --card: #151b31; --line: #39426a
 /* Someone who wants to say something. */
 .hand-up { position: absolute; z-index: 3; top: calc(var(--token) * 0.02); right: -6%; display: grid; place-items: center; width: max(1.5rem, calc(var(--token) * 0.32)); height: max(1.5rem, calc(var(--token) * 0.32)); background: var(--warn); border: 2px solid var(--card); border-radius: 50%; color: var(--card); transform-origin: 50% 90%; animation: wave 0.7s; }
 .hand-up svg { width: 70%; }
+/* A storyteller's own character and reminder tokens are on the right, so their hand is on the left, over everything. */
+.tellers .hand-up { right: auto; left: -6%; z-index: 6; }
 @keyframes wave { 0% { transform: scale(0.3); opacity: 0; } 35% { transform: rotate(-16deg); opacity: 1; } 65% { transform: rotate(12deg); } }
 /* Only its name counts for the height of a seat. The rest hangs below, so that its disc stays in place. */
 .plate { z-index: 1; display: grid; justify-items: center; align-content: start; height: 1.55em; margin-top: calc(var(--token) * -0.1); font-size: max(0.72rem, calc(var(--token) * 0.14)); line-height: 1.35; }
@@ -1144,6 +1174,8 @@ body:has(.board.revealing) { --ground: #0a0e1c; --card: #151b31; --line: #39426a
 .reminder img + .says { align-self: end; max-height: 2.2em; margin-bottom: 6%; padding: 0 0.15em; background: color-mix(in srgb, var(--card) 78%, transparent); border-radius: 0.3em; }
 /* Upside down, it doesn't count for now. */
 .turned .reminder { transform: rotate(180deg); opacity: 0.6; }
+/* One that everyone sees has a ring of the accent colour. */
+.public .reminder { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent), 0 1px 4px rgb(0 0 0 / 0.35); }
 /* What one says, and what can be done with it. */
 /* What can be done with a token sits on it, while pointed at or tapped. */
 .does { --button: max(1.3rem, calc(var(--size) * 0.44)); position: absolute; z-index: 3; top: 50%; left: 50%; display: flex; gap: 2px; transform: translate(-50%, -50%) scale(0.8); visibility: hidden; opacity: 0; transition: opacity 0.15s, transform 0.15s, visibility 0.15s; }
@@ -1174,6 +1206,8 @@ body:has(.board.revealing) { --ground: #0a0e1c; --card: #151b31; --line: #39426a
 .popover .asks { color: var(--accent); font-weight: 600; }
 .popover fieldset, .stacked { display: grid; gap: 0.4rem; }
 .popover button { min-height: 2.25rem; margin: 0; padding: 0.25rem 0.75rem; font-size: 0.95rem; }
+/* Short enough for one line in a popover, with less room at the sides. */
+button.one-line { padding-inline: 0.4rem; white-space: nowrap; }
 .popover .switch, .stacked .switch { margin: 0; }
 .stacked { margin-bottom: 1.25rem; }
 .popover .pair-notes { max-height: 7rem; overflow-y: auto; margin-bottom: 0.4rem; font-size: 0.85rem; }
@@ -1357,6 +1391,12 @@ button, .button { transition: background-color 0.15s, border-color 0.15s, color 
 .board > div:has(> .floating) { display: contents; }
 /* What slides in beside the circle goes over windows taken out. */
 .board > :is(.side, .sheets) { z-index: 6; }
+/* While choosing whom to nominate, every seat can be reached, even one under the
+   popover. With the pointer over the popover, it is on top, so that its buttons can be. */
+.ring:has(.seat.chosen) .seat.aimed { z-index: 80; }
+.ring .seat.chosen:has(> .popover:hover) { z-index: 90; }
+/* A seat's popover goes over windows that were dragged out. */
+.ring:has(.seat > .popover) { z-index: 6; }
 /* Taken out of its place: a window over the circle, moved by its name, resized
    by its corner, and put back with its button. See floating.rs. */
 .floating { --token: 5.75rem; position: fixed; z-index: 5; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--card); border: 1px solid var(--line); border-radius: 0.75rem; box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 0.4); animation: open 0.15s ease-out; }
@@ -1390,3 +1430,16 @@ button, .button { transition: background-color 0.15s, border-color 0.15s, color 
 @media (prefers-reduced-motion: reduce) { .floating { animation: none; } .picker .tile .disc, .picker .tile::after { transition: none; } }
 /* While a window is dragged or resized, nothing else is selected. */
 html.dragging, html.dragging * { user-select: none !important; -webkit-user-select: none !important; }
+
+/* Beside raising a hand: what it shows. See day.rs. */
+.signs { position: relative; display: inline-flex; }
+.signs > button { min-width: 0; padding-inline: 0.45rem; }
+.asking:has(+ .signs) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.asking + .signs { margin-left: -0.5rem; }
+.asking + .signs > button { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-color: transparent; box-shadow: inset 1px 0 var(--line); }
+.signs ul { position: absolute; z-index: 95; top: calc(100% + 0.35rem); right: 0; display: grid; min-width: 9rem; margin: 0; padding: 0.3rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.75rem; box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.3); list-style: none; }
+.signs li button { display: flex; align-items: center; gap: 0.6rem; width: 100%; min-height: 2.25rem; margin: 0; padding: 0.2rem 0.9rem 0.2rem 0.6rem; background: none; border-color: transparent; color: var(--text); text-align: left; white-space: nowrap; }
+.signs li button:hover { background: var(--ground); }
+.signs li button[aria-pressed="true"] { color: var(--accent); font-weight: 700; }
+.signs li svg { width: 1.3rem; height: 1.3rem; }
+.hand-up.sign { background: var(--accent); }

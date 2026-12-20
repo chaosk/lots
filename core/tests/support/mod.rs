@@ -6,7 +6,7 @@ use lots_core::content::{Content, Pack, Side};
 use lots_core::game::{Given, Nomination, Seat};
 use lots_core::session::{Around, Session};
 use lots_core::view::{Board, PlayerView, Public, SpectatorView, View};
-use serde_json::json;
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 pub const TELLER: Uuid = Uuid::from_u128(1);
@@ -14,6 +14,53 @@ pub const TELLER: Uuid = Uuid::from_u128(1);
 /// Pickers are good and crows evil. Sizes: up to 6 players without bluffs, and
 /// 7 to 10 with two.
 pub fn content() -> Content {
+    content_with(Vec::new(), &[])
+}
+
+/// With characters that have the traits of 007, and tokens that take an ability
+/// away. Only our own words.
+pub fn traits_content() -> Content {
+    let extra = vec![
+        json!({ "id": "hush", "name": "Hush", "team": "picker", "ability": "", "reminders": ["Quiet"],
+            "special": [{ "type": "vote", "name": "hidden" }] }),
+        json!({ "id": "echo", "name": "Echo", "team": "picker", "ability": "", "reminders": ["Loud"],
+            "special": [{ "type": "vote", "name": "multiplier", "value": 3 }] }),
+        json!({ "id": "twin", "name": "Twin", "team": "picker", "ability": "", "reminders": ["Twice"],
+            "special": [{ "type": "vote", "name": "multiplier", "value": "2" }] }),
+        json!({ "id": "mirror", "name": "Mirror", "team": "crow", "ability": "", "reminders": ["Backwards"],
+            "special": [{ "type": "vote", "name": "multiplier", "value": -1 }] }),
+        json!({ "id": "still", "name": "Still", "team": "picker", "ability": "", "reminders": ["Silent"],
+            "special": [{ "type": "vote", "name": "multiplier", "value": 0 }] }),
+        json!({ "id": "chorus", "name": "Chorus", "team": "picker", "ability": "", "reminders": ["Has voice"],
+            "special": [{ "type": "vote", "name": "extra-hands", "value": 2 }] }),
+        json!({ "id": "elder", "name": "Elder", "team": "guest", "ability": "",
+            "special": [{ "type": "vote", "name": "dead-only" }] }),
+        json!({ "id": "rain", "name": "Rain", "team": "season", "ability": "",
+            "special": [{ "type": "ability", "name": "ghost-votes", "time": "day" }] }),
+        json!({ "id": "flock", "name": "Flock", "team": "crow", "ability": "",
+            "special": [{ "type": "ability", "name": "pointing", "time": "day", "global": "crow" }] }),
+        json!({ "id": "crowd", "name": "Crowd", "team": "picker", "ability": "",
+            "special": [{ "type": "ability", "name": "pointing" }] }),
+        json!({ "id": "gust", "name": "Gust", "team": "wind", "ability": "",
+            "special": [{ "type": "ability", "name": "pointing" }] }),
+        json!({ "id": "veil", "name": "Veil", "team": "season", "ability": "",
+            "special": [{ "type": "selection", "name": "characters-unknown" }] }),
+        json!({ "id": "keeper", "name": "Keeper", "team": "picker", "ability": "", "reminders": ["Kept", "Kept"] }),
+        json!({ "id": "lantern", "name": "Lantern", "team": "picker", "ability": "", "reminders": ["Lit"],
+            "special": [{ "type": "reminder", "name": "public" }] }),
+        json!({ "id": "mask", "name": "Mask", "team": "picker", "ability": "", "remindersGlobal": ["Wears the mask"],
+            "special": [{ "type": "reminder", "name": "replace-type", "value": "picker" }] }),
+        json!({ "id": "sleeper", "name": "Sleeper", "team": "picker", "ability": "", "otherNight": 7,
+            "reminders": ["Dreaming"], "special": [{ "type": "reminder", "name": "takes-turn", "value": "Dreaming" }] }),
+        json!({ "id": "sprite", "name": "Sprite", "team": "picker", "ability": "", "otherNight": 8,
+            "reminders": ["Charmed", "Awake"],
+            "special": [{ "type": "reminder", "name": "takes-turn", "value": "Charmed", "when": "Awake" }] }),
+        json!({ "id": "blight", "name": "Blight", "team": "crow", "ability": "", "reminders": ["Weakened"] }),
+    ];
+    content_with(extra, &["Weakened"])
+}
+
+fn content_with(extra: Vec<Value>, no_ability: &[&str]) -> Content {
     let mut characters: Vec<_> = ('a'..='j')
         .map(|letter| {
             json!({ "id": format!("picker-{letter}"), "name": format!("Picker {letter}"),
@@ -56,6 +103,7 @@ pub fn content() -> Content {
         json!({ "id": "gale", "name": "Gale", "team": "wind", "ability": "",
         "special": [{ "type": "ability", "name": "gives-bluffs" }] }),
     );
+    characters.extend(extra);
     let on_script: Vec<_> = characters
         .iter()
         .map(|character| character["id"].clone())
@@ -75,6 +123,7 @@ pub fn content() -> Content {
             { "name": "Large orchard", "min": 7, "max": 10, "bluffs": 2 }
         ],
         "deathReminders": ["Pecked"],
+        "noAbility": no_ability,
         "locations": ["The mill", "The orchard", "The harbour"],
         "nightSteps": [{ "id": "dusk", "name": "Dusk", "reminder": "Eyes closed.", "firstNight": 1, "otherNight": 1 }],
         "characters": characters
@@ -94,6 +143,12 @@ pub struct Table {
 impl Table {
     pub fn new() -> Self {
         Self::with_luck(1)
+    }
+
+    /// The same table, playing with [`traits_content`].
+    pub fn traits(mut self) -> Self {
+        self.content = traits_content();
+        self
     }
 
     pub fn with_luck(luck: u64) -> Self {

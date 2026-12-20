@@ -1,12 +1,13 @@
 //! Everything on the storytellers' board, and what they need to run the session.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::command::Sign;
 use crate::content::{Content, Side};
-use crate::game::{Before, Held, Nomination, Phase, Seat, Timer};
+use crate::game::{Before, Held, Nomination, Phase, PointingVote, Seat, Timer};
 use crate::messages::Message;
 use crate::part::Part;
 use crate::session::{Access, Around, Session};
@@ -39,16 +40,32 @@ pub struct Board {
     pub bluffs: Vec<String>,
     pub bluffs_wanted: u32,
     pub votes: Vec<Nomination>,
+    #[serde(default)]
+    pub pointing: Option<PointingVote>,
+    /// Fixed results of pointing votes in this game.
+    #[serde(default)]
+    pub pointed: Vec<PointingVote>,
     /// Who is marked for execution.
     pub marked: Option<Uuid>,
     /// Seats whose players have a hand up.
     pub hands: Vec<Uuid>,
+    /// What those hands show, where it isn't only a hand.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub signs: BTreeMap<Uuid, Sign>,
     pub timer: Timer,
     pub reveal: Option<RevealView>,
     /// From the final reveal on, `seats` has what everyone really is. This has
     /// what those played as who turned out to be another character.
     #[serde(default)]
     pub played_as: BTreeMap<Uuid, String>,
+    /// Which tokens on the seats everyone sees. To players and spectators, they
+    /// are the storytellers', and only they change them.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub public_reminders: BTreeSet<Uuid>,
+    /// To a player: the mutator that kept their character from them, which their
+    /// token shows for a moment as it arrives.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden_by: Option<String>,
     pub way_back: Option<BackTo>,
     /// Which game of this session it is, from 1.
     pub number: u32,
@@ -168,14 +185,25 @@ impl Session {
             bluffs: game.bluffs.clone(),
             bluffs_wanted: game.bluffs_in_truth(content),
             votes: game.nominations.clone(),
+            pointing: game.pointing.clone(),
+            pointed: game.pointed.clone(),
             marked: game.marked,
             hands: game.hands.clone(),
+            signs: game.signs_up(),
             timer: game.timer,
             reveal: game.reveal.as_ref().map(|reveal| RevealView {
                 winner: reveal.winner_shown.then_some(reveal.winner),
                 seats: reveal.seats.clone(),
             }),
             played_as,
+            public_reminders: game
+                .seats
+                .iter()
+                .flat_map(|seat| &seat.reminders)
+                .filter(|one| super::public::public_token(content, one))
+                .map(|one| one.id)
+                .collect(),
+            hidden_by: None,
             way_back: game.way_back.as_ref().map(|back| BackTo {
                 phase: back.phase,
                 until: back.until,

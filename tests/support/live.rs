@@ -42,7 +42,12 @@ pub struct Live {
 impl Browser {
     /// Imports the example files.
     pub async fn import(&self) -> Files {
-        let response = self.post("/api/packs", &json!({ "text": PACK })).await;
+        self.import_with(PACK).await
+    }
+
+    /// Imports this pack, with the example script.
+    pub async fn import_with(&self, pack: &str) -> Files {
+        let response = self.post("/api/packs", &json!({ "text": pack })).await;
         assert_eq!(response.status(), 200, "{}", response.text().await.unwrap());
         let pack: Imported = response.json().await.unwrap();
         let body = json!({ "text": SCRIPT, "pack": pack.entry.id });
@@ -68,7 +73,12 @@ impl Browser {
 
     /// Creates a session with the example files, and gives its code.
     pub async fn start_session(&self) -> String {
-        let files = self.import().await;
+        self.start_session_with(PACK).await
+    }
+
+    /// Creates a session with this pack and the example script.
+    pub async fn start_session_with(&self, pack: &str) -> String {
+        let files = self.import_with(pack).await;
         let code = format!("session-{}", Uuid::now_v7().simple());
         let response = self.create(&code).await;
         assert_eq!(response.status(), 200, "{}", response.text().await.unwrap());

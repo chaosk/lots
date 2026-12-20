@@ -88,3 +88,25 @@ test("the pointer is at the same player on every screen, and closes the vote", a
   await expect(page.getByRole("button", { name: "Votes", exact: true })).toBeVisible();
   for (const them of [ada, bo]) await expect(them.getByRole("button", { name: "Votes", exact: true })).toHaveCount(0);
 });
+
+test("a raised hand can show a sign, which nobody learns before it is up", async ({ page, address, guest }) => {
+  test.slow();
+  const code = await sessionFor(page, address, SEATS);
+  const [ada, bo] = await sitDown(page, code, guest, ["Ada", "Bo"], SEATS);
+  await startDay(page);
+  const signs = ada.getByRole("button", { name: /^Sign to show/ });
+  await signs.click();
+  await ada.getByRole("list", { name: "Signs" }).getByRole("button", { name: "Rock" }).click();
+  await expect(signs).toHaveAccessibleName("Sign to show: Rock");
+  // Chosen, it is still only Ada's.
+  await expect(seat(page, "Ada")).not.toHaveAttribute("aria-label", /hand up/);
+
+  await ada.getByRole("button", { name: "Raise hand" }).click();
+  for (const them of [page, bo, ada]) await expect(seat(them, "Ada")).toHaveAttribute("aria-label", /hand up showing rock/);
+  // Another one, while it is up, shows at once.
+  await signs.click();
+  await ada.getByRole("list", { name: "Signs" }).getByRole("button", { name: "Scissors" }).click();
+  await expect(seat(bo, "Ada")).toHaveAttribute("aria-label", /hand up showing scissors/);
+  await ada.getByRole("button", { name: "Lower hand" }).click();
+  await expect(seat(bo, "Ada")).not.toHaveAttribute("aria-label", /hand up/);
+});

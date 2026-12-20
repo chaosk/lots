@@ -358,11 +358,8 @@ impl Preset {
         let players = |from: &PlayersFrom| {
             let fits = |seat: &&Seat| match from {
                 PlayersFrom::Side(side) => side_of(seat) == Some(*side),
-                PlayersFrom::Team(team) => seat
-                    .character
-                    .as_ref()
-                    .and_then(|character| content.team_of(character))
-                    .is_some_and(|found| found.id == *team),
+                // A token may count the seat as another team.
+                PlayersFrom::Team(team) => seat.counted_team(content).as_ref() == Some(team),
             };
             let others = seats
                 .iter()

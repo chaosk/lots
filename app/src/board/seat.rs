@@ -9,6 +9,7 @@ use uuid::Uuid;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
 
+use super::arrows::StartPointing;
 use super::art::{Icon, Small};
 use super::chat::WriteTo;
 use super::desk::{Desk, find};
@@ -137,6 +138,7 @@ fn About(id: Uuid, open: Signal<bool>) -> impl IntoView {
                 <Show when=move || !ended.get() && (desk.runs() || desk.plays())>
                     <Changes id/>
                 </Show>
+                <StartPointing id/>
                 <Show when=move || nominates.get()>
                     <button type="button" class="quiet" on:click=nominate>
                         "Nominate self"
@@ -215,13 +217,13 @@ fn Changes(id: Uuid) -> impl IntoView {
         } else if untrack(mine) {
             Command::SetOwnAlignment { alignment }
         } else {
-            let board = untrack(|| desk.board());
-            let seat = find(&board, id);
-            // Everyone knows what a traveller is.
-            let guess = seat.filter(|seat| !seat.traveller);
+            // What they noted before, rather than what everyone sees.
+            let you = desk.you();
+            let screen = you.own.as_ref();
+            let guess = screen.and_then(|screen| screen.suspicions.get(&id));
             Command::Suspect {
                 seat: id,
-                character: guess.and_then(|seat| seat.character.clone()),
+                character: guess.and_then(|guess| guess.character.clone()),
                 alignment,
             }
         });
@@ -238,16 +240,9 @@ fn Changes(id: Uuid) -> impl IntoView {
         }
     };
     view! {
-        // Everyone knows what a traveller is.
-        <Show when=move || desk.runs() || !traveller()>
-            <button
-                type="button"
-                class="quiet"
-                on:click=move |_| desk.changing.set(Some(id))
-            >
-                {text}
-            </button>
-        </Show>
+        <button type="button" class="quiet" on:click=move |_| desk.changing.set(Some(id))>
+            {text}
+        </button>
         <div class="switch" role="group" aria-label="Alignment">
             {choice(Side::Good)} {choice(Side::Evil)}
         </div>

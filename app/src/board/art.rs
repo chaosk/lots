@@ -3,6 +3,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use leptos::prelude::*;
+use lots_types::sessions::command::Sign;
 use lots_types::sessions::messages::Picture;
 
 /// A raised hand, for votes and for asking for attention.
@@ -12,6 +13,48 @@ pub fn RaisedHand() -> impl IntoView {
         <svg class="art" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M6.4 13V6.6a1.2 1.2 0 0 1 2.4 0V11h.7V3.9a1.2 1.2 0 0 1 2.4 0V11h.7V4.4a1.2 1.2 0 0 1 2.4 0V11.6h.7V7a1.2 1.2 0 0 1 2.4 0v8.2c0 3.9-2.4 6.6-6 6.6-2.7 0-4.3-1.1-5.6-3.3l-3-5.2a1.25 1.25 0 0 1 2.1-1.3z"/>
         </svg>
+    }
+}
+
+/// What a raised hand shows: a hand, or a sign for a game of chance.
+#[component]
+pub fn SignArt(sign: Sign) -> impl IntoView {
+    match sign {
+        Sign::Hand => view! { <RaisedHand/> }.into_any(),
+        // A fist: knuckles over the back of the hand, and the wrist.
+        Sign::Rock => view! {
+            <svg class="art" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="7.6" cy="8.4" r="2"/>
+                <circle cx="10.9" cy="7.6" r="2.1"/>
+                <circle cx="14.2" cy="7.8" r="2.1"/>
+                <circle cx="17.3" cy="8.9" r="1.9"/>
+                <rect x="5.6" y="8.4" width="13.6" height="9" rx="3.4"/>
+                <rect x="8.6" y="16" width="7.4" height="5.6" rx="1.2"/>
+            </svg>
+        }
+        .into_any(),
+        // A flat hand, fingers together, lying sideways.
+        Sign::Paper => view! {
+            <svg class="art" viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="9" y="6.2" width="12.2" height="2.5" rx="1.25"/>
+                <rect x="9" y="9.1" width="13" height="2.5" rx="1.25"/>
+                <rect x="9" y="12" width="12.4" height="2.5" rx="1.25"/>
+                <rect x="9" y="14.9" width="10.8" height="2.5" rx="1.25"/>
+                <rect x="2.6" y="6.2" width="9" height="11.2" rx="3"/>
+                <rect x="8" y="2.6" width="2.5" height="6.4" rx="1.25" transform="rotate(35 9.25 5.8)"/>
+            </svg>
+        }
+        .into_any(),
+        // Two fingers apart over a closed hand.
+        Sign::Scissors => view! {
+            <svg class="art" viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="7.6" y="2.2" width="2.7" height="12" rx="1.35" transform="rotate(-16 8.95 13.5)"/>
+                <rect x="13.4" y="2.2" width="2.7" height="12" rx="1.35" transform="rotate(16 14.75 13.5)"/>
+                <rect x="6.4" y="11.6" width="11.2" height="7.6" rx="3"/>
+                <rect x="8.8" y="18" width="6.6" height="3.8" rx="1"/>
+            </svg>
+        }
+        .into_any(),
     }
 }
 

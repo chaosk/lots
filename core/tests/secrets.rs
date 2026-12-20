@@ -96,6 +96,7 @@ fn command(table: &Table, (what, a, b): Move) -> (Uuid, Command) {
             seat: seat(a),
             says: says(),
             cause: b.is_multiple_of(2),
+            duplicates: false,
         }),
         17 | 18 => teller(Advance),
         19 | 20 => teller(GoBack),
@@ -128,6 +129,8 @@ fn command(table: &Table, (what, a, b): Move) -> (Uuid, Command) {
             person(a),
             RaiseHand {
                 raised: !b.is_multiple_of(3),
+                hands: None,
+                sign: Default::default(),
             },
         ),
         40 => (
@@ -375,6 +378,7 @@ fn scrambled(table: &Table, who: Uuid, luck: u64) -> Session {
                 says: says.clone(),
                 turned: odd(n + 4),
                 cause: odd(n + 5),
+                placed: n as u64,
             })
             .collect();
     }
@@ -510,4 +514,51 @@ proptest! {
             assert_eq!(&serde_json::from_str::<Session>(&saved).unwrap(), session);
         });
     }
+}
+
+/// Tokens of a character with public reminders are for everyone, as they lie;
+/// of the others, not even how many there are (007, User Story 4).
+#[test]
+fn only_public_tokens_reach_players_and_spectators() {
+    let mut table = Table::by_day(5).traits();
+    let ada = table.join_at(2, "P1");
+    let wren = table.join(3, "Wren");
+    let add = |table: &mut Table, seat: &str, says: Says, cause: bool| {
+        let seat = table.id(seat);
+        table.tell(Command::AddReminder {
+            seat,
+            says,
+            cause,
+            duplicates: true,
+        });
+    };
+    add(&mut table, "P1", support::label("picker-a", "Ripe"), false);
+    add(&mut table, "P1", support::label("lantern", "Lit"), false);
+    add(&mut table, "P1", support::custom("Lit"), false);
+    add(&mut table, "P2", support::label("lantern", "Lit"), false);
+    // Why someone died is told when it is announced, and the token goes then.
+    add(&mut table, "P3", support::label("lantern", "Lit"), true);
+    let lit = table.seat("P2").reminders[0].id;
+    table.tell(Command::TurnReminder {
+        reminder: lit,
+        turned: true,
+    });
+    for who in [ada, wren] {
+        let public = table.public(who);
+        let on = |seat: &str| -> Vec<Reminder> {
+            let id = table.id(seat);
+            let found = public.seats.iter().find(|one| one.id == id).unwrap();
+            found.reminders.clone()
+        };
+        let p1 = on("P1");
+        assert_eq!(p1.len(), 1);
+        assert_eq!(p1[0].says, support::label("lantern", "Lit"));
+        // Nothing about when it was placed, which would count the others.
+        assert_eq!(p1[0].placed, 0);
+        let p2 = on("P2");
+        assert_eq!((p2.len(), p2[0].id, p2[0].turned), (1, lit, true));
+        assert!(on("P3").is_empty() && on("P4").is_empty());
+    }
+    // Storytellers have every token, as before.
+    assert_eq!(table.seat("P1").reminders.len(), 3);
 }

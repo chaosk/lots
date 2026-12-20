@@ -1,4 +1,4 @@
-import { addReminder, choose, deal, goOn, markDead, popover, reminder, sessionFor, seat, showTab, startNight } from "./board";
+import { addReminder, choose, deal, goOn, markDead, popover, reminder, sessionFor, seat, setCharacter, showTab, startNight } from "./board";
 import { expect, test } from "./support";
 
 test("the night is run in the order of the files", async ({ page, address }) => {
@@ -6,10 +6,11 @@ test("the night is run in the order of the files", async ({ page, address }) => 
   // So that the test knows who is who.
   await showTab(page, "Mutators");
   await page.getByRole("button", { name: /^Calm Seas / }).click();
-  await deal(page);
+  await deal(page, { sends: true });
+  await setCharacter(page, "Ada", "Lampkeeper");
+  await setCharacter(page, "Bo", "Fogsinger");
+  await page.keyboard.press("Escape");
   await showTab(page, "Characters");
-  await page.getByRole("combobox", { name: "Ada" }).selectOption({ label: "Lampkeeper" });
-  await page.getByRole("combobox", { name: "Bo" }).selectOption({ label: "Fogsinger" });
   await page.getByRole("button", { name: "Assign again" }).click();
   await expect(seat(page, "Bo")).toHaveAttribute("aria-label", "Bo, Fogsinger");
   await page.getByRole("button", { name: "Go to night" }).click();
@@ -73,12 +74,26 @@ test("reminder tokens are added, turned, rewritten and removed", async ({ page, 
   // Also from a character that nobody has, or found by searching.
   await addReminder(page, "Dee", /Bell rung Bellringer$/, { others: true });
   await expect(seat(page, "Dee")).toHaveAttribute("aria-label", /reminder tokens: Bell rung$/);
-  await choose(page, "Dee");
-  await page.getByRole("button", { name: "Add a reminder token to Dee" }).click();
+  await choose(page, "Eli");
+  await page.getByRole("button", { name: "Add a reminder token to Eli" }).click();
   await dialog.getByLabel("Search every reminder token").fill("bell");
   await expect(dialog.getByRole("button", { name: /Watched/ })).toHaveCount(0);
   await dialog.getByRole("button", { name: /Bell rung Bellringer$/ }).click();
-  await expect(seat(page, "Dee")).toHaveAttribute("aria-label", /reminder tokens: Bell rung, Bell rung$/);
+  // There is one of it, so it moves.
+  await expect(seat(page, "Eli")).toHaveAttribute("aria-label", /reminder tokens: Bell rung$/);
+  await expect(seat(page, "Dee")).not.toHaveAttribute("aria-label", /reminder tokens/);
+
+  // Unless the storyteller wants it in several places.
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Settings" }).click();
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await settings.getByRole("tab", { name: "Game" }).click();
+  await settings.getByLabel("The same reminder token in several places").check();
+  await page.keyboard.press("Escape");
+  await expect(settings).toBeHidden();
+  await addReminder(page, "Dee", /Bell rung Bellringer$/, { others: true });
+  await expect(seat(page, "Dee")).toHaveAttribute("aria-label", /reminder tokens: Bell rung$/);
+  await expect(seat(page, "Eli")).toHaveAttribute("aria-label", /reminder tokens: Bell rung$/);
 });
 
 test("deaths at night stay secret until they are announced", async ({ page, address }) => {

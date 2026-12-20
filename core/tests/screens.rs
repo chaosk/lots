@@ -316,3 +316,79 @@ fn only_those_who_see_the_board_have_earlier_votes() {
         assert!(table.public(who).votes.is_empty());
     }
 }
+
+#[test]
+fn with_chosen_assignments_assigning_waits_for_sending_out() {
+    let mut table = Table::seated(8);
+    let ada = table.join_at(1, "P1");
+    table.tell(Command::AddMutator {
+        character: "harvest".into(),
+    });
+    table.choose(6, 2);
+    table.tell(Command::Deal);
+    // On the board, and not dealt: on nobody's screen yet.
+    let seat = table.seat("P1");
+    assert!(seat.character.is_some() && seat.dealt.is_none());
+    assert_eq!(table.player(ada).own.character, None);
+    // It can still change, and what goes out is what the board says then.
+    table.set_character("P1", "picker-j");
+    table.tell(Command::SendCharacters);
+    let own = table.player(ada).own;
+    assert_eq!(own.character.as_deref(), Some("picker-j"));
+    assert_eq!(own.alignment, Some(Side::Good));
+    assert_eq!(table.seat("P1").dealt.as_deref(), Some("picker-j"));
+    assert!(table.board().unsent.is_empty());
+    // Sent again, the board's changes go out too.
+    table.set_character("P1", "crow-a");
+    table.tell(Command::SendCharacters);
+    assert_eq!(table.player(ada).own.character.as_deref(), Some("crow-a"));
+}
+
+#[test]
+fn with_chosen_assignments_characters_can_be_set_by_hand_before_assigning() {
+    let mut table = Table::seated(5);
+    let ada = table.join_at(1, "P1");
+    table.tell(Command::AddMutator {
+        character: "harvest".into(),
+    });
+    table.set_character("P1", "picker-a");
+    assert_eq!(table.seat("P1").dealt, None);
+    assert_eq!(table.player(ada).own.character, None);
+    table.tell(Command::SendCharacters);
+    assert_eq!(table.player(ada).own.character.as_deref(), Some("picker-a"));
+}
+
+#[test]
+fn sending_out_is_for_chosen_assignments() {
+    let mut table = Table::dealt(5);
+    assert_eq!(
+        table.rejected(Command::SendCharacters),
+        Rejection::RandomOnly
+    );
+}
+
+/// 007: while a mutator keeps characters from players, they are sent neither
+/// character nor side, only that it hid them. The board keeps what they are.
+#[test]
+fn a_mutator_can_keep_players_from_their_characters() {
+    let mut table = Table::seated(5).traits();
+    let ada = table.join_at(1, "P1");
+    table.tell(Command::AddMutator {
+        character: "veil".into(),
+    });
+    table.choose(4, 1);
+    table.tell(Command::Deal);
+    let own = table.player(ada).own;
+    assert_eq!((own.character, own.alignment), (None, None));
+    assert_eq!(own.hidden_by.as_deref(), Some("veil"));
+    let seat = table.seat("P1");
+    assert!(seat.character.is_some() && seat.dealt == seat.character);
+    // Without it, they are sent theirs as usual.
+    table.tell(Command::RemoveMutator {
+        character: "veil".into(),
+    });
+    table.insist(Command::Deal);
+    let own = table.player(ada).own;
+    assert_eq!(own.character, table.seat("P1").character);
+    assert_eq!(own.hidden_by, None);
+}

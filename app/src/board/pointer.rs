@@ -139,6 +139,7 @@ mod tests {
             per_seat_ms: 1000,
             run: Run::Running { since: 0 },
             locked: 0,
+            counts: Default::default(),
         };
         let at = |now| swept(&pointer, 2, now);
         assert_eq!((at(0), at(3000)), (2.0, 2.0));
@@ -158,6 +159,7 @@ mod tests {
             per_seat_ms: 700,
             run: Run::Running { since: 1000 },
             locked: 0,
+            counts: Default::default(),
         };
         let at = |pointer: &Pointer, now| {
             let now = pointing(pointer, 2, now);

@@ -2,6 +2,8 @@
 //! the browser, from what the server sends. See `seen` for what that is.
 
 mod about;
+mod actions;
+mod arrows;
 mod art;
 mod blocks;
 mod characters;

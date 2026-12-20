@@ -6,8 +6,9 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::content::{Content, Side};
-use crate::game::{Before, Nomination, Phase, Timer, VoteState};
+use crate::command::{Says, Sign};
+use crate::content::{Character, Content, Side};
+use crate::game::{Before, Nomination, Phase, PointingVote, Reminder, Timer, VoteState};
 use crate::part::Part;
 use crate::session::{Around, Session};
 
@@ -38,6 +39,9 @@ pub struct Public {
     pub marked: Option<Uuid>,
     /// Seats whose players have a hand up. At night, a player only sees their own.
     pub hands: Vec<Uuid>,
+    /// What those hands show, where it isn't only a hand.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub signs: BTreeMap<Uuid, Sign>,
     /// Those who run the game, in order of their names.
     pub storytellers: Vec<Teller>,
     pub timer: Timer,
@@ -49,6 +53,10 @@ pub struct Public {
     pub ends_at: Option<i64>,
     /// Who talks where, and what of that is this person's own.
     pub talking: Option<Talking>,
+    /// Only for those taking part, or for everyone if every player does. Others
+    /// don't receive the field at all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pointing: Option<PointingVote>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -69,6 +77,20 @@ pub struct PublicSeat {
     pub dead: bool,
     pub final_vote_spent: bool,
     pub sitter: Sitter,
+    /// The tokens of characters whose tokens everyone sees, as they lie. Nothing
+    /// says when they were placed, nor of any other token.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reminders: Vec<Reminder>,
+}
+
+/// Whether everyone sees this token: its character's are public, and it doesn't
+/// tell why someone died before that is announced.
+pub(super) fn public_token(content: &Content, reminder: &Reminder) -> bool {
+    let Says::Character { character, .. } = &reminder.says else {
+        return false;
+    };
+    let character = content.character(character);
+    !reminder.cause && character.is_some_and(Character::public_reminders)
 }
 
 /// Someone watching.
@@ -104,6 +126,22 @@ pub struct PublicReveal {
     pub seats: Vec<Uuid>,
 }
 
+/// In a secret vote, nobody's hand or what it counted for. Who sees the board
+/// sees them there. What tokens would multiply is the board's too.
+fn hide_hands(mut vote: Nomination) -> Nomination {
+    if vote.secret {
+        vote.voters.clear();
+        vote.weights.clear();
+    }
+    // Others' hands and free votes would tell of their notes and the tokens.
+    vote.hands.clear();
+    vote.free.clear();
+    if let Some(pointer) = &mut vote.pointer {
+        pointer.counts = Default::default();
+    }
+    vote
+}
+
 impl Session {
     pub(super) fn public(&self, content: &Content, around: &Around) -> Public {
         let game = &self.game;
@@ -130,8 +168,17 @@ impl Session {
                 alignment: seat.alignment.filter(|_| shown),
                 played_as,
                 dead: seat.dead,
-                final_vote_spent: seat.final_vote_spent,
+                final_vote_spent: seat.final_vote_spent && !seat.spent_in_secret,
                 sitter: self.sitter_of(seat.id, around),
+                reminders: seat
+                    .reminders
+                    .iter()
+                    .filter(|one| public_token(content, one))
+                    .map(|one| Reminder {
+                        placed: 0,
+                        ..one.clone()
+                    })
+                    .collect(),
             }
         });
         Public {
@@ -146,12 +193,17 @@ impl Session {
             size: size.map(|size| size.name.clone()),
             usual: content.setup.get(&players).cloned(),
             bluffs_wanted: game.bluffs_wanted(content),
-            votes: self.newest_vote().into_iter().collect(),
+            votes: self.newest_vote().map(hide_hands).into_iter().collect(),
             marked: game.marked,
             hands: if game.is_night() {
                 Vec::new()
             } else {
                 game.hands.clone()
+            },
+            signs: if game.is_night() {
+                BTreeMap::new()
+            } else {
+                game.signs_up()
             },
             storytellers: self.storytellers(around),
             timer: game.timer,
@@ -162,14 +214,34 @@ impl Session {
             spectators: self.spectators(around),
             ends_at: around.ends_at,
             talking: None,
+            pointing: game.pointing.clone().filter(|one| one.seen_from(None)),
         }
     }
 
-    /// With this player's own hand, which nobody else sees at night.
+    /// With this player's own hand, which nobody else sees at night or in a
+    /// secret vote, and their own final vote.
     pub(super) fn public_for(&self, seat: Uuid, content: &Content, around: &Around) -> Public {
         let mut public = self.public(content, around);
+        let pointing = self.game.pointing.as_ref();
+        public.pointing = pointing.filter(|one| one.seen_from(Some(seat))).cloned();
         if self.game.hands.contains(&seat) && !public.hands.contains(&seat) {
             public.hands.push(seat);
+        }
+        if let Some(sign) = self.game.signs_up().get(&seat) {
+            public.signs.insert(seat, *sign);
+        }
+        let truth = self.newest_vote();
+        for (vote, truth) in public.votes.iter_mut().zip(truth) {
+            if truth.voters.contains(&seat) && !vote.voters.contains(&seat) {
+                vote.voters.push(seat);
+            }
+            if let Some(hands) = truth.hands.get(&seat) {
+                vote.hands.insert(seat, *hands);
+            }
+        }
+        let own = public.seats.iter_mut().find(|one| one.id == seat);
+        if let (Some(own), Some(truth)) = (own, self.game.seat(seat)) {
+            own.final_vote_spent = truth.final_vote_spent;
         }
         public
     }

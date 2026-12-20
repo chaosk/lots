@@ -193,6 +193,8 @@ class Conversation {
   /** How loud each of them is, as far as that was asked. */
   meters = new Map();
   measuring = null;
+  /** The levels last told, so that silence isn't told again and again. */
+  told = "";
   over = false;
   busy = Promise.resolve();
 
@@ -420,18 +422,31 @@ class Conversation {
     say("numbers", { conversation: this.name, people, up, down, trip, sent });
   }
 
-  /** While anyone speaks. Only this page knows. */
+  /**
+   * How loud everyone this page hears is, as it hears them, so that Rust sees
+   * speech start and stop at once. Those it can't measure are as loud as the
+   * voice server's speakers. Only this page knows, and only changes are told.
+   */
   measure() {
-    const wanted = !this.over && this.speakers.length > 0;
-    if (!wanted) {
+    if (this.over) {
       clearInterval(this.measuring);
       this.measuring = null;
-    } else {
-      this.measuring ??= setInterval(() => {
-        const levels = Object.fromEntries(this.speakers.map((who) => [who, this.loudness(who)]));
-        say("loudness", { conversation: this.name, levels });
-      }, METER_MS);
+      return;
     }
+    this.measuring ??= setInterval(() => {
+      const levels = {};
+      const heard = [...this.room.remoteParticipants.keys()];
+      if (this.sound) heard.push(this.room.localParticipant.identity);
+      const running = context?.state === "running";
+      for (const who of heard) {
+        if (running && this.meter(who)) levels[who] = this.loudness(who);
+      }
+      for (const who of this.speakers) levels[who] ??= this.loudness(who);
+      const told = JSON.stringify(levels);
+      if (told === this.told) return;
+      this.told = told;
+      say("loudness", { conversation: this.name, levels });
+    }, METER_MS);
   }
 
   /** Whether each of the others sends sound and pictures, hears anyone, and has a good line. */
@@ -676,6 +691,7 @@ window.lotsVoice = {
       for (const element of elements) next.picture(who)?.attach(element);
     }
     say("connected", { conversation: name });
+    next.measure();
     next.pictures();
     next.status();
     if (deaf || next.muted) next.sayDeaf();

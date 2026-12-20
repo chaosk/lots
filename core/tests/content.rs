@@ -125,7 +125,7 @@ fn travellers_and_mutators_come_from_the_pack_too() {
     let content = read(&pack(), &json!(["beekeeper"])).unwrap();
     assert!(!content.character("pedlar").unwrap().on_script);
     let harvest = content.character("harvest").unwrap();
-    assert!(harvest.chooses_assignments && !harvest.on_script);
+    assert!(harvest.chooses_assignments() && !harvest.on_script);
     assert_eq!(content.side_of("pedlar"), None);
 }
 
@@ -542,15 +542,15 @@ fn characters_say_how_they_are_set_up() {
     file["characters"][3]["special"] =
         json!([{ "type": "signal", "name": "grimoire", "time": "night" }]);
     let content = Pack::read(&file.to_string()).unwrap().contents();
-    let seeing = content.characters.iter().filter(|one| one.sees_board);
+    let seeing = content.characters.iter().filter(|one| one.sees_board());
     let seeing: Vec<&str> = seeing.map(|one| one.id.as_str()).collect();
     assert_eq!(seeing, ["pedlar"]);
     let flags = |id: &str| {
         let character = content.character(id).unwrap();
         (
             character.changes_setup,
-            character.never_dealt,
-            character.repeats,
+            character.never_dealt(),
+            character.repeats(),
         )
     };
     assert_eq!(flags("beekeeper"), (true, false, false));
@@ -694,4 +694,89 @@ fn a_pack_names_where_people_talk_by_day() {
         pack["locations"] = json!((0..13).map(|n| format!("Place {n}")).collect::<Vec<_>>())
     });
     assert_eq!(paths(&many), ["locations"]);
+}
+
+/// 007: each entry with its options, and what is wrong reported, never refused.
+#[test]
+fn trait_entries_are_read_with_their_options() {
+    use lots_core::content::{Time, Trait};
+    let mut pack = pack();
+    pack["noAbility"] = json!(["Stolen", "Sleepy"]);
+    let entries = json!([
+        { "type": "vote", "name": "hidden" },
+        { "type": "vote", "name": "multiplier", "value": -1 },
+        { "type": "vote", "name": "extra-hands", "value": 2 },
+        { "type": "vote", "name": "dead-only" },
+        { "type": "ability", "name": "ghost-votes", "time": "day" },
+        { "type": "ability", "name": "pointing", "time": "night", "global": "crow" },
+        { "type": "reminder", "name": "public" },
+        { "type": "reminder", "name": "replace-type", "value": "picker" },
+        { "type": "reminder", "name": "takes-turn", "value": "Stolen", "when": "Shiny" },
+        { "type": "ability", "name": "distribute-roles", "time": "pregame" },
+        { "type": "player", "name": "open-eyes", "time": "night" }
+    ]);
+    pack["characters"][2]["special"] = entries;
+    let read = Pack::read(&pack.to_string()).unwrap();
+    let content = Content::read(&read, "[\"magpie\"]").unwrap();
+    assert_eq!(content.no_ability, ["Stolen", "Sleepy"]);
+    let magpie = content.character("magpie").unwrap();
+    let crow = Some("crow".to_string());
+    assert_eq!(
+        magpie.traits,
+        [
+            Trait::SecretVotes,
+            Trait::Multiplier { value: -1 },
+            Trait::ExtraHands { most: 2 },
+            Trait::DeadOnly,
+            Trait::FinalVotesBack { time: Time::Day },
+            Trait::Pointing {
+                time: Time::Night,
+                team: crow
+            },
+            Trait::PublicReminders,
+            Trait::ReplaceType {
+                team: "picker".into()
+            },
+            Trait::TakesTurn {
+                token: "Stolen".into(),
+                when: Some("Shiny".into())
+            },
+            Trait::ChoosesAssignments {
+                time: Time::Pregame
+            },
+        ]
+    );
+    assert_eq!(magpie.multiplier(), Some(-1));
+    assert_eq!(
+        content.unsupported,
+        ["The special feature \"open-eyes\", on 1 character"]
+    );
+}
+
+#[test]
+fn wrong_trait_options_are_reported_and_do_nothing() {
+    let mut pack = pack();
+    pack["characters"][2]["special"] = json!([
+        { "type": "ability", "name": "ghost-votes", "time": "dusk" },
+        { "type": "ability", "name": "pointing", "global": "owls" },
+        { "type": "reminder", "name": "replace-type", "value": "owls" },
+        { "type": "vote", "name": "multiplier" },
+        { "type": "vote", "name": "extra-hands", "value": 12 },
+        { "type": "reminder", "name": "takes-turn", "value": "Gone" }
+    ]);
+    let read = Pack::read(&pack.to_string()).unwrap();
+    let content = Content::read(&read, "[\"magpie\"]").unwrap();
+    assert!(content.character("magpie").unwrap().traits.is_empty());
+    let notes = content.unsupported.join("\n");
+    for part in [
+        "\"ghost-votes\" has a time LOTS doesn't know, \"dusk\"",
+        "\"pointing\" names a team the pack doesn't have, \"owls\"",
+        "\"replace-type\" names a team the pack doesn't have, \"owls\"",
+        "\"multiplier\" needs a whole number",
+        "\"extra-hands\" needs a whole number from 1 to 9",
+        "\"takes-turn\" names a reminder token it doesn't have, \"Gone\"",
+    ] {
+        assert!(notes.contains(part), "{part} in {notes}");
+    }
+    assert!(notes.contains("Magpie: "), "{notes}");
 }

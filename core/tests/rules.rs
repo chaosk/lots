@@ -106,6 +106,7 @@ fn command(game: &Game, (kind, a, b, yes): Move) -> Command {
                 label("crow-a", "Pecked")
             },
             cause: b > 60,
+            duplicates: false,
         },
         25 => Command::TurnReminder {
             reminder,
@@ -207,8 +208,9 @@ proptest! {
                     assert!(game.nominations.contains(vote));
                 }
             }
-            // The first character stays on record until characters are dealt again.
-            if !matches!(command, Command::Deal) {
+            // The first character dealt stays on record until characters are dealt
+            // again, by assigning them or sending them out.
+            if !matches!(command, Command::Deal | Command::SendCharacters) {
                 for seat in &before.seats {
                     let now = game.seat(seat.id);
                     assert!(seat.dealt.is_none() || now.is_none_or(|now| now.dealt == seat.dealt));

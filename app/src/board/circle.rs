@@ -42,10 +42,6 @@ pub fn Circle(
     #[prop(into)]
     loud: Callback<Uuid, Memo<String>>,
     #[prop(into)] chosen: Signal<Option<Uuid>>,
-    /// While true, the chosen seat's popover covers no other seat, so that each can
-    /// be pressed.
-    #[prop(optional, into)]
-    reach_all: Signal<bool>,
     /// What else belongs to a seat and can be pressed on its own.
     #[prop(optional, into)]
     extras: Option<Callback<Uuid, AnyView>>,
@@ -59,6 +55,9 @@ pub fn Circle(
     /// Messages on their way from seat to seat.
     #[prop(into)]
     passing: Signal<Vec<Passing>>,
+    /// The arrows of a pointing vote, from seat to seat.
+    #[prop(optional, into)]
+    arrows: Signal<Vec<(Uuid, Uuid)>>,
     /// Told how wide the tokens are.
     #[prop(optional)]
     measured: Option<RwSignal<f64>>,
@@ -249,32 +248,6 @@ pub fn Circle(
                 "0.5"
             }
         };
-        // Roughly where the popover would be beside the token, as in the styles.
-        let covers_another = move || {
-            let (at, centre) = from_centre();
-            let rem = rem();
-            let (token, places) = layout.with(|layout| (layout.token, layout.places.clone()));
-            let out = if at.x <= centre.x + 1.0 { -1.0 } else { 1.0 };
-            let near = at.x + out * (token / 2.0 + 0.6 * rem);
-            let far = near + out * 15.0 * rem;
-            let height = (centre.y - at.y) / at.distance(centre).max(1.0);
-            let (top, bottom) = if height > 0.35 {
-                (at.y - token / 2.0, at.y + 18.0 * rem)
-            } else if height < -0.35 {
-                (at.y - 18.0 * rem, at.y + token / 2.0)
-            } else {
-                (at.y - 9.0 * rem, at.y + 9.0 * rem)
-            };
-            let own = place_of(id);
-            let edge = token / 4.0;
-            places.iter().enumerate().any(|(place, other)| {
-                Some(place) != own
-                    && other.x > near.min(far) - edge
-                    && other.x < near.max(far) + edge
-                    && other.y > top - edge
-                    && other.y < bottom + edge
-            })
-        };
         // Without space for the popover there, it takes the middle of the circle.
         let cramped = move || {
             let (at, centre) = from_centre();
@@ -286,7 +259,6 @@ pub fn Circle(
                 width - at.x
             };
             beside - token / 2.0 < POPOVER_REM * rem()
-                || (reach_all.get() && chosen.get() == Some(id) && covers_another())
         };
         let room = move || {
             let centre = layout.with(|layout| layout.centre);
@@ -399,6 +371,46 @@ pub fn Circle(
             </span>
         }
     };
+    // From the edge of one token to the edge of the other. At oneself, a ring.
+    let arrow = move |(from, at): (Uuid, Uuid)| {
+        let spot = move |seat| {
+            let place = place_of(seat)?;
+            layout.with(|layout| layout.places.get(place).copied())
+        };
+        let line = move || {
+            let (a, b) = (spot(from).unwrap_or_default(), spot(at).unwrap_or_default());
+            let gap = layout.with(|layout| layout.token) * 0.55;
+            let (across, down) = (b.x - a.x, b.y - a.y);
+            let length = across.hypot(down).max(1.0);
+            let start = Point {
+                x: a.x + across / length * gap,
+                y: a.y + down / length * gap,
+            };
+            (
+                start,
+                (length - 2.0 * gap).max(0.0),
+                down.atan2(across).to_degrees(),
+            )
+        };
+        let start = move || {
+            if from == at {
+                spot(from).unwrap_or_default()
+            } else {
+                line().0
+            }
+        };
+        view! {
+            <span
+                class="arrow"
+                class:itself=from == at
+                aria-hidden="true"
+                style:--x=move || from_middle(start().x, size.get().0)
+                style:--y=move || from_middle(start().y, size.get().1)
+                style:--length=move || format!("{:.1}px", line().1)
+                style:--angle=move || format!("{:.1}deg", line().2)
+            ></span>
+        }
+    };
     let pointing = Memo::new(move |_| hand.get().is_some());
     let turned = move |places: f64| {
         let turn = places / seats.with(Vec::len).max(1) as f64;
@@ -407,14 +419,14 @@ pub fn Circle(
     let party = move |which: fn((usize, usize)) -> usize| {
         move || turned(parties.get().map(which).unwrap_or_default() as f64)
     };
-    // From the middle to the edge of the seats' tokens.
+    // From the middle into the seats' tokens, up to the vote mark on them.
     let reach = move || {
         layout.with(|layout| {
             let top = layout
                 .places
                 .first()
                 .map_or(0.0, |top| layout.centre.y - top.y);
-            format!("{:.1}px", (top - layout.token * 0.5).max(0.0))
+            format!("{:.1}px", (top - layout.token * 0.28).max(0.0))
         })
     };
     view! {
@@ -448,6 +460,7 @@ pub fn Circle(
             <Show when=move || size.get().0 != 0.0>
                 <For each=move || seats.get() key=|id| *id children=seat/>
                 <For each=move || passing.get() key=|passing| passing.id children=pass/>
+                <For each=move || arrows.get() key=|arrow| *arrow children=arrow/>
             </Show>
             {move || {
                 gap()

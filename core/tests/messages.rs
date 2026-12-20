@@ -410,6 +410,7 @@ fn a_copy_of_the_board_stays_as_it_was_sent() {
         seat,
         says,
         cause: false,
+        duplicates: false,
     };
     night.table.tell(reminder(custom("A secret")));
     night.table.tell(reminder(label("crow-a", "Pecked")));

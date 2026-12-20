@@ -56,6 +56,9 @@ pub enum Command {
         character: Option<String>,
     },
     Deal,
+    /// With chosen assignments: every seated player is shown the character the
+    /// board gives them now. Assigning doesn't show them then.
+    SendCharacters,
     SetBluffs {
         characters: Vec<String>,
     },
@@ -96,6 +99,10 @@ pub enum Command {
         /// Whether it says why they died, and so goes once that is announced.
         #[serde(default)]
         cause: bool,
+        /// Whether the character's tokens that say the same stay where they are,
+        /// however many the pack lists. Otherwise the one placed first goes.
+        #[serde(default)]
+        duplicates: bool,
     },
     /// Upside down, it doesn't count for now.
     TurnReminder {
@@ -125,6 +132,26 @@ pub enum Command {
         nomination: Uuid,
         votes: Option<u32>,
     },
+    /// Before the pointer has started, while a character that allows it is on the
+    /// script: only storytellers see the hands and the count.
+    SetSecret {
+        nomination: Uuid,
+        secret: bool,
+    },
+    /// From a character with the pointing trait, in play at its time, while no vote
+    /// is open. Who takes part is fixed now.
+    StartPointing {
+        character: String,
+    },
+    /// From a character with the trait, in play at its time: every dead player
+    /// has their final vote again.
+    GiveFinalVotesBack {
+        character: String,
+    },
+    /// The 3-2-1 countdown, after which the arrows can't change.
+    FreezePointing,
+    /// Puts the pointing vote away. A fixed result stays in the history.
+    EndPointing,
     /// Before the pointer has started, this takes the nomination back.
     CloseVote {
         nomination: Uuid,
@@ -262,6 +289,18 @@ pub enum Command {
     /// attention.
     RaiseHand {
         raised: bool,
+        /// More than one only for a dead player whose own notes allow it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hands: Option<u8>,
+        /// What the hand shows, apart from a vote. Others learn it only once it
+        /// is up.
+        #[serde(default, skip_serializing_if = "Sign::is_hand")]
+        sign: Sign,
+    },
+    /// A player taking part in a pointing vote points at a seat, or takes their
+    /// arrow back.
+    Point {
+        at: Option<Uuid>,
     },
     /// A message from a storyteller, by the ID that this player knows.
     OpenMessage {
@@ -303,6 +342,36 @@ pub enum Command {
     RemoveNote {
         note: Uuid,
     },
+}
+
+/// What a raised hand shows: only a hand, or a sign for a game of chance.
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
+#[serde(rename_all = "camelCase")]
+pub enum Sign {
+    #[default]
+    Hand,
+    Rock,
+    Paper,
+    Scissors,
+}
+
+impl Sign {
+    pub const ALL: [Sign; 4] = [Sign::Hand, Sign::Rock, Sign::Paper, Sign::Scissors];
+
+    pub fn is_hand(&self) -> bool {
+        *self == Sign::Hand
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Sign::Hand => "Hand",
+            Sign::Rock => "Rock",
+            Sign::Paper => "Paper",
+            Sign::Scissors => "Scissors",
+        }
+    }
 }
 
 /// What a reminder says.
@@ -364,14 +433,21 @@ pub enum Rejection {
     CircleFull,
     TooManyReminders,
     TooManyVotes,
-    TooManyBluffs { most: u32 },
+    TooManyBluffs {
+        most: u32,
+    },
     VoteOpen,
     VoteClosed,
     OnlyInSetup,
     OnlyAtNight,
     OnlyByDay,
-    CharactersDontMatch { characters: u32, seats: u32 },
-    SeatsWithoutCharacters { seats: u32 },
+    CharactersDontMatch {
+        characters: u32,
+        seats: u32,
+    },
+    SeatsWithoutCharacters {
+        seats: u32,
+    },
     RandomOnly,
     NeverDealt,
     OnlyOnce,
@@ -419,6 +495,19 @@ pub enum Rejection {
     AskFirst,
     AlreadyTogether,
     OnlyListens,
+    /// No character in this game has the trait that allows it.
+    NoSuchTrait,
+    /// The trait that allows it doesn't, at this time.
+    NotNow,
+    /// More hands than their own notes allow, or none.
+    TooManyHands,
+    /// Only the dead, and whoever allows it, vote in this one.
+    OnlyTheDead,
+    NotInPlay,
+    NoPointing,
+    PointingOpen,
+    NotTakingPart,
+    PointingFrozen,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -531,6 +620,15 @@ impl fmt::Display for Rejection {
             AskFirst => "Ask to join that chat first.",
             AlreadyTogether => "You are already talking.",
             OnlyListens => "Spectators can only listen.",
+            NoSuchTrait => "Nothing in this game allows that.",
+            NotNow => "That isn't possible at this time.",
+            TooManyHands => "You can't raise that many hands.",
+            OnlyTheDead => "Only the dead vote in this one.",
+            NotInPlay => "That character isn't in play.",
+            NoPointing => "Nobody is pointing now.",
+            PointingOpen => "Wait until the pointing is over.",
+            NotTakingPart => "You aren't taking part in this.",
+            PointingFrozen => "The arrows are fixed.",
             NotYou => "Use \u{201c}Step down\u{201d} or leave the session instead.",
         })
     }

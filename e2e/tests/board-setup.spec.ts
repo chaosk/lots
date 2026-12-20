@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { addPlayers, CHARACTERS, circle, deal, EIGHT, sessionFor, seat, showTab } from "./board";
+import { addPlayers, CHARACTERS, circle, deal, EIGHT, sessionFor, seat, setCharacter, showTab } from "./board";
 import { expect, expectAccessible, test } from "./support";
 
 async function middle(page: Page, name: string) {
@@ -200,23 +200,29 @@ test("small games have no bluffs", async ({ page, address }) => {
   await expect(page.getByRole("group", { name: "This game" })).toHaveCount(0);
 });
 
-test("with the right mutator, some characters are assigned by hand", async ({ page, address }) => {
+test("with the right mutator, characters picked on tokens stay and the rest are random", async ({ page, address }) => {
   await sessionFor(page, address);
-  await deal(page);
-  await expect(page.getByRole("heading", { name: "Who gets what" })).toHaveCount(0);
   await showTab(page, "Mutators");
   await page.getByRole("button", { name: /^Calm Seas / }).click();
-  await showTab(page, "Characters");
-  await page.getByRole("combobox", { name: "Ada" }).selectOption({ label: "Saboteur" });
-  await page.getByRole("combobox", { name: "Bo" }).selectOption({ label: "Cook" });
+  await page.keyboard.press("Escape");
+  // Picked before assigning, and after.
+  await setCharacter(page, "Ada", "Saboteur");
+  await page.keyboard.press("Escape");
+  await deal(page, { sends: true });
+  await expect(seat(page, "Ada")).toHaveAttribute("aria-label", "Ada, Saboteur");
+  await setCharacter(page, "Bo", "Cook");
+  await page.keyboard.press("Escape");
   for (let round = 0; round < 3; round++) {
     await showTab(page, "Characters");
     await page.getByRole("button", { name: "Assign again" }).click();
-    // The controls close, as after the first time.
-    await expect(page.getByRole("button", { name: "Setup", exact: true })).toHaveAttribute("aria-expanded", "false");
     await expect(seat(page, "Ada")).toHaveAttribute("aria-label", "Ada, Saboteur");
     await expect(seat(page, "Bo")).toHaveAttribute("aria-label", "Bo, Cook");
   }
+  // The controls stay for sending them out, which closes them.
+  const controls = page.getByRole("button", { name: "Setup", exact: true });
+  await expect(controls).toHaveAttribute("aria-expanded", "true");
+  await page.getByRole("button", { name: "Send out characters" }).click();
+  await expect(controls).toHaveAttribute("aria-expanded", "false");
 });
 
 test("a seat's menu does everything that dragging does", async ({ page, address }) => {

@@ -130,7 +130,13 @@ async fn a_vote_runs_by_itself_and_waits_for_storytellers() {
     board.tell(nominate.clone()).await;
     let nomination = board.board.votes[0].id;
     board.tell(start(nomination)).await;
-    there.tell(Command::RaiseHand { raised: true }).await;
+    there
+        .tell(Command::RaiseHand {
+            raised: true,
+            hands: None,
+            sign: Default::default(),
+        })
+        .await;
     // Everyone is asked, and then it waits for the storyteller.
     board
         .sees(|view| matches!(view, View::Storyteller(board) if board.votes[0].pointer.as_ref().is_some_and(|pointer| pointer.is_done())))
@@ -175,7 +181,13 @@ async fn a_vote_runs_by_itself_and_waits_for_storytellers() {
         Some(Run::Paused { .. })
     ));
     board.tell(Command::ResumePointer { nomination }).await;
-    there.tell(Command::RaiseHand { raised: true }).await;
+    there
+        .tell(Command::RaiseHand {
+            raised: true,
+            hands: None,
+            sign: Default::default(),
+        })
+        .await;
     app.crash();
     app.start_again().await;
     let board = ada.open(&code).await;

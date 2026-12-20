@@ -225,6 +225,9 @@ impl Default for VoteSettings {
 pub struct Preferences {
     /// The night order beside each token, for storytellers.
     pub night_numbers: bool,
+    /// Whether a character's token placed again leaves the others where they
+    /// are, for storytellers. Otherwise it is out only as often as the pack lists.
+    pub duplicate_reminders: bool,
     /// A list of bluffs to note, for players.
     pub show_bluffs: bool,
     pub hotkeys: bool,
@@ -236,6 +239,7 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             night_numbers: false,
+            duplicate_reminders: false,
             show_bluffs: false,
             hotkeys: true,
             keys: std::collections::BTreeMap::new(),

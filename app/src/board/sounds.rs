@@ -111,7 +111,11 @@ pub fn follow_votes(desk: Desk) {
         let vote = open_vote(&board)?;
         let pointer = vote.pointer.as_ref()?;
         let voters = vote.voters.iter();
-        let counted = voters.filter(|seat| pointer.is_locked(**seat)).count();
+        // A secret vote's hands are heard only by those who see them all.
+        let heard = !vote.secret || desk.sees_all();
+        let counted = voters
+            .filter(|seat| heard && pointer.is_locked(**seat))
+            .count();
         Some(Heard {
             turn: pointing.turn,
             countdown: pointing.countdown,

@@ -211,7 +211,7 @@ fn sees_board(desk: Desk, board: &Board, seat: Uuid) -> bool {
     let seat = board.seats.iter().find(|one| one.id == seat);
     let character = seat.and_then(|seat| seat.character.as_ref());
     let content = desk.content();
-    character.is_some_and(|id| content.character(id).is_some_and(|one| one.sees_board))
+    character.is_some_and(|id| content.character(id).is_some_and(|one| one.sees_board()))
 }
 
 /// A button that adds one part, and the gap that it fills.

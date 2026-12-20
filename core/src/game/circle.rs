@@ -81,6 +81,9 @@ impl Table<'_, '_> {
         self.game.assigned.remove(&seat.id);
         self.game.hands.retain(|hand| *hand != seat.id);
         self.game.marked = self.game.marked.filter(|marked| *marked != seat.id);
+        if let Some(pointing) = &mut self.game.pointing {
+            pointing.forget(seat.id);
+        }
         if self.game.phase != Phase::Setup {
             self.game.gone.insert(seat.id, seat.name);
         }

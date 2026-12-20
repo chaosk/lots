@@ -51,6 +51,7 @@ async fn nothing_confirmed_is_lost_in_twenty_crashes() {
                 text: format!("Round {round}"),
             },
             cause: false,
+            duplicates: false,
         });
         assert!(matches!(board.ask(&asked).await, Told::Accepted { .. }));
         let confirmed = board.board.clone();

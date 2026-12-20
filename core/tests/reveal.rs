@@ -87,6 +87,8 @@ fn someone_who_played_as_another_character_is_shown_as_what_they_are() {
             seat,
             says: support::label("scarecrow", label),
             cause: false,
+            // The same token on two seats, to see that only a face-up one counts.
+            duplicates: true,
         });
     };
     put(&mut table, seat, "Is the Scarecrow");

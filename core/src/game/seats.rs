@@ -98,20 +98,34 @@ impl Table<'_, '_> {
         Ok(())
     }
 
-    pub(super) fn add_reminder(&mut self, seat: Uuid, says: &Says, cause: bool) -> Outcome {
+    pub(super) fn add_reminder(
+        &mut self,
+        seat: Uuid,
+        says: &Says,
+        cause: bool,
+        duplicates: bool,
+    ) -> Outcome {
         let says = says.checked(self.content)?;
+        if self.seat(seat)?.reminders.len() >= MOST_REMINDERS {
+            return Err(Rejection::TooManyReminders);
+        }
         let reminder = Reminder {
             id: self.new_id(),
+            placed: self.make_room(&says, duplicates),
             says,
             turned: false,
             cause,
         };
-        let seat = self.seat(seat)?;
-        if seat.reminders.len() >= MOST_REMINDERS {
-            return Err(Rejection::TooManyReminders);
-        }
-        seat.reminders.push(reminder);
+        self.seat(seat)?.reminders.push(reminder);
         Ok(())
+    }
+
+    /// See [`make_room`].
+    fn make_room(&mut self, says: &Says, duplicates: bool) -> u64 {
+        let game = &mut self.game;
+        let seats = game.seats.iter_mut().map(|seat| &mut seat.reminders);
+        let held = game.held.values_mut().map(|held| &mut held.reminders);
+        make_room(self.content, seats.chain(held).collect(), says, duplicates)
     }
 
     /// A storyteller's own character, which is in play while they hold it.
@@ -124,18 +138,25 @@ impl Table<'_, '_> {
         Ok(())
     }
 
-    pub(super) fn add_held_reminder(&mut self, teller: Uuid, says: &Says) -> Outcome {
+    pub(super) fn add_held_reminder(
+        &mut self,
+        teller: Uuid,
+        says: &Says,
+        duplicates: bool,
+    ) -> Outcome {
         let says = says.checked(self.content)?;
+        let held = self.game.held.get(&teller);
+        if held.is_some_and(|held| held.reminders.len() >= MOST_REMINDERS) {
+            return Err(Rejection::TooManyReminders);
+        }
         let reminder = Reminder {
             id: self.new_id(),
+            placed: self.make_room(&says, duplicates),
             says,
             turned: false,
             cause: false,
         };
         let held = self.game.held.entry(teller).or_default();
-        if held.reminders.len() >= MOST_REMINDERS {
-            return Err(Rejection::TooManyReminders);
-        }
         held.reminders.push(reminder);
         Ok(())
     }
@@ -167,4 +188,36 @@ impl Table<'_, '_> {
         }
         Ok(())
     }
+}
+
+/// Makes room among these tokens for one more that says this: unless duplicates
+/// are wanted, those of a character placed first go while as many as the pack
+/// lists are out. Gives the new one its place in the order.
+pub fn make_room(
+    content: &Content,
+    mut places: Vec<&mut Vec<Reminder>>,
+    says: &Says,
+    duplicates: bool,
+) -> u64 {
+    let all = places.iter().flat_map(|reminders| reminders.iter());
+    let placed = all.clone().map(|one| one.placed).max().unwrap_or(0) + 1;
+    let Says::Character { character, label } = says else {
+        return placed;
+    };
+    if duplicates {
+        return placed;
+    }
+    let copies = content.character(character);
+    let copies = copies.map_or(1, |found| found.copies_of(label));
+    let mut same: Vec<(u64, Uuid)> = all
+        .filter(|one| one.says == *says)
+        .map(|one| (one.placed, one.id))
+        .collect();
+    same.sort_unstable();
+    let extra = (same.len() + 1).saturating_sub(copies);
+    let going: Vec<Uuid> = same.into_iter().take(extra).map(|(_, id)| id).collect();
+    for reminders in &mut places {
+        reminders.retain(|one| !going.contains(&one.id));
+    }
+    placed
 }

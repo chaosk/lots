@@ -2,7 +2,7 @@
 //! spectators never receive the storyteller's board. What they do receive is
 //! put in the same shape, so that every screen is drawn by the same code.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use lots_types::sessions::game::{Held, Reminder, Seat};
@@ -100,7 +100,9 @@ fn known(public: Public, own: Option<&Screen>) -> Board {
     });
     let (mut sitters, mut pronouns) = (BTreeMap::new(), BTreeMap::new());
     let mut played_as = BTreeMap::new();
+    let mut public_reminders = BTreeSet::new();
     let seats = public.seats.into_iter().map(|seat| {
+        public_reminders.extend(seat.reminders.iter().map(|one| one.id));
         if seat.sitter != Sitter::Nobody {
             sitters.insert(seat.id, seat.sitter);
         }
@@ -118,6 +120,7 @@ fn known(public: Public, own: Option<&Screen>) -> Board {
             says: note.says.clone(),
             turned: note.turned,
             cause: false,
+            placed: 0,
         });
         let (own, guess) = (own.filter(|_| !shown), guess.filter(|_| !shown));
         let (character, alignment) = match own {
@@ -131,12 +134,15 @@ fn known(public: Public, own: Option<&Screen>) -> Board {
             name: seat.name,
             traveller: seat.traveller,
             dealt: None,
-            character: seat.character.or(character),
+            // A player's note can say another traveller.
+            character: character.or(seat.character),
             alignment: seat.alignment.or(alignment),
             dead: seat.dead,
             unannounced: None,
             final_vote_spent: seat.final_vote_spent,
-            reminders: notes.collect(),
+            spent_in_secret: false,
+            // The storytellers' that everyone sees, and then their own.
+            reminders: seat.reminders.into_iter().chain(notes).collect(),
         }
     });
     let seats = seats.collect();
@@ -156,11 +162,16 @@ fn known(public: Public, own: Option<&Screen>) -> Board {
         bluffs: own.map(|own| own.bluffs.clone()).unwrap_or_default(),
         bluffs_wanted: public.bluffs_wanted,
         votes: public.votes,
+        pointing: public.pointing,
+        pointed: Vec::new(),
         marked: public.marked,
         hands: public.hands,
+        signs: public.signs,
         timer: public.timer,
         reveal,
         played_as,
+        public_reminders,
+        hidden_by: own.and_then(|own| own.hidden_by.clone()),
         way_back: None,
         number: public.number,
         unsent: Vec::new(),
@@ -180,6 +191,7 @@ fn known(public: Public, own: Option<&Screen>) -> Board {
                             says: note.says.clone(),
                             turned: note.turned,
                             cause: false,
+                            placed: 0,
                         });
                         let held = Held {
                             character: guess.character.clone(),

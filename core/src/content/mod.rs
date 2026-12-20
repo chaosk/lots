@@ -6,6 +6,7 @@ mod fields;
 mod pack;
 mod presets;
 mod script;
+mod traits;
 
 use std::collections::BTreeMap;
 
@@ -13,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 pub use pack::Pack;
 pub use presets::{Filled, Gap, Preset};
+pub use traits::{Time, Trait};
 
 pub const PACK_BYTES: usize = 2 * 1024 * 1024;
 pub const SCRIPT_BYTES: usize = 512 * 1024;
@@ -50,6 +52,10 @@ pub struct Content {
     pub other_night: Vec<NightStep>,
     /// Labels that stand for a death.
     pub death_reminders: Vec<String>,
+    /// Reminder token texts that mean a seat's character has no ability, for
+    /// traits.
+    #[serde(default)]
+    pub no_ability: Vec<String>,
     /// Where people can go to talk by day, from the rules pack.
     #[serde(default)]
     pub locations: Vec<String>,
@@ -274,33 +280,119 @@ pub struct Character {
     pub images: Vec<String>,
     /// What its reminders can say.
     pub labels: Vec<String>,
-    /// While it is in play, the storyteller may choose who gets which character.
-    pub chooses_assignments: bool,
-    /// While this character is in play, as a mutator or dealt to someone, there are bluffs
-    /// whatever the number of players.
-    #[serde(default)]
-    pub gives_bluffs: bool,
+    /// How many of a token there are, for those the pack lists more than once.
+    /// There is one of every other.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub copies: std::collections::BTreeMap<String, usize>,
     /// It changes how many characters each team gets. Its ability says how.
     pub changes_setup: bool,
-    /// Nobody draws it. The storyteller gives it to someone by hand.
-    pub never_dealt: bool,
-    /// Whoever has a reminder with this label really is this character, whatever
-    /// they played as. The final reveal shows it.
+    /// What its `special` entries make it do, each once.
     #[serde(default)]
-    pub replaces_with: Option<String>,
-    /// The storyteller shows its player a copy of the board.
-    #[serde(default)]
-    pub sees_board: bool,
-    /// Several players can have it.
-    pub repeats: bool,
-    /// While it is in play, several players can have the same character of these
-    /// sides.
-    pub lets_repeat: Vec<Side>,
+    pub traits: Vec<Trait>,
     /// Whether the script lists it. The pack's travellers and mutators can be
     /// used without that.
     pub on_script: bool,
     /// Messages for the night that go with it.
     pub messages: Vec<Preset>,
+}
+
+impl Character {
+    /// How many tokens say this label.
+    pub fn copies_of(&self, label: &str) -> usize {
+        self.copies.get(label).copied().unwrap_or(1)
+    }
+
+    pub fn has(&self, wanted: impl Fn(&Trait) -> bool) -> bool {
+        self.traits.iter().any(wanted)
+    }
+
+    /// While it is in play, the storyteller may choose who gets which character.
+    pub fn chooses_assignments(&self) -> bool {
+        self.has(|one| matches!(one, Trait::ChoosesAssignments { .. }))
+    }
+
+    /// While this character is in play, as a mutator or dealt to someone, there are
+    /// bluffs whatever the number of players.
+    pub fn gives_bluffs(&self) -> bool {
+        self.has(|one| matches!(one, Trait::GivesBluffs))
+    }
+
+    /// Nobody draws it. The storyteller gives it to someone by hand.
+    pub fn never_dealt(&self) -> bool {
+        self.has(|one| matches!(one, Trait::NeverDealt))
+    }
+
+    /// Whoever has a reminder with this label really is this character, whatever
+    /// they played as. The final reveal shows it.
+    pub fn replaces_with(&self) -> Option<&String> {
+        self.traits.iter().find_map(|one| match one {
+            Trait::ReplacesCharacter { label } => label.as_ref(),
+            _ => None,
+        })
+    }
+
+    /// The storyteller shows its player a copy of the board.
+    pub fn sees_board(&self) -> bool {
+        self.has(|one| matches!(one, Trait::SeesBoard { .. }))
+    }
+
+    /// Several players can have it.
+    pub fn repeats(&self) -> bool {
+        self.has(|one| matches!(one, Trait::Repeats))
+    }
+
+    /// While it is in play, several players can have the same character of these
+    /// sides.
+    pub fn lets_repeat(&self) -> Vec<Side> {
+        let sides = self.traits.iter().filter_map(|one| match one {
+            Trait::LetsRepeat { side } => Some(*side),
+            _ => None,
+        });
+        sides.collect()
+    }
+
+    /// Whether, while it is in play, players aren't sent their characters.
+    pub fn hides_characters(&self) -> bool {
+        self.has(|one| matches!(one, Trait::CharactersUnknown))
+    }
+
+    /// Whether its reminder tokens are for everyone to see.
+    pub fn public_reminders(&self) -> bool {
+        self.has(|one| matches!(one, Trait::PublicReminders))
+    }
+
+    /// What one face-up token of it does to a vote, if anything.
+    pub fn multiplier(&self) -> Option<i32> {
+        self.traits.iter().find_map(|one| match one {
+            Trait::Multiplier { value } => Some(*value),
+            _ => None,
+        })
+    }
+
+    /// How many hands it lets a dead player raise, if it does.
+    pub fn extra_hands(&self) -> Option<u8> {
+        self.traits.iter().find_map(|one| match one {
+            Trait::ExtraHands { most } => Some(*most),
+            _ => None,
+        })
+    }
+
+    /// The token text that makes it wake at the step of the seat the token lies
+    /// on, and the token its holder needs for that, if any.
+    pub fn takes_turn(&self) -> impl Iterator<Item = (&String, Option<&String>)> {
+        self.traits.iter().filter_map(|one| match one {
+            Trait::TakesTurn { token, when } => Some((token, when.as_ref())),
+            _ => None,
+        })
+    }
+
+    /// The team its face-up token makes a seat count as, if it does.
+    pub fn replace_type(&self) -> Option<&String> {
+        self.traits.iter().find_map(|one| match one {
+            Trait::ReplaceType { team } => Some(team),
+            _ => None,
+        })
+    }
 }
 
 /// What else is true when two characters are on the same script.
@@ -384,12 +476,11 @@ impl Content {
         in_play: impl IntoIterator<Item = &'a String>,
     ) -> bool {
         let side = self.side_of(character);
-        self.character(character)
-            .is_some_and(|character| character.repeats)
+        self.character(character).is_some_and(Character::repeats)
             || in_play
                 .into_iter()
                 .filter_map(|id| self.character(id))
-                .any(|other| side.is_some_and(|side| other.lets_repeat.contains(&side)))
+                .any(|other| side.is_some_and(|side| other.lets_repeat().contains(&side)))
     }
 
     /// The chosen characters that are there more than once, though nothing allows it.

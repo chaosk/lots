@@ -30,6 +30,7 @@ impl Table<'_, '_> {
             Phase::Ended => return Err(Rejection::GameEnded),
         };
         let game = &mut self.game;
+        game.end_pointing(self.given.now);
         game.way_back = Some(WayBack {
             until: self.given.now + WAY_BACK_MS,
             phase: game.phase,

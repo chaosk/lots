@@ -5,7 +5,7 @@ use std::sync::Arc;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use lots_types::sessions::VoteSettings;
-use lots_types::sessions::command::Command;
+use lots_types::sessions::command::{Command, Sign};
 use lots_types::sessions::content::{Character, Content, Side, TeamKind, Terms};
 use lots_types::sessions::game::{Before, Held, Nomination, Phase, Reminder, Seat, VoteState};
 use lots_types::sessions::session::SEAT_KEPT_MS;
@@ -71,8 +71,12 @@ pub struct Desk {
     pub keys: RwSignal<super::keys::Chosen>,
     /// Whether storytellers see the night order beside each token.
     pub night_numbers: RwSignal<bool>,
+    /// Whether a token placed again leaves the others where they are.
+    pub duplicate_reminders: RwSignal<bool>,
     /// A player who wants a list of bluffs to note, whatever their character.
     pub show_bluffs: RwSignal<bool>,
+    /// What this person's hand shows when they raise it. Only theirs until then.
+    pub sign: RwSignal<Sign>,
     /// Whether the preferences are being saved, and whether to save again after.
     pub saving: StoredValue<(bool, bool)>,
     /// What is taken out of its place, and where it is.
@@ -135,7 +139,9 @@ impl Desk {
             floats: super::floating::Floats::new(),
             settings: RwSignal::new(None),
             night_numbers: RwSignal::new(chosen.night_numbers),
+            duplicate_reminders: RwSignal::new(chosen.duplicate_reminders),
             show_bluffs: RwSignal::new(chosen.show_bluffs),
+            sign: RwSignal::new(Sign::Hand),
             about: RwSignal::new(false),
             history: RwSignal::new(false),
             ending: RwSignal::new(false),

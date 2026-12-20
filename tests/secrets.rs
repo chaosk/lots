@@ -27,6 +27,7 @@ async fn change_hidden_things(board: &mut Live) {
                 text: "secret".into(),
             },
             cause: false,
+            duplicates: false,
         },
         Command::MarkDeath { seat: two },
         Command::Unmark { seat: two },

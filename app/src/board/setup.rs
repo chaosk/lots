@@ -5,14 +5,13 @@ use leptos::html::{Button, Section};
 use leptos::prelude::*;
 use leptos::web_sys::Element;
 use lots_types::sessions::command::Command;
-use lots_types::sessions::content::{Character, TeamKind};
+use lots_types::sessions::content::{Character, TeamKind, Trait};
 use lots_types::sessions::game::Phase;
 use wasm_bindgen::JsCast;
 
 use super::art::{Icon, Small};
 use super::desk::{Desk, Draft, Picking};
 use super::faces::Printed;
-use super::fields::{Select, with_none};
 use super::pairs::PairsAmong;
 
 #[component]
@@ -20,11 +19,12 @@ pub fn Setup() -> impl IntoView {
     let desk: Desk = expect_context();
     let chosen = desk.part(|board| board.chosen.clone());
     let players = desk.part(|board| board.players);
+    // Characters picked by hand don't count: the rest are still to be assigned.
     let dealt = desk.part(|board| {
-        board
-            .seats
-            .iter()
-            .any(|seat| !seat.traveller && seat.character.is_some())
+        let seats = board.seats.iter();
+        seats
+            .filter(|seat| !seat.traveller && !board.assigned.contains_key(&seat.id))
+            .any(|seat| seat.character.is_some())
     });
     let playing = desk.part(|board| board.phase != Phase::Setup);
     let size = desk.part(|board| board.size.clone());
@@ -51,24 +51,57 @@ pub fn Setup() -> impl IntoView {
             .unwrap_or_default();
         format!("{size}{characters} of {players} characters chosen.")
     };
+    // Whether assigning only puts characters on the board, for sending out after.
+    let chooses = desk.part(|board| board.may_assign);
+    let sends = desk.part(move |board| {
+        let content = desk.content();
+        let now = super::arrows::time(board.phase);
+        let mutators = board.mutators.iter().filter_map(|id| content.character(id));
+        mutators
+            .flat_map(|one| &one.traits)
+            .any(|one| matches!(one, Trait::ChoosesAssignments { time } if time.allows(now)))
+    });
+    let any = desk.part(|board| {
+        let seats = board.seats.iter();
+        seats
+            .filter(|seat| !seat.traveller)
+            .any(|seat| seat.character.is_some())
+    });
+    // Characters on the board that differ from what was sent out.
+    let unsent = desk.part(|board| {
+        let seats = board.seats.iter().filter(|seat| !seat.traveller);
+        let differ = seats.filter(|seat| seat.character.is_some() && seat.character != seat.dealt);
+        differ.count()
+    });
     let dealing = StoredValue::new(false);
     let deal = move |_| {
         desk.send(Command::Deal);
         dealing.set_value(true);
     };
-    // Everyone's character is worth seeing, once there is one for everyone. The
-    // last one chosen may still be on its way when this is pressed.
+    let sending = StoredValue::new(false);
+    let send_out = move |_| {
+        desk.send(Command::SendCharacters);
+        sending.set_value(true);
+    };
+    // Everyone's character is worth seeing, once there is one for everyone and
+    // it has gone to them. The last one chosen may still be on its way when this
+    // is pressed. With chosen assignments, the controls stay for sending them out.
     Effect::new(move |_| {
         desk.link.answers.track();
-        if !dealing.get_value() || !desk.link.settled() {
+        let (dealt, sent) = (dealing.get_value(), sending.get_value());
+        if !(dealt || sent) || !desk.link.settled() {
             return;
         }
         dealing.set_value(false);
+        sending.set_value(false);
         let characters = chosen.with_untracked(Vec::len);
-        if characters > 0 && characters == players.get_untracked() as usize {
+        let full = characters > 0 && characters == players.get_untracked() as usize;
+        if sent || (dealt && full && !chooses.get_untracked()) {
             desk.picking.set(None);
-            // The circle is what to look at now.
             desk.hide();
+        } else if dealt && full {
+            // The circle is where they are changed before they are sent out.
+            desk.picking.set(None);
         }
     });
     let picking = move || desk.picks() == Some(Picking::Characters);
@@ -90,9 +123,6 @@ pub fn Setup() -> impl IntoView {
                 "Choose characters"
             </button>
         </div>
-        <Show when=move || !playing.get()>
-            <Assigned/>
-        </Show>
         <div class="deal">
             <Tally chosen/>
             <button
@@ -119,6 +149,37 @@ pub fn Setup() -> impl IntoView {
                 }}
             </button>
         </div>
+        <Show when=move || chooses.get() && sends.get()>
+            <div class="actions">
+                <button
+                    type="button"
+                    class="whole"
+                    disabled=move || !any.get() || unsent.get() == 0
+                    on:click=send_out
+                >
+                    {move || {
+                        if any.get() && unsent.get() == 0 {
+                            "Characters sent out"
+                        } else {
+                            "Send out characters"
+                        }
+                    }}
+                </button>
+            </div>
+            <p class="note">
+                {move || {
+                    let waiting = match unsent.get() {
+                        0 => String::new(),
+                        1 => " 1 character on the board isn't sent out yet.".into(),
+                        count => format!(" {count} characters on the board aren't sent out yet."),
+                    };
+                    format!(
+                        "Assigning only puts characters on the board, and you can change them there. \
+                         Players see theirs once you send them out.{waiting}"
+                    )
+                }}
+            </p>
+        </Show>
         <Show when=move || playing.get()>
             <p class="note">
                 "Until then this game stays as it is. Assigning starts the next one: everyone \
@@ -148,7 +209,8 @@ fn dismiss(desk: Desk) {
         let Some(target) = target.and_then(|target| target.dyn_into::<Element>().ok()) else {
             return;
         };
-        let inside = target.closest(".picker, .side, .trays, .sheets, .notices, dialog");
+        // Trays and sheets can also float, away from where they usually are.
+        let inside = target.closest(".picker, .side, .trays, .sheets, .floating, .notices, dialog");
         // What has gone because it was pressed was beside nothing.
         if target.is_connected() && inside.ok().flatten().is_none() {
             desk.picking.set(None);
@@ -447,11 +509,11 @@ fn Choice(
         format!("One fewer {}", character.name),
     );
     // The rest is about choosing what players get.
-    let never = character.never_dealt && !bluffs;
+    let never = character.never_dealt() && !bluffs;
     let warns = character.changes_setup && !bluffs;
     let about = if never {
         Some("This is never assigned. Give it to a player once the game has started.")
-    } else if character.repeats && !bluffs {
+    } else if character.repeats() && !bluffs {
         Some("Several players can have this.")
     } else {
         None
@@ -507,58 +569,5 @@ fn Choice(
                 </span>
             </Show>
         </li>
-    }
-}
-
-/// Who gets which character, where the storyteller may say so.
-#[component]
-fn Assigned() -> impl IntoView {
-    let desk: Desk = expect_context();
-    let allowed = desk.part(|board| board.may_assign);
-    let players = desk.part(|board| {
-        let players = board.seats.iter().filter(|seat| !seat.traveller);
-        players
-            .map(|seat| (seat.id, seat.name.clone()))
-            .collect::<Vec<_>>()
-    });
-    let characters = desk.part(|board| {
-        let mut characters = board.chosen.clone();
-        characters.sort();
-        characters.dedup();
-        characters
-    });
-    let options = move || {
-        let characters = characters.get().into_iter();
-        let named =
-            characters.map(|character| (character.clone(), desk.character_name(&character)));
-        with_none("At random", named.collect())
-    };
-    view! {
-        <Show when=move || allowed.get()>
-            <section>
-                <h3>"Who gets what"</h3>
-                <ul class="pairs">
-                    <For each=move || players.get() key=Clone::clone let((seat, name))>
-                        <li>
-                            <label>
-                                <span>{name}</span>
-                                <Select
-                                    value=Signal::derive(move || {
-                                        desk.board().assigned.get(&seat).cloned().unwrap_or_default()
-                                    })
-                                    change=move |character: String| {
-                                        desk.send(Command::AssignCharacter {
-                                            seat,
-                                            character: (!character.is_empty()).then_some(character),
-                                        })
-                                    }
-                                    options=Signal::derive(options)
-                                />
-                            </label>
-                        </li>
-                    </For>
-                </ul>
-            </section>
-        </Show>
     }
 }

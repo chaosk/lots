@@ -72,7 +72,13 @@ async fn vote(
             // Nothing is read while waiting either, so views pile up.
             delays.wait(slowest).await;
             let raised = !counts;
-            let answer = live.ask(&asking(Command::RaiseHand { raised })).await;
+            let answer = live
+                .ask(&asking(Command::RaiseHand {
+                    raised,
+                    hands: None,
+                    sign: Default::default(),
+                }))
+                .await;
             if !matches!(answer, lots_types::sessions::Told::Accepted { .. }) {
                 break;
             }

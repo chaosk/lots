@@ -217,7 +217,7 @@ pub fn InviteFrom(#[prop(into)] who: Signal<Option<Uuid>>, plays: bool) -> impl 
     };
     view! {
         <Show when=move || command.get().is_some()>
-            <button type="button" class="quiet" on:click=press>
+            <button type="button" class="quiet one-line" on:click=press>
                 "Ask to talk in private"
             </button>
         </Show>

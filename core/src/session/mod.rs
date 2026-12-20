@@ -206,8 +206,9 @@ impl Session {
             (Part::Storyteller, Command::SendMessage { seats, blocks }) => {
                 session.send_message(content, who, seats, blocks, given)?;
             }
-            (Part::Storyteller, Command::RaiseHand { raised }) => {
-                session.game = self.game.raise_teller_hand(who, *raised, given.now)?;
+            (Part::Storyteller, Command::RaiseHand { raised, sign, .. }) => {
+                let game = self.game.raise_teller_hand(who, *raised, *sign, given.now);
+                session.game = game?;
             }
             // What a storyteller holds is set as a seat's would be.
             (
@@ -230,13 +231,33 @@ impl Session {
                 };
                 session.game = with_warnings(game, warnings, acknowledged)?;
                 session.follow_the_seats(&self.game, given.now);
-                if *command == Command::Deal {
+                // With chosen assignments, assigning only puts them on the board,
+                // and sending shows them.
+                let hands_out = match command {
+                    Command::Deal => !self.game.may_assign(content),
+                    Command::SendCharacters => true,
+                    _ => false,
+                };
+                if hands_out {
                     session.reached.clear();
                     session.hand_out(content);
                 }
             }
-            (Part::Player { seat }, Command::RaiseHand { raised }) => {
-                session.game = self.game.raise_hand(content, seat, *raised, given.now)?;
+            (
+                Part::Player { seat },
+                Command::RaiseHand {
+                    raised,
+                    hands,
+                    sign,
+                },
+            ) => {
+                let hands = self.hands(content, who, seat, *hands)?;
+                session.game = self
+                    .game
+                    .raise_hand(content, seat, *raised, hands, *sign, given.now)?;
+            }
+            (Part::Player { seat }, Command::Point { at }) => {
+                session.game = self.game.point(seat, *at, given.now)?;
             }
             (Part::Player { .. }, Command::OpenMessage { .. } | Command::ReplyToMessage { .. }) => {
                 session.answer_message(content, who, command, given.now)?

@@ -41,7 +41,8 @@ impl Part {
             | AddNote { .. }
             | TurnNote { .. }
             | RewriteNote { .. }
-            | RemoveNote { .. } => matches!(self, Self::Player { .. }),
+            | RemoveNote { .. }
+            | Point { .. } => matches!(self, Self::Player { .. }),
             Sit { .. } | AskForBoard | StopAskingForBoard => self == Self::Spectator,
             _ => self == Self::Storyteller,
         }

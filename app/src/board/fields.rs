@@ -9,53 +9,6 @@ use super::desk::Desk;
 /// Values with their names.
 pub type Options = Vec<(String, String)>;
 
-/// One of several values. `options` gives each value with its name, under a
-/// heading or none.
-#[component]
-pub fn Select(
-    #[prop(into)] value: Signal<String>,
-    #[prop(into)] change: Callback<String>,
-    #[prop(into)] options: Signal<Options>,
-    /// More options, in groups.
-    #[prop(optional, into)]
-    groups: Signal<Vec<(String, Options)>>,
-    #[prop(optional, into)] label: Option<String>,
-) -> impl IntoView {
-    let desk: Desk = expect_context();
-    let field = NodeRef::<html::Select>::new();
-    Effect::new(move |_| {
-        let value = value.get();
-        desk.link.refusals.track();
-        if let Some(field) = field.get() {
-            field.set_value(&value);
-        }
-    });
-    let option = move |(id, name): (String, String)| {
-        // New options arrive after the value.
-        let selected = value.with_untracked(|value| *value == id);
-        view! { <option value=id selected=selected>{name}</option> }
-    };
-    view! {
-        <select
-            node_ref=field
-            aria-label=label
-            on:change=move |event| change.run(event_target_value(&event))
-        >
-            {move || options.get().into_iter().map(option).collect_view()}
-            {move || {
-                groups
-                    .get()
-                    .into_iter()
-                    .map(|(name, options)| {
-                        let options = options.into_iter().map(option).collect_view();
-                        view! { <optgroup label=name>{options}</optgroup> }
-                    })
-                    .collect_view()
-            }}
-        </select>
-    }
-}
-
 /// Does something with one of several values, then is ready to do it again.
 ///
 /// A pointer picks one value, but a keyboard may step through several on its
@@ -149,11 +102,4 @@ pub fn options(people: Vec<(uuid::Uuid, String)>) -> Options {
         .into_iter()
         .map(|(id, name)| (id.to_string(), name))
         .collect()
-}
-
-/// An option for "nothing", then the others.
-pub fn with_none(none: &str, others: Options) -> Options {
-    let mut all = vec![(String::new(), none.to_string())];
-    all.extend(others);
-    all
 }

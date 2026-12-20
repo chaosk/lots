@@ -509,14 +509,16 @@ pub fn WriteTo(seat: Uuid) -> impl IntoView {
     });
     move || {
         contact.get().map(|contact| {
-            let text = format!("Write to {}", contact.name);
+            // The seat's name is above it already.
+            let label = format!("Write a message to {}", contact.name);
             view! {
                 <button
                     type="button"
-                    class="quiet"
+                    class="quiet one-line"
+                    aria-label=label
                     on:click=move |_| desk.texts.write(desk, &contact)
                 >
-                    {text}
+                    "Write a message"
                 </button>
             }
         })

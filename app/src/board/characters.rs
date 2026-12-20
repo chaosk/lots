@@ -50,14 +50,17 @@ fn Characters(seat: Uuid) -> impl IntoView {
     let here = in_play(&board);
     let own = untrack(|| desk.own_seat().get() == Some(seat));
     let traveller = found.is_some_and(|seat| seat.traveller);
-    // Until they are assigned, players only get theirs by assigning them.
+    // Until they are assigned, players only get theirs by assigning them, unless
+    // the storyteller chooses who gets which.
     let dealt = found.is_some_and(|seat| seat.dealt.is_some());
-    let waiting = !teller && desk.runs() && board.phase == Phase::Setup && !dealt;
+    let waiting =
+        !teller && desk.runs() && board.phase == Phase::Setup && !dealt && !board.may_assign;
     let mut teams = Vec::new();
     if !waiting {
         teams.extend(desk.teams(TeamKind::Player));
     }
-    if desk.runs() {
+    // A player can note another traveller for a traveller's seat.
+    if desk.runs() || traveller {
         teams.extend(desk.teams(TeamKind::Traveller));
     }
     if teller {
@@ -73,8 +76,12 @@ fn Characters(seat: Uuid) -> impl IntoView {
         }
     };
     if !desk.runs() {
+        let content = desk.content();
+        let kind = |one: &Character| content.kind_of(&one.id);
         for (_, characters) in &mut teams {
-            characters.retain(&available);
+            characters.retain(|one| {
+                available(one) || (traveller && kind(one) == Some(TeamKind::Traveller))
+            });
         }
     }
     teams.retain(|(_, characters)| !characters.is_empty());

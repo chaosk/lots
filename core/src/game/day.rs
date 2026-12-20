@@ -3,6 +3,7 @@
 
 use uuid::Uuid;
 
+use super::traits::counts;
 use super::{Aim, Game, MOST_SEATS, Nomination, Outcome, Table, VoteKind, VoteState};
 use crate::command::Rejection;
 use crate::content::{Content, DeadVotes, Ties};
@@ -10,18 +11,20 @@ use crate::content::{Content, DeadVotes, Ties};
 const MOST_VOTES: usize = 300;
 
 impl Nomination {
-    pub fn total(&self) -> u32 {
-        self.voters.len() as u32
+    /// The votes, each as much as it counts for.
+    pub fn total(&self) -> i32 {
+        self.sum(self.voters.iter())
     }
 
     /// Whether there are as many votes as it takes.
     pub fn passes(&self) -> bool {
-        self.total() >= self.required
+        self.aim != Aim::None && i64::from(self.total()) >= i64::from(self.required)
     }
 
     /// Whether the nominee was to be executed until a later vote had as many.
     fn leads(&self) -> bool {
-        self.total() >= self.tie.unwrap_or(self.required)
+        self.aim != Aim::None
+            && i64::from(self.total()) >= i64::from(self.tie.unwrap_or(self.required))
     }
 }
 
@@ -48,9 +51,16 @@ impl Game {
     fn needed(&self, content: &Content, day: u32, kind: VoteKind) -> Needed {
         let majority = self.required(content, kind);
         let today = self.nominations.iter().filter(|vote| {
-            vote.day == day && vote.kind == kind && vote.state == VoteState::Closed && vote.leads()
+            // A secret vote's count would show in what the next one needs. The
+            // storyteller can set that by hand.
+            vote.day == day
+                && vote.kind == kind
+                && vote.state == VoteState::Closed
+                && !vote.secret
+                && vote.leads()
         });
-        let totals: Vec<u32> = today.map(Nomination::total).collect();
+        // Only a vote that passed leads, so its count is at least the majority.
+        let totals: Vec<u32> = today.map(|vote| vote.total().max(0) as u32).collect();
         let highest = totals.iter().max().filter(|_| kind == VoteKind::Execution);
         match highest {
             Some(highest) if *highest >= majority => {
@@ -83,11 +93,26 @@ impl Game {
         vote.state = VoteState::Closed;
         if let Some(pointer) = &vote.pointer {
             vote.voters.retain(|seat| pointer.is_locked(*seat));
+        } else {
+            // Without the pointer, hands count as the tokens are now.
+            let counts = counts(content);
+            let voters = self
+                .seats
+                .iter()
+                .filter(|seat| vote.voters.contains(&seat.id));
+            let weighed: Vec<_> = voters
+                .map(|seat| (seat.id, vote.weigh(seat, &counts)))
+                .collect();
+            for (seat, weighed) in weighed {
+                vote.keep(seat, weighed);
+            }
         }
-        if vote.kind == VoteKind::Execution && content.votes.dead == DeadVotes::Once {
+        let spends = vote.kind == VoteKind::Execution && !vote.only_dead;
+        if spends && content.votes.dead == DeadVotes::Once {
             for seat in &mut self.seats {
-                if seat.dead && vote.voters.contains(&seat.id) {
+                if seat.dead && vote.voters.contains(&seat.id) && !vote.free.contains(&seat.id) {
                     seat.final_vote_spent = true;
+                    seat.spent_in_secret = vote.secret;
                 }
             }
         }
@@ -97,7 +122,8 @@ impl Game {
 impl Table<'_, '_> {
     /// An open vote needs what the players now in the circle make it need.
     pub(super) fn follow_the_open_vote(&mut self) {
-        let Some(open) = self.game.open_vote().filter(|vote| vote.aim != Aim::Chosen) else {
+        let follows = |vote: &&Nomination| !matches!(vote.aim, Aim::Chosen | Aim::None);
+        let Some(open) = self.game.open_vote().filter(follows) else {
             return;
         };
         let needed = self.game.needed(self.content, open.day, open.kind);
@@ -117,6 +143,7 @@ impl Table<'_, '_> {
             }
             Some(_) => return Err(Rejection::BadNumber),
             // The numbers follow after every command.
+            None if vote.only_dead => vote.aim = Aim::None,
             None => vote.aim = Aim::Majority,
         }
         Ok(())
@@ -148,9 +175,19 @@ impl Table<'_, '_> {
         if self.game.nominations.len() >= MOST_VOTES {
             return Err(Rejection::TooManyVotes);
         }
+        if self.game.pointing.is_some() {
+            return Err(Rejection::PointingOpen);
+        }
         // Who nominated or was nominated today already is the storyteller's to
         // know: the app doesn't ask.
         let needed = self.game.needed(self.content, day, kind);
+        // Fixed as it opens, so tokens moved during it change nothing.
+        let only_dead = kind == VoteKind::Execution
+            && self
+                .game
+                .seats
+                .iter()
+                .any(|seat| seat.lets_only_the_dead_vote(self.content));
         let vote = Nomination {
             id: self.new_id(),
             day,
@@ -161,9 +198,14 @@ impl Table<'_, '_> {
             voters: Vec::new(),
             required: needed.required,
             tie: needed.tie,
-            aim: needed.aim,
+            aim: if only_dead { Aim::None } else { needed.aim },
             state: VoteState::Open,
             pointer: None,
+            secret: false,
+            weights: Default::default(),
+            hands: Default::default(),
+            free: Vec::new(),
+            only_dead,
         };
         self.game.nominations.push(vote);
         Ok(())

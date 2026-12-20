@@ -101,7 +101,9 @@ export async function showTab(page: Page, name: "Circle" | "Game" | "Mutators" |
 }
 
 /** Chooses two wreckers and six others, and assigns them. */
-export async function deal(page: Page) {
+/** Assigns the example's characters. With chosen assignments, the controls stay
+ * for sending them out. */
+export async function deal(page: Page, { sends = false } = {}) {
   await showTab(page, "Characters");
   // Opening the tab usually opens them too, but a moment later.
   const picker = page.getByRole("region", { name: "Choose characters" });
@@ -113,8 +115,12 @@ export async function deal(page: Page) {
   }).toPass();
   for (const character of CHARACTERS) await page.getByRole("button", { name: character, exact: true }).click();
   await page.getByRole("button", { name: "Assign characters" }).click();
-  // Then the controls make way for the circle.
-  await expect(page.getByRole("button", { name: "Setup", exact: true })).toHaveAttribute("aria-expanded", "false");
+  // Then the controls make way for the circle, or the picker does.
+  const controls = page.getByRole("button", { name: "Setup", exact: true });
+  if (sends) {
+    await expect(picker).toHaveCount(0);
+    await expect(controls).toHaveAttribute("aria-expanded", "true");
+  } else await expect(controls).toHaveAttribute("aria-expanded", "false");
 }
 
 export async function startNight(page: Page) {
@@ -166,7 +172,9 @@ export async function choose(page: Page, name: string) {
 /** Picks a character for a seat, or none. */
 export async function setCharacter(page: Page, name: string, character: string | null) {
   await choose(page, name);
-  await page.getByRole("button", { name: /^(Change character|Choose a character|Change the character)$/ }).click();
+  // By day, other seats lie over the popover until a pointer is on it, which a
+  // test's doesn't pass over. Keys reach its buttons all the same.
+  await page.getByRole("button", { name: /^(Change character|Choose a character|Change the character)$/ }).press("Enter");
   const dialog = page.getByRole("dialog", { name: "Choose a character" });
   if (character === null) await dialog.getByRole("button", { name: /^(No character|Not known)$/ }).click();
   else {
@@ -179,7 +187,7 @@ export async function setCharacter(page: Page, name: string, character: string |
 /** Sets a seat's side, which pressing again takes away. */
 export async function setSide(page: Page, name: string, side: "Good" | "Evil") {
   await choose(page, name);
-  await page.getByRole("group", { name: "Alignment" }).getByRole("button", { name: side, exact: true }).click();
+  await page.getByRole("group", { name: "Alignment" }).getByRole("button", { name: side, exact: true }).press("Enter");
 }
 
 /** Marks a death with the shroud. At night, it doesn't ask for the cause. */

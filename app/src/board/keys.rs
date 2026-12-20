@@ -8,7 +8,7 @@ use std::time::Duration;
 use leptos::ev::KeyboardEvent;
 use leptos::prelude::*;
 use leptos::web_sys::{Element, EventTarget, HtmlElement};
-use lots_types::sessions::command::Command;
+use lots_types::sessions::command::{Command, Sign};
 use lots_types::sessions::game::Phase;
 use lots_types::sessions::view::Board;
 use wasm_bindgen::JsCast;
@@ -478,7 +478,16 @@ fn raise(desk: Desk, board: &Board) {
     }
     let up = vote.map_or(&board.hands, |vote| &vote.voters);
     let raised = !up.contains(&seat);
+    // A vote takes a hand, whatever sign was chosen.
+    let sign = match vote {
+        Some(_) => Sign::Hand,
+        None => desk.sign.get_untracked(),
+    };
     if untrack(|| desk.live()) && !untrack(|| desk.ended()) {
-        desk.send(Command::RaiseHand { raised });
+        desk.send(Command::RaiseHand {
+            raised,
+            hands: None,
+            sign,
+        });
     }
 }

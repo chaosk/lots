@@ -26,6 +26,7 @@ fn a_storyteller_holds_a_character_that_only_storytellers_see() {
         seat: TELLER,
         says: label("scarecrow", "Straw"),
         cause: false,
+        duplicates: false,
     });
     let held = &table.board().held[&TELLER];
     assert_eq!(held.character.as_deref(), Some("scarecrow"));

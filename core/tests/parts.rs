@@ -35,6 +35,7 @@ fn allowed(command: &Command) -> (bool, bool, bool) {
         | AddMutator { .. }
         | RemoveMutator { .. }
         | AssignCharacter { .. }
+        | SendCharacters
         | Deal
         | SetBluffs { .. }
         | SetCharacter { .. }
@@ -52,6 +53,11 @@ fn allowed(command: &Command) -> (bool, bool, bool) {
         | GoBack
         | Nominate { .. }
         | SetNeeded { .. }
+        | SetSecret { .. }
+        | StartPointing { .. }
+        | GiveFinalVotesBack { .. }
+        | FreezePointing
+        | EndPointing
         | CloseVote { .. }
         | Mark { .. }
         | RemoveMark
@@ -94,7 +100,8 @@ fn allowed(command: &Command) -> (bool, bool, bool) {
         | OpenMessage { .. }
         | ReplyToMessage { .. }
         | AskToJoin { .. }
-        | AskForStoryteller => player,
+        | AskForStoryteller
+        | Point { .. } => player,
         Sit { .. } | AskForBoard | StopAskingForBoard => spectator,
         AnswerInvitation { .. } => (false, true, true),
         GoTo { .. } => (true, true, true),
@@ -135,6 +142,7 @@ fn every_command(id: Uuid) -> Vec<Command> {
         RemoveMutator {
             character: "drought".into(),
         },
+        SendCharacters,
         AssignCharacter {
             seat: id,
             character: some(),
@@ -163,6 +171,7 @@ fn every_command(id: Uuid) -> Vec<Command> {
             seat: id,
             says: says(),
             cause: false,
+            duplicates: false,
         },
         TurnReminder {
             reminder: id,
@@ -182,6 +191,19 @@ fn every_command(id: Uuid) -> Vec<Command> {
         SetNeeded {
             nomination: id,
             votes: Some(3),
+        },
+        StartPointing {
+            character: "picker-a".into(),
+        },
+        FreezePointing,
+        EndPointing,
+        GiveFinalVotesBack {
+            character: "picker-a".into(),
+        },
+        Point { at: Some(id) },
+        SetSecret {
+            nomination: id,
+            secret: true,
         },
         CloseVote { nomination: id },
         Mark { nomination: id },
@@ -221,7 +243,11 @@ fn every_command(id: Uuid) -> Vec<Command> {
         AskForBoard,
         StopAskingForBoard,
         LeaveSeat,
-        RaiseHand { raised: true },
+        RaiseHand {
+            raised: true,
+            hands: None,
+            sign: Default::default(),
+        },
         SetOwnCharacter { character: some() },
         SetOwnAlignment {
             alignment: Some(Side::Good),

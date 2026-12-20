@@ -50,6 +50,7 @@ pub fn remembered() -> Preferences {
     let [numbers, bluffs, hotkeys, keys] = OLD.map(read);
     Preferences {
         night_numbers: numbers.as_deref() == Some("on"),
+        duplicate_reminders: false,
         show_bluffs: bluffs.as_deref() == Some("on"),
         hotkeys: hotkeys.as_deref() != Some("off"),
         keys: keys
@@ -89,6 +90,7 @@ fn remember(chosen: &Preferences) {
 fn gathered(desk: Desk) -> Option<Preferences> {
     Some(Preferences {
         night_numbers: desk.night_numbers.try_get_untracked()?,
+        duplicate_reminders: desk.duplicate_reminders.try_get_untracked()?,
         show_bluffs: desk.show_bluffs.try_get_untracked()?,
         hotkeys: desk.shortcuts.try_get_untracked()?,
         keys: desk.keys.try_with_untracked(|chosen| chosen.0.clone())?,
@@ -97,6 +99,7 @@ fn gathered(desk: Desk) -> Option<Preferences> {
 
 fn apply(desk: Desk, chosen: Preferences) {
     desk.night_numbers.try_set(chosen.night_numbers);
+    desk.duplicate_reminders.try_set(chosen.duplicate_reminders);
     desk.show_bluffs.try_set(chosen.show_bluffs);
     desk.shortcuts.try_set(chosen.hotkeys);
     desk.keys.try_set(super::keys::Chosen(chosen.keys));
@@ -166,6 +169,10 @@ fn GameSettings() -> impl IntoView {
         desk.night_numbers.set(event_target_checked(&event));
         save(desk);
     };
+    let duplicates = move |event| {
+        desk.duplicate_reminders.set(event_target_checked(&event));
+        save(desk);
+    };
     let circle = desk.terms().circle().to_string();
     let grimoire = move || {
         let circle = circle.clone();
@@ -178,6 +185,13 @@ fn GameSettings() -> impl IntoView {
                 </label>
             <p class="note">
                 "When each character in play wakes: on the left for the first night, on the right for the others."
+            </p>
+            <label class="check">
+                <input type="checkbox" prop:checked=desk.duplicate_reminders on:change=duplicates/>
+                <span>"The same reminder token in several places"</span>
+            </label>
+            <p class="note">
+                "Otherwise placing a character's token again moves it, unless the pack lists it more than once."
             </p>
         }
     };

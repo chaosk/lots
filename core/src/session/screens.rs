@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use super::{Outcome, Session};
 use crate::command::{Command, Rejection, Says};
-use crate::content::{Content, Side, TeamKind};
+use crate::content::{Character, Content, Side, TeamKind};
 use crate::game::{Game, Given};
 use crate::part::Part;
 
@@ -23,6 +23,9 @@ pub struct Screen {
     pub seat: Uuid,
     pub character: Option<String>,
     pub alignment: Option<Side>,
+    /// Sent their character while this mutator kept it from them: all they know.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden_by: Option<String>,
     /// What they think of each seat.
     pub suspicions: BTreeMap<Uuid, Suspicion>,
     pub bluffs: Vec<String>,
@@ -44,12 +47,26 @@ pub struct Note {
 }
 
 impl Screen {
+    /// How many hands their own notes let them raise when dead: those of a face-up
+    /// token on their own seat of a character with extra hands. Nobody else's
+    /// tokens count, so that their screen tells them nothing.
+    pub fn extra_hands(&self, content: &Content) -> Option<u8> {
+        let notes = self.suspicions.get(&self.seat)?.notes.iter();
+        let up = notes.filter(|note| !note.turned);
+        let characters = up.filter_map(|note| match &note.says {
+            Says::Character { character, .. } => content.character(character),
+            Says::Custom { .. } => None,
+        });
+        characters.filter_map(|one| one.extra_hands()).max()
+    }
+
     pub(super) fn blank(person: Uuid, seat: Uuid) -> Self {
         Self {
             person,
             seat,
             character: None,
             alignment: None,
+            hidden_by: None,
             suspicions: BTreeMap::new(),
             bluffs: Vec::new(),
         }
@@ -65,6 +82,29 @@ impl Screen {
 }
 
 impl Session {
+    /// How many hands a player raises, if their notes allow more than one. Only a
+    /// dead player with the note has any, in a vote for an execution.
+    pub(super) fn hands(
+        &self,
+        content: &Content,
+        who: Uuid,
+        seat: Uuid,
+        hands: Option<u8>,
+    ) -> Result<Option<u8>, Rejection> {
+        let dead = self.game.seat(seat).is_some_and(|seat| seat.dead);
+        let most = self
+            .screen(who)
+            .and_then(|screen| screen.extra_hands(content));
+        let most = most.filter(|_| dead);
+        match (hands, most) {
+            (Some(0), _) => Err(Rejection::TooManyHands),
+            (Some(hands), Some(most)) if hands > most => Err(Rejection::TooManyHands),
+            (Some(hands), None) if hands > 1 => Err(Rejection::TooManyHands),
+            (hands, Some(_)) => Ok(Some(hands.unwrap_or(1))),
+            (_, None) => Ok(None),
+        }
+    }
+
     pub fn screen(&self, person: Uuid) -> Option<&Screen> {
         let Some(Part::Player { seat }) = self.part_of(person) else {
             return None;
@@ -97,14 +137,24 @@ impl Session {
 
     /// Shows those players the character they were assigned, whatever became of
     /// it since.
+    /// A mutator in play may keep them from them.
     pub(super) fn hand_out(&mut self, content: &Content) {
+        let mut mutators = self.game.mutators.iter();
+        let hider = mutators.find(|id| {
+            content
+                .character(id)
+                .is_some_and(Character::hides_characters)
+        });
+        let hider = hider.cloned();
         for id in self.unsent() {
             let character = self.game.seat(id).and_then(|seat| seat.dealt.clone());
+            let character = character.filter(|_| hider.is_none());
             let side = character.as_ref().and_then(|one| content.side_of(one));
             let sitter = self.sitter(id);
             for screen in &mut self.screens {
                 if Some(screen.person) == sitter && screen.seat == id {
                     (screen.character, screen.alignment) = (character.clone(), side);
+                    screen.hidden_by.clone_from(&hider);
                 }
             }
             self.reached.insert(id);

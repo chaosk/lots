@@ -10,7 +10,7 @@ use leptos::prelude::*;
 use leptos::web_sys::Element;
 use lots_types::sessions::command::{Command, Says};
 use lots_types::sessions::content::{Content, TeamKind};
-use lots_types::sessions::game::{MOST_REMINDERS, Phase, Reminder, Seat};
+use lots_types::sessions::game::{MOST_REMINDERS, Phase, Reminder, Seat, make_room};
 use lots_types::sessions::messages::BoardCopy;
 use lots_types::sessions::view::Board;
 use uuid::Uuid;
@@ -40,6 +40,7 @@ fn board_of(desk: Desk, copy: BoardCopy) -> Board {
             dead: seat.dead,
             unannounced: None,
             final_vote_spent: seat.final_vote_spent,
+            spent_in_secret: false,
             reminders: reminders.collect(),
         }
     });
@@ -69,6 +70,7 @@ fn reminder(says: Says) -> Reminder {
         says,
         turned: false,
         cause: false,
+        placed: 0,
     }
 }
 
@@ -100,11 +102,28 @@ pub fn change(board: &mut Board, content: RwSignal<Option<Arc<Content>>>, comman
             (seat.dead, seat.final_vote_spent) = (false, false);
         }),
         Command::SetFinalVote { seat, spent } => with(seat, &|seat| seat.final_vote_spent = spent),
-        Command::AddReminder { seat, says, .. } => with(seat, &|seat| {
-            if seat.reminders.len() < MOST_REMINDERS {
-                seat.reminders.push(reminder(says.clone()));
+        Command::AddReminder {
+            seat,
+            says,
+            duplicates,
+            ..
+        } => {
+            let Some(content) = &content else {
+                return;
+            };
+            let full = board.seats.iter().find(|one| one.id == seat);
+            if full.is_none_or(|one| one.reminders.len() >= MOST_REMINDERS) {
+                return;
             }
-        }),
+            let places = board.seats.iter_mut().map(|one| &mut one.reminders);
+            let placed = make_room(content, places.collect(), &says, duplicates);
+            if let Some(seat) = board.seats.iter_mut().find(|one| one.id == seat) {
+                seat.reminders.push(Reminder {
+                    placed,
+                    ..reminder(says)
+                });
+            }
+        }
         Command::RewriteReminder { reminder, text } => {
             let mut reminders = board.seats.iter_mut().flat_map(|seat| &mut seat.reminders);
             if let Some(found) = reminders.find(|one| one.id == reminder) {

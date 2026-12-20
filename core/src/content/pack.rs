@@ -25,6 +25,8 @@ pub struct Pack {
     pub(super) terms: Terms,
     pub(super) steps: Vec<Step>,
     pub(super) death_reminders: Vec<String>,
+    /// Reminder token texts that take a seat's ability away, for traits.
+    pub(super) no_ability: Vec<String>,
     /// Where people can go to talk by day.
     pub(super) locations: Vec<String>,
     pub(super) footnote: Option<String>,
@@ -60,7 +62,7 @@ pub(super) struct Step {
     pub other: Option<f64>,
 }
 
-const KNOWN: [&str; 16] = [
+const KNOWN: [&str; 17] = [
     "format",
     "formatVersion",
     "name",
@@ -74,6 +76,7 @@ const KNOWN: [&str; 16] = [
     "terms",
     "nightSteps",
     "deathReminders",
+    "noAbility",
     "locations",
     "footnote",
     "messages",
@@ -113,6 +116,7 @@ impl Pack {
         let terms = terms(&file, &mut problems);
         let steps = steps(&file, &mut problems);
         let death_reminders = file.texts("deathReminders", 20, 60, &mut problems);
+        let no_ability = file.texts("noAbility", 20, 60, &mut problems);
         let locations = locations(&file, &mut problems);
         let footnote = file.text("footnote", 200, &mut problems);
         let characters = characters(&file, &teams, &steps, &mut problems);
@@ -142,6 +146,7 @@ impl Pack {
                 terms,
                 steps,
                 death_reminders,
+                no_ability,
                 locations,
                 footnote: footnote.filter(|text| !text.is_empty()),
                 characters,

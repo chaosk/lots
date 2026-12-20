@@ -67,6 +67,7 @@ fn everything_else_waits_for_the_files() {
             seat,
             says,
             cause: false,
+            duplicates: false,
         },
         Command::SetCharacter {
             seat,
@@ -94,6 +95,7 @@ fn starting_over_keeps_who_sits_where_and_nothing_else() {
         seat: two,
         says: Says::Custom { text: "Hm".into() },
         cause: false,
+        duplicates: false,
     });
     table.tell(Command::StartTimer { seconds: 60 });
     let before = table.session.game.clone();

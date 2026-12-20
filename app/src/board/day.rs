@@ -3,25 +3,37 @@
 
 use leptos::html::Input;
 use leptos::prelude::*;
-use lots_types::sessions::command::Command;
-use lots_types::sessions::content::DeadVotes;
+use leptos::web_sys::Element;
+use lots_types::sessions::command::{Command, Sign};
+use lots_types::sessions::content::{DeadVotes, Trait};
 use lots_types::sessions::game::{Aim, Nomination, VoteKind};
 use lots_types::sessions::view::Board;
 use uuid::Uuid;
+use wasm_bindgen::JsCast;
 
-use super::art::{Icon, RaisedHand, Small};
+use super::art::{Icon, RaisedHand, SignArt, Small};
 use super::desk::{Desk, find, open_vote};
 use super::keys;
 use super::seen::Kind;
 
 /// How many votes it takes, and how many to tie with an earlier vote.
 fn aim(vote: &Nomination) -> String {
+    let aim = needs(vote);
+    if vote.secret {
+        format!("Secret vote. {aim}")
+    } else {
+        aim
+    }
+}
+
+fn needs(vote: &Nomination) -> String {
     let required = vote.required;
     let does = match vote.kind {
         VoteKind::Execution => "execute",
         VoteKind::Exile => "exile",
     };
     match (vote.aim, vote.tie) {
+        (Aim::None, _) => "No majority is needed".into(),
         (Aim::Majority, _) => format!("Majority is {}", votes(required).to_lowercase()),
         (_, Some(tie)) => format!("{tie} to tie, {required} to {does}"),
         (_, None) => format!("{required} to {does}"),
@@ -187,6 +199,7 @@ fn RunVote(id: Uuid) -> impl IntoView {
                             <button type="button" disabled=locked on:click=start>
                                 "Start"
                             </button>
+                            <Secret id/>
                         }
                             .into_any();
                     }
@@ -249,12 +262,53 @@ fn RunVote(id: Uuid) -> impl IntoView {
     }
 }
 
+/// Before the vote starts, while a character on the script allows it: only those
+/// who see the board will see the hands.
+#[component]
+fn Secret(id: Uuid) -> impl IntoView {
+    let desk: Desk = expect_context();
+    let offered = move || {
+        let content = desk.content();
+        let mut characters = content.characters.iter().filter(|one| one.on_script);
+        characters.any(|one| one.has(|one| matches!(one, Trait::SecretVotes)))
+    };
+    let secret = desk.part(move |board| {
+        let vote = board.votes.iter().find(|vote| vote.id == id);
+        vote.is_some_and(|vote| vote.secret)
+    });
+    let turn = move |_| {
+        desk.send(Command::SetSecret {
+            nomination: id,
+            secret: !secret.get_untracked(),
+        });
+    };
+    view! {
+        <Show when=offered>
+            <label class="secret-vote">
+                <input
+                    type="checkbox"
+                    prop:checked=move || secret.get()
+                    disabled=move || !desk.live()
+                    on:change=turn
+                />
+                "Secret vote"
+            </label>
+        </Show>
+    }
+}
+
 /// How a player stands in the open vote.
 #[derive(Clone, Copy, PartialEq)]
 enum Choice {
-    Open { raised: bool },
-    Locked { raised: bool },
+    Open {
+        raised: bool,
+    },
+    Locked {
+        raised: bool,
+    },
     Spent,
+    /// Alive, in a vote only for the dead.
+    OnlyDead,
 }
 
 /// A player's own hand. It can go up and down until the pointer has passed.
@@ -268,15 +322,46 @@ fn Hand(id: Uuid) -> impl IntoView {
         let raised = vote.voters.contains(&seat);
         Some(match &vote.pointer {
             Some(pointer) if pointer.is_locked(seat) => Choice::Locked { raised },
-            _ if vote.kind == VoteKind::Execution && !raised && !may_vote(desk, &board, seat) => {
-                Choice::Spent
+            _ if !raised && !may_vote(desk, &board, vote, seat) => {
+                if vote.only_dead {
+                    Choice::OnlyDead
+                } else {
+                    Choice::Spent
+                }
             }
             _ => Choice::Open { raised },
         })
     });
+    // A dead player whose own notes give them extra hands chooses how many.
+    let most = Memo::new(move |_| {
+        let (board, seat) = (desk.board(), own.get()?);
+        let vote = board.votes.iter().find(|vote| vote.id == id)?;
+        let dead = board.seats.iter().any(|one| one.id == seat && one.dead);
+        if !dead || vote.kind != VoteKind::Execution {
+            return None;
+        }
+        let you = desk.you();
+        let most = you.own.as_ref()?.extra_hands(&desk.content())?;
+        (most > 1).then_some(most)
+    });
+    let wanted = RwSignal::new(1_u8);
+    let shown = Memo::new(move |_| {
+        let (board, seat) = (desk.board(), own.get());
+        let vote = board.votes.iter().find(|vote| vote.id == id);
+        let raised = vote
+            .zip(seat)
+            .and_then(|(vote, seat)| vote.hands.get(&seat).copied());
+        raised.unwrap_or_else(|| wanted.get())
+    });
+    let hands = move || most.get_untracked().map(|_| wanted.get_untracked());
     let turn = move |()| {
         if let Some(Choice::Open { raised }) = choice.get_untracked() {
-            desk.send(Command::RaiseHand { raised: !raised });
+            let hands = if raised { None } else { hands() };
+            desk.send(Command::RaiseHand {
+                raised: !raised,
+                hands,
+                sign: Sign::Hand,
+            });
         }
     };
     let said = move || match choice.get()? {
@@ -287,6 +372,7 @@ fn Hand(id: Uuid) -> impl IntoView {
             Some("The dead don't vote")
         }
         Choice::Spent => Some("You have used your final vote"),
+        Choice::OnlyDead => Some("Only the dead vote in this one"),
     };
     let open = Memo::new(move |_| match choice.get() {
         Some(Choice::Open { raised }) => Some(raised),
@@ -304,6 +390,34 @@ fn Hand(id: Uuid) -> impl IntoView {
         }
     };
     let shut = move || open.get().is_none() || !desk.live();
+    let pick = move |count: u8| {
+        wanted.set(count);
+        if open.get_untracked() == Some(true) {
+            desk.send(Command::RaiseHand {
+                raised: true,
+                hands: Some(count),
+                sign: Sign::Hand,
+            });
+        }
+    };
+    let counts = move || {
+        let most = most.get().unwrap_or(1);
+        (1..=most)
+            .map(|count| {
+                view! {
+                    <button
+                        type="button"
+                        aria-label=format!("{count} {}", if count == 1 { "hand" } else { "hands" })
+                        aria-pressed=move || (shown.get() == count).to_string()
+                        disabled=shut
+                        on:click=move |_| pick(count)
+                    >
+                        {count}
+                    </button>
+                }
+            })
+            .collect_view()
+    };
     view! {
         <div class="hands" role="group" aria-label="Your hand">
             <button
@@ -333,6 +447,12 @@ fn Hand(id: Uuid) -> impl IntoView {
                 "Raise"
             </button>
         </div>
+        <Show when=move || most.get().is_some()>
+            <div class="hand-count" role="group" aria-label="How many hands">
+                <span>"Hands"</span>
+                {counts}
+            </div>
+        </Show>
         <strong class="said unseen" role="status">{said}</strong>
     }
 }
@@ -369,10 +489,11 @@ pub fn AskToSpeak() -> impl IntoView {
                 disabled=move || !desk.live()
                 on:click=move |_| {
                     let raised = !up.get_untracked();
-                    desk.send(Command::RaiseHand { raised });
+                    let sign = desk.sign.get_untracked();
+                    desk.send(Command::RaiseHand { raised, hands: None, sign });
                 }
             >
-                <RaisedHand/>
+                {move || view! { <SignArt sign=desk.sign.get()/> }}
                 // Both take up room, so the button is as wide either way.
                 <span class="both">
                     <span class:unshown=up>"Raise hand"</span>
@@ -383,13 +504,78 @@ pub fn AskToSpeak() -> impl IntoView {
                         .map(|key| view! { <kbd aria-hidden="true">{key}</kbd> })
                 }}
             </button>
+            <Signs up/>
         </Show>
     }
 }
 
-fn may_vote(desk: Desk, board: &Board, seat: Uuid) -> bool {
-    let votes = desk.content().votes;
-    find(board, seat).is_some_and(|seat| votes.may_vote(seat.dead, seat.final_vote_spent))
+/// Beside raising a hand: what it shows. Nobody else learns it before it is up,
+/// and changing it while it is up shows the new one.
+#[component]
+fn Signs(up: Memo<bool>) -> impl IntoView {
+    let desk: Desk = expect_context();
+    let open = RwSignal::new(false);
+    let beside = window_event_listener(leptos::ev::pointerdown, move |event| {
+        let target = event.target();
+        let target = target.and_then(|target| target.dyn_into::<Element>().ok());
+        let inside = target.and_then(|target| target.closest(".signs").ok().flatten());
+        if inside.is_none() {
+            open.set(false);
+        }
+    });
+    on_cleanup(move || beside.remove());
+    let escaped = move |event: leptos::ev::KeyboardEvent| {
+        if event.key() == "Escape" && open.get_untracked() {
+            event.stop_propagation();
+            open.set(false);
+        }
+    };
+    let choose = move |sign: Sign| {
+        open.set(false);
+        desk.sign.set(sign);
+        if up.get_untracked() {
+            desk.send(Command::RaiseHand {
+                raised: true,
+                hands: None,
+                sign,
+            });
+        }
+    };
+    let option = move |sign: Sign| {
+        view! {
+            <li>
+                <button
+                    type="button"
+                    aria-pressed=move || (desk.sign.get() == sign).to_string()
+                    on:click=move |_| choose(sign)
+                >
+                    <SignArt sign/>
+                    {sign.name()}
+                </button>
+            </li>
+        }
+    };
+    view! {
+        <div class="signs" on:keydown=escaped>
+            <button
+                type="button"
+                class="quiet"
+                aria-label=move || format!("Sign to show: {}", desk.sign.get().name())
+                aria-expanded=move || open.get().to_string()
+                title="What your hand shows. Nobody else knows until it is up."
+                on:click=move |_| open.update(|open| *open = !*open)
+            >
+                <Small icon=Icon::Down/>
+            </button>
+            <Show when=move || open.get()>
+                <ul aria-label="Signs">{Sign::ALL.map(option).collect_view()}</ul>
+            </Show>
+        </div>
+    }
+}
+
+fn may_vote(desk: Desk, board: &Board, vote: &Nomination, seat: Uuid) -> bool {
+    find(board, seat).is_some_and(|seat| vote.may_vote(&desk.content(), seat))
 }
 
 /// Between nominations: what a newcomer can do. Afterwards, which side has won.

@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use super::{Before, MOST_SEATS, Outcome, Phase, Table};
 use crate::command::{Rejection, Warning};
-use crate::content::{Side, TeamKind};
+use crate::content::{Side, TeamKind, Time, Trait};
 
 fn count(characters: &[String], character: &str) -> usize {
     characters.iter().filter(|one| *one == character).count()
@@ -25,7 +25,7 @@ impl Table<'_, '_> {
             if self
                 .content
                 .character(character)
-                .is_some_and(|character| character.never_dealt)
+                .is_some_and(|character| character.never_dealt())
             {
                 return Err(Rejection::NeverDealt);
             }
@@ -39,12 +39,8 @@ impl Table<'_, '_> {
                 return Err(Rejection::OnlyOnce);
             }
         }
+        // Characters picked for seats stay, chosen or not.
         self.game.chosen = characters.to_vec();
-        let mut left = characters.to_vec();
-        self.game.assigned.retain(|_, character| {
-            let found = left.iter().position(|one| one == character);
-            found.map(|at| left.remove(at)).is_some()
-        });
         Ok(())
     }
 
@@ -117,6 +113,8 @@ impl Table<'_, '_> {
             }
         }
         self.shuffle(&mut left);
+        // With chosen assignments, they are only on the board until sent out.
+        let sent = !self.game.may_assign(self.content);
         for seat in &mut self.game.seats {
             if seat.traveller {
                 // Whatever an earlier deal gave them no longer counts.
@@ -128,12 +126,44 @@ impl Table<'_, '_> {
             seat.alignment = character
                 .as_ref()
                 .and_then(|character| self.content.side_of(character));
-            seat.dealt.clone_from(&character);
+            seat.dealt = character.clone().filter(|_| sent);
             seat.character = character;
         }
         self.game.bluffs.clear();
         self.game.before = Before::Prepared;
         Ok(())
+    }
+
+    /// Deals what the board gives each player now, with chosen assignments. The
+    /// session shows it to them.
+    pub(super) fn send_characters(&mut self) -> Outcome {
+        let mutators = self.game.mutators.iter();
+        let times = mutators.filter_map(|id| self.content.character(id));
+        let times: Vec<Time> = times
+            .flat_map(|one| &one.traits)
+            .filter_map(|one| match one {
+                Trait::ChoosesAssignments { time } => Some(*time),
+                _ => None,
+            })
+            .collect();
+        if times.is_empty() {
+            return Err(Rejection::RandomOnly);
+        }
+        let now = self.game.time();
+        if !times.iter().any(|time| time.allows(now)) {
+            return Err(Rejection::NotNow);
+        }
+        for seat in self.game.seats.iter_mut().filter(|seat| !seat.traveller) {
+            seat.dealt.clone_from(&seat.character);
+        }
+        Ok(())
+    }
+
+    /// Bluffs go once the game has no place for them, as when the mutator that
+    /// gave them leaves, and the last go when there are fewer places.
+    pub(super) fn fit_bluffs(&mut self) {
+        let most = self.game.bluffs_in_truth(self.content);
+        self.game.bluffs.truncate(most as usize);
     }
 
     pub(super) fn set_bluffs(&mut self, characters: &[String]) -> Outcome {
@@ -178,13 +208,15 @@ impl Table<'_, '_> {
         let voting = self.game.open_vote().is_some();
         let in_setup = self.game.phase == Phase::Setup;
         let side = character.and_then(|character| self.content.side_of(character));
+        // Unless the storyteller chooses who gets which, as assigning would.
+        let chooses = self.game.may_assign(self.content);
         let found = self.seat(seat)?;
         let (turns, dealt) = (found.traveller != traveller, found.dealt.is_some());
         if turns && voting {
             // The vote would be of the wrong kind.
             return Err(Rejection::VoteOpen);
         }
-        if in_setup && !traveller && !dealt && character.is_some() {
+        if in_setup && !traveller && !dealt && character.is_some() && !chooses {
             return Err(Rejection::NotDealt);
         }
         // After assigning, the storyteller can still change them. Players keep
@@ -196,12 +228,20 @@ impl Table<'_, '_> {
             // says otherwise.
             found.alignment = side;
         }
-        if !traveller && !dealt {
-            // Someone who joined late: this is the character they start with.
+        // Someone who joined late: this is the character they start with. Before
+        // the game, with chosen assignments, it is dealt when it is sent out.
+        if !traveller && !dealt && !(in_setup && chooses) {
             found.dealt.clone_from(&found.character);
         }
         if turns && traveller {
             self.game.assigned.remove(&seat);
+        }
+        // Chosen by hand before the game, it stays when the rest are assigned.
+        if in_setup && chooses && !traveller {
+            match character {
+                Some(character) => self.game.assigned.insert(seat, character.to_string()),
+                None => self.game.assigned.remove(&seat),
+            };
         }
         Ok(())
     }

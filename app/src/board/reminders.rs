@@ -161,6 +161,9 @@ fn Placed(
     let opened = desk.opened;
     let id = reminder.with_untracked(|reminder| reminder.as_ref().map(|reminder| reminder.id));
     let id = id.unwrap_or_default();
+    // Everyone sees it. To a player, it is the storytellers', and not to change.
+    let public = desk.part(move |board| board.public_reminders.contains(&id));
+    let changes = Memo::new(move |_| changes.get() && (desk.runs() || !public.get()));
     let says = Memo::new(move |before: Option<&Option<Says>>| {
         reminder
             .get()
@@ -215,10 +218,15 @@ fn Placed(
     let label = move || {
         let whose = name().map(|name| format!(", {name}")).unwrap_or_default();
         let turned = if turned.get() { ", upside down" } else { "" };
-        format!("{}{whose}{turned}", text())
+        let public = if public.get() && desk.runs() {
+            ", everyone sees it"
+        } else {
+            ""
+        };
+        format!("{}{whose}{turned}{public}", text())
     };
     view! {
-        <li class:turned=turned class:picked=picked style:--at=at>
+        <li class:turned=turned class:picked=picked class:public=public style:--at=at>
             <button
                 type="button"
                 class="pinned"
@@ -353,7 +361,13 @@ fn Chooser(seat: Uuid) -> impl IntoView {
     let add = move |says: Says| {
         desk.send(if desk.runs() {
             let cause = false;
-            Command::AddReminder { seat, says, cause }
+            let duplicates = desk.duplicate_reminders.get_untracked();
+            Command::AddReminder {
+                seat,
+                says,
+                cause,
+                duplicates,
+            }
         } else {
             Command::AddNote { seat, says }
         });
@@ -526,7 +540,13 @@ pub fn Cause(seat: Uuid) -> impl IntoView {
         let add = move |_| {
             desk.cause.set(None);
             let (says, cause) = (says.clone(), true);
-            desk.send(Command::AddReminder { seat, says, cause });
+            let duplicates = desk.duplicate_reminders.get_untracked();
+            desk.send(Command::AddReminder {
+                seat,
+                says,
+                cause,
+                duplicates,
+            });
         };
         view! {
             <li>

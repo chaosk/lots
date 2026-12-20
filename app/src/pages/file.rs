@@ -412,13 +412,13 @@ fn CharacterItem<'a>(character: &'a Character, content: &'a Content) -> impl Int
         let labels = character.labels.join(", ");
         view! { <p class="note"><strong>"Reminder tokens:"</strong> " " {labels}</p> }
     });
-    let chooses = character.chooses_assignments.then(|| {
+    let chooses = character.chooses_assignments().then(|| {
         view! {
             <p class="note">"While this is in play, the storyteller may choose who gets which character."</p>
         }
     });
-    let sides = character.lets_repeat.iter();
-    let sides = sides.map(|side| content.sides.name(*side).to_lowercase());
+    let sides = character.lets_repeat().into_iter();
+    let sides = sides.map(|side| content.sides.name(side).to_lowercase());
     let sides = sides.collect::<Vec<_>>().join(" and ");
     let lets_repeat = (!sides.is_empty()).then(|| {
         view! {
@@ -430,12 +430,12 @@ fn CharacterItem<'a>(character: &'a Character, content: &'a Content) -> impl Int
     let dealing = [
         (character.changes_setup, "It changes the setup."),
         (
-            character.never_dealt,
+            character.never_dealt(),
             "It is never assigned. The storyteller gives it to a player once the game has started.",
         ),
-        (character.repeats, "Several players can have it."),
+        (character.repeats(), "Several players can have it."),
     ];
-    let replaces = character.replaces_with.as_ref().map(|label| {
+    let replaces = character.replaces_with().map(|label| {
         view! {
             <p class="note">
                 {format!(

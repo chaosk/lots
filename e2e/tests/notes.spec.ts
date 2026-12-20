@@ -82,3 +82,18 @@ test("players read what a mutator does in its tray", async ({ page, address, gue
   await tray.getByRole("button", { name: "Spring Tide" }).click();
   await expect(text).toHaveCount(0);
 });
+
+test("a player notes another character for a traveller, for themselves only", async ({ page, address, guest }) => {
+  const code = await sessionFor(page, address, SEATS);
+  const [ada, bo] = await sitDown(page, code, guest, ["Ada", "Bo"], SEATS);
+  await startNight(page);
+  await setCharacter(page, "Cy", "Drifter");
+  for (const them of [ada, bo]) await expect(seat(them, "Cy")).toHaveAttribute("aria-label", /^Cy, Drifter/);
+
+  await setCharacter(ada, "Cy", "Stowaway");
+  await expect(seat(ada, "Cy")).toHaveAttribute("aria-label", /^Cy, Stowaway/);
+  for (const them of [page, bo]) await expect(seat(them, "Cy")).toHaveAttribute("aria-label", /^Cy, Drifter/);
+  // Taking the note back shows what everyone knows again.
+  await setCharacter(ada, "Cy", null);
+  await expect(seat(ada, "Cy")).toHaveAttribute("aria-label", /^Cy, Drifter/);
+});

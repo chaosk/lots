@@ -6,6 +6,7 @@ use leptos::html::{Div, Section};
 use leptos::prelude::*;
 use lots_types::sessions::content::TeamKind;
 
+use super::actions::{Abilities, has_abilities};
 use super::desk::{Desk, Picking, Tab, in_sentence};
 use super::faces::Printed;
 use super::floating::Floating;
@@ -247,15 +248,17 @@ fn Mutators() -> impl IntoView {
     };
     let token = move |id: String| {
         let own = id.clone();
+        let points = has_abilities(desk, &id);
         let press = move || {
-            if changes.get_untracked() {
+            // One that does something from here offers it, beside changing them.
+            if changes.get_untracked() && !points {
                 desk.show(Tab::Mutators);
             } else {
                 let again = reading.get_untracked().as_ref() == Some(&own);
                 reading.set((!again).then(|| own.clone()));
             }
         };
-        let does = if changes.get() {
+        let does = if changes.get() && !points {
             format!("change {}", in_sentence(desk.terms().mutators()))
         } else {
             "what it does".to_string()
@@ -266,6 +269,7 @@ fn Mutators() -> impl IntoView {
         let id = reading.get()?;
         let content = desk.content();
         let character = content.character(&id)?;
+        let runs = changes.get();
         here.with(|here| here.contains(&id)).then(|| {
             view! {
                 <p>
@@ -273,6 +277,25 @@ fn Mutators() -> impl IntoView {
                     " "
                     {character.ability.clone()}
                 </p>
+                {runs
+                    .then(|| {
+                        let done = move |()| reading.set(None);
+                        view! {
+                            <div class="actions">
+                                <Abilities character=Some(id.clone()) done/>
+                                <button
+                                    type="button"
+                                    class="quiet"
+                                    on:click=move |_| {
+                                        reading.set(None);
+                                        desk.show(Tab::Mutators);
+                                    }
+                                >
+                                    {format!("Change {}", in_sentence(desk.terms().mutators()))}
+                                </button>
+                            </div>
+                        }
+                    })}
             }
         })
     };

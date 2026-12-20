@@ -1,12 +1,15 @@
 //! Votes in which a pointer goes around the circle, and each player's choice
 //! counts as it is when the pointer leaves them.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{Game, Nomination, Outcome, Phase, Table, VoteKind, VoteState};
-use crate::command::Rejection;
-use crate::content::{Content, DeadVotes};
+use super::traits::counts;
+use super::{Game, Nomination, Outcome, Phase, Table, VoteState};
+use crate::command::{Rejection, Sign};
+use crate::content::{Content, DeadVotes, Trait};
 
 const COUNTDOWN_MS: i64 = 3_000;
 /// How long the pointer can rest on each player.
@@ -23,6 +26,22 @@ pub struct Pointer {
     pub run: Run,
     /// How many seats in the order can no longer change their choice.
     pub locked: usize,
+    /// Which characters' tokens change what a vote counts for, from when it
+    /// started, so that each vote is weighed as the pointer leaves it.
+    #[serde(default, flatten)]
+    pub counts: Counts,
+}
+
+/// Which characters' face-up tokens change what a hand counts for.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Counts {
+    /// What each multiplies a vote by.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub multipliers: BTreeMap<String, i32>,
+    /// Those that let a dead player's extra hands count.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extra_hands: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -64,15 +83,6 @@ impl Pointer {
         self.locked == self.order.len()
     }
 
-    /// How many votes there are up to a place in the order, which then has one.
-    pub fn count_at(&self, seat: Uuid, voters: &[Uuid]) -> Option<usize> {
-        let place = self.order.iter().position(|one| *one == seat)?;
-        let passed = self.order[..=place].iter();
-        voters
-            .contains(&seat)
-            .then(|| passed.filter(|one| voters.contains(one)).count())
-    }
-
     /// Where the pointer is, or nowhere yet during the countdown.
     pub fn place(&self, now: i64) -> Option<usize> {
         let moving = self.elapsed(now) - self.countdown_ms;
@@ -87,13 +97,22 @@ impl Nomination {
     }
 
     /// Votes that can no longer change, and those that still can.
-    pub fn counted(&self) -> (u32, u32) {
+    pub fn counted(&self) -> (i32, i32) {
         let Some(pointer) = &self.pointer else {
             return (self.total(), 0);
         };
         let locked = self.voters.iter().filter(|seat| pointer.is_locked(**seat));
-        let locked = locked.count() as u32;
+        let locked = self.sum(locked);
         (locked, self.total() - locked)
+    }
+
+    /// How many votes there are up to a seat, which then has one.
+    pub fn count_at(&self, seat: Uuid) -> Option<i32> {
+        let pointer = self.pointer.as_ref()?;
+        let place = pointer.order.iter().position(|one| *one == seat)?;
+        let passed = pointer.order[..=place].iter();
+        let passed = passed.filter(|one| self.voters.contains(one));
+        self.voters.contains(&seat).then(|| self.sum(passed))
     }
 }
 
@@ -127,14 +146,28 @@ impl Game {
             return None;
         }
         let mut game = self.clone();
+        let seats = self.seats.clone();
         game.change_open_vote(|vote| {
-            let Some(pointer) = &mut vote.pointer else {
+            let Some(pointer) = &vote.pointer else {
                 return;
             };
             let elapsed = pointer.elapsed(now);
-            while pointer.locked < pointer.order.len() && pointer.leaves(pointer.locked) <= elapsed
-            {
-                pointer.locked += 1;
+            let mut locked = pointer.locked;
+            let mut weighed = Vec::new();
+            while locked < pointer.order.len() && pointer.leaves(locked) <= elapsed {
+                let seat = pointer.order[locked];
+                let sitting = seats.iter().find(|one| one.id == seat);
+                if let Some(sitting) = sitting.filter(|_| vote.voters.contains(&seat)) {
+                    let counts = &pointer.counts;
+                    weighed.push((seat, vote.weigh(sitting, counts)));
+                }
+                locked += 1;
+            }
+            for (seat, weighed) in weighed {
+                vote.keep(seat, weighed);
+            }
+            if let Some(pointer) = &mut vote.pointer {
+                pointer.locked = locked;
             }
         });
         Some(game)
@@ -185,6 +218,7 @@ impl Game {
         &self,
         who: Uuid,
         raised: bool,
+        sign: Sign,
         now: i64,
     ) -> Result<Self, Rejection> {
         let mut game = self.catch_up(now).unwrap_or_else(|| self.clone());
@@ -198,6 +232,7 @@ impl Game {
         if raised {
             game.hands.push(who);
         }
+        game.show_sign(who, raised, sign);
         Ok(game)
     }
 
@@ -207,6 +242,8 @@ impl Game {
         content: &Content,
         seat: Uuid,
         raised: bool,
+        hands: Option<u8>,
+        sign: Sign,
         now: i64,
     ) -> Result<Self, Rejection> {
         let mut game = self.catch_up(now).unwrap_or_else(|| self.clone());
@@ -219,6 +256,7 @@ impl Game {
             if raised {
                 game.hands.push(seat);
             }
+            game.show_sign(seat, raised, sign);
             return Ok(game);
         };
         if vote
@@ -229,23 +267,41 @@ impl Game {
             return Err(Rejection::ChoiceLocked);
         }
         let sitting = game.seat(seat).ok_or(Rejection::NoSuchSeat)?;
-        let may_vote = vote.kind == VoteKind::Exile
-            || content
-                .votes
-                .may_vote(sitting.dead, sitting.final_vote_spent);
-        if raised && !may_vote {
+        if raised && !vote.may_vote(content, sitting) {
             return Err(match content.votes.dead {
+                _ if vote.only_dead => Rejection::OnlyTheDead,
                 DeadVotes::Never => Rejection::DeadDontVote,
                 DeadVotes::Once | DeadVotes::Always => Rejection::NoVoteLeft,
             });
         }
         game.change_open_vote(|vote| {
             vote.voters.retain(|voter| *voter != seat);
+            vote.hands.remove(&seat);
             if raised {
                 vote.voters.push(seat);
+                if let Some(hands) = hands {
+                    vote.hands.insert(seat, hands);
+                }
             }
         });
         Ok(game)
+    }
+
+    /// A hand shows its sign while it is up, and signs of hands gone go.
+    fn show_sign(&mut self, hand: Uuid, raised: bool, sign: Sign) {
+        let hands = &self.hands;
+        self.signs
+            .retain(|one, _| *one != hand && hands.contains(one));
+        if raised && !sign.is_hand() {
+            self.signs.insert(hand, sign);
+        }
+    }
+
+    /// What the hands that are up show, where it isn't only a hand.
+    pub fn signs_up(&self) -> BTreeMap<Uuid, Sign> {
+        let mut signs = self.signs.clone();
+        signs.retain(|one, _| self.hands.contains(one));
+        signs
     }
 
     /// Whoever sits here is leaving. What is locked stays.
@@ -258,6 +314,7 @@ impl Game {
             let pointer = vote.pointer.as_ref();
             if pointer.is_none_or(|pointer| !pointer.is_locked(seat)) {
                 vote.voters.retain(|voter| *voter != seat);
+                vote.hands.remove(&seat);
             }
         });
     }
@@ -281,17 +338,39 @@ impl Table<'_, '_> {
         // Hands raised since the nomination stay up, and the pointer counts them.
         // Starting again begins from nothing.
         self.game.hands.clear();
+        let counts = counts(self.content);
         let vote = self.open(nomination)?;
         if vote.pointer.is_some() {
             vote.voters.clear();
+            vote.hands.clear();
         }
+        vote.weights.clear();
+        vote.free.clear();
         vote.pointer = Some(Pointer {
             order,
             countdown_ms: if countdown { COUNTDOWN_MS } else { 0 },
             per_seat_ms: per_seat_ms.into(),
             run: Run::Running { since },
             locked: 0,
+            counts,
         });
+        Ok(())
+    }
+
+    /// Only before the pointer starts, so nobody has seen a hand.
+    pub(super) fn set_secret(&mut self, nomination: Uuid, secret: bool) -> Outcome {
+        let characters = self.content.characters.iter();
+        let offered = characters
+            .filter(|one| one.on_script)
+            .any(|one| one.has(|one| matches!(one, Trait::SecretVotes)));
+        if !offered {
+            return Err(Rejection::NoSuchTrait);
+        }
+        let vote = self.open(nomination)?;
+        if vote.pointer.is_some() {
+            return Err(Rejection::PointerRuns);
+        }
+        vote.secret = secret;
         Ok(())
     }
 
@@ -301,6 +380,9 @@ impl Table<'_, '_> {
             return Err(Rejection::NoPointer);
         }
         vote.voters.clear();
+        vote.hands.clear();
+        vote.weights.clear();
+        vote.free.clear();
         self.game.hands.clear();
         Ok(())
     }

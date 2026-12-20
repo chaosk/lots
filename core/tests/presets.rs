@@ -295,3 +295,50 @@ fn the_board_fills_in_the_rest() {
     );
     assert_eq!(both[4..6], [player(crows[0]), player(crows[1])]);
 }
+
+/// A face-up token that counts its seat as another team moves the seat from one
+/// team's list to the other (007, User Story 8).
+#[test]
+fn a_seat_counted_as_another_team_is_listed_with_it() {
+    let mut table = Table::by_day(5).traits();
+    let dealt = ["crow-a", "crow-b", "picker-a", "picker-b", "picker-c"];
+    for (number, character) in dealt.iter().enumerate() {
+        table.deal_to(&format!("P{}", number + 1), character);
+    }
+    let listed = |table: &Table, team: &str| -> Vec<Uuid> {
+        let blocks = json!([{ "players": { "team": team } }]);
+        let filled = filled(table, &blocks, &[]);
+        // One block each, so that a storyteller can still take anyone out.
+        filled
+            .into_iter()
+            .map(|one| match one {
+                Filled::Ready(Block::Players { seats }) if seats.len() == 1 => seats[0],
+                other => panic!("{other:?}"),
+            })
+            .collect()
+    };
+    let ids = |table: &Table, names: &[&str]| -> Vec<Uuid> {
+        names.iter().map(|name| table.id(name)).collect()
+    };
+    let (crows, pickers) = (ids(&table, &["P1", "P2"]), ids(&table, &["P3", "P4", "P5"]));
+    assert_eq!(listed(&table, "crow"), crows);
+
+    table.tell(lots_core::command::Command::AddReminder {
+        seat: table.id("P1"),
+        says: support::label("mask", "Wears the mask"),
+        cause: false,
+        duplicates: false,
+    });
+    assert_eq!(listed(&table, "crow"), ids(&table, &["P2"]));
+    let counted = ids(&table, &["P1", "P3", "P4", "P5"]);
+    assert_eq!(listed(&table, "picker"), counted);
+
+    // Upside down, it counts for nothing.
+    let reminder = table.seat("P1").reminders[0].id;
+    table.tell(lots_core::command::Command::TurnReminder {
+        reminder,
+        turned: true,
+    });
+    assert_eq!(listed(&table, "crow"), crows);
+    assert_eq!(listed(&table, "picker"), pickers);
+}

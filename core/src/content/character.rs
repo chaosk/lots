@@ -6,28 +6,8 @@ use serde_json::Value;
 
 use super::fields::{self, Fields, Problems};
 use super::presets::{self, Mention};
-use super::{Character, PairRule, Side, Team};
-
-/// The trait that lets the storyteller choose who gets which character.
-const CHOOSES_ASSIGNMENTS: &str = "distribute-roles";
-
-/// The trait of characters that nobody draws.
-const NEVER_DEALT: &str = "bag-disabled";
-/// The trait of characters that take another one's place in the final reveal. The
-/// reminder that does it is the first of its `remindersGlobal`.
-const REPLACES: (&str, &str) = ("reveal", "replace-character");
-/// The trait of characters whose player is shown the board at night.
-const SEES_BOARD: (&str, &str) = ("signal", "grimoire");
-/// The trait of characters that several players can have.
-const REPEATS: &str = "bag-duplicate";
-/// LOTS's own: while the mutator is in play, there are bluffs at any number of
-/// players.
-const GIVES_BLUFFS: &str = "gives-bluffs";
-/// The traits that let several players have the same character of one side.
-const LETS_REPEAT: [(&str, Side); 2] = [
-    ("good-duplicate", Side::Good),
-    ("evil-duplicate", Side::Evil),
-];
+use super::traits::{self, Read};
+use super::{Character, PairRule, Team};
 
 const KNOWN: [&str; 15] = [
     "id",
@@ -67,6 +47,9 @@ pub struct Entry {
 pub enum Unsupported {
     Field(String),
     Special(String),
+    /// An entry LOTS knows, with something wrong. Says what, and on which
+    /// character.
+    Wrong(String),
 }
 
 /// Reads a character. `id` was read already, because the two kinds of file are not
@@ -96,10 +79,14 @@ pub fn read(id: String, from: &Fields, teams: &[Team], problems: &mut Problems) 
     let global = from.texts("remindersGlobal", 20, 60, problems);
     let first_global = global.first().cloned();
     labels.extend(global);
-    // The same label twice means it can be used twice, which any label can.
-    let mut seen = Vec::new();
+    // The same label twice means there are two of that token.
+    let mut seen: Vec<String> = Vec::new();
+    let mut copies = std::collections::BTreeMap::new();
     labels.retain(|label| {
         let new = !seen.contains(label);
+        if !new {
+            *copies.entry(label.clone()).or_insert(1) += 1;
+        }
         seen.push(label.clone());
         new
     });
@@ -116,37 +103,19 @@ pub fn read(id: String, from: &Fields, teams: &[Team], problems: &mut Problems) 
             false
         }
     };
-    let (mut chooses_assignments, mut never_dealt, mut repeats) = (false, false, false);
-    let (mut sees_board, mut gives_bluffs) = (false, false);
-    let mut lets_repeat = Vec::new();
-    let mut replaces_with = None;
+    let mut found = Vec::new();
+    let called = name.as_deref().unwrap_or(&id);
     for (at, special) in from.list("special", 20, problems).iter().enumerate() {
         let path = format!("{}[{at}]", from.path("special"));
         let Some(special) = fields::fields(special, path, problems) else {
             continue;
         };
-        let kind = special.name("type", 50, problems);
-        match special.name("name", 50, problems) {
-            Some(name) if name == CHOOSES_ASSIGNMENTS => chooses_assignments = true,
-            Some(name) if name == NEVER_DEALT => never_dealt = true,
-            Some(name) if name == REPEATS => repeats = true,
-            Some(name) if name == GIVES_BLUFFS => gives_bluffs = true,
-            Some(name) if (kind.as_deref(), name.as_str()) == (Some(REPLACES.0), REPLACES.1) => {
-                replaces_with.clone_from(&first_global);
-            }
-            Some(name)
-                if (kind.as_deref(), name.as_str()) == (Some(SEES_BOARD.0), SEES_BOARD.1) =>
-            {
-                sees_board = true;
-            }
-            Some(name) => match LETS_REPEAT
-                .iter()
-                .find(|(trait_name, _)| *trait_name == name)
-            {
-                Some((_, side)) => lets_repeat.push(*side),
-                None => unsupported.push(Unsupported::Special(name)),
-            },
-            None => {}
+        let first_global = first_global.as_ref();
+        match traits::read(&special, called, &labels, first_global, teams, problems) {
+            Read::Trait(one) if !found.contains(&one) => found.push(one),
+            Read::Trait(_) | Read::Nothing => {}
+            Read::Unknown(name) => unsupported.push(Unsupported::Special(name)),
+            Read::Wrong(why) => unsupported.push(Unsupported::Wrong(why)),
         }
     }
     let pair_rules = pair_rules(&id, from, problems);
@@ -161,14 +130,9 @@ pub fn read(id: String, from: &Fields, teams: &[Team], problems: &mut Problems) 
             image,
             images,
             labels,
-            chooses_assignments,
-            gives_bluffs,
+            copies,
             changes_setup,
-            never_dealt,
-            replaces_with,
-            sees_board,
-            repeats,
-            lets_repeat,
+            traits: found,
             on_script: true,
             messages,
         },
@@ -254,6 +218,7 @@ pub fn describe<'a>(entries: impl Iterator<Item = &'a Entry>) -> Vec<String> {
                 Unsupported::Special(name) => {
                     format!("The special feature \"{name}\", on {count} {characters}")
                 }
+                Unsupported::Wrong(why) => format!("{why}."),
             }
         })
         .collect()

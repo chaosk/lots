@@ -40,6 +40,10 @@ pub use numbers::Numbers;
 pub use pictures::{Camera, PlateMarks, TellerCamera, TellerPlateMarks, has_pictures};
 pub use tray::{CallBack, Loudness, SoundSettings, VoiceActions, VoicePane, waiting};
 
+/// From this level of loudness, from 0 to 1, someone speaks. Quieter is the room
+/// around them.
+const SPEAKS: f64 = 0.15;
+
 /// What the server last said about this page's sound.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Placing {
@@ -81,6 +85,10 @@ struct Line {
     joined: RwSignal<Option<String>>,
     failures: StoredValue<u32>,
     speaking: RwSignal<BTreeSet<Uuid>>,
+    /// Who the voice server says speaks. It says so late, so it only counts for
+    /// those this page can't measure.
+    served: RwSignal<BTreeSet<Uuid>>,
+    /// How loud each person is as this page hears them, from 0 to 1.
     loud: RwSignal<BTreeMap<Uuid, f64>>,
     pictured: RwSignal<BTreeSet<Uuid>>,
     status: RwSignal<BTreeMap<Uuid, adapter::Status>>,
@@ -97,10 +105,28 @@ impl Line {
             joined: RwSignal::new(None),
             failures: StoredValue::new(0),
             speaking: RwSignal::new(BTreeSet::new()),
+            served: RwSignal::new(BTreeSet::new()),
             loud: RwSignal::new(BTreeMap::new()),
             pictured: RwSignal::new(BTreeSet::new()),
             status: RwSignal::new(BTreeMap::new()),
             counted: RwSignal::new(None),
+        }
+    }
+
+    /// Who speaks: whoever is loud enough as this page hears them, at once, and
+    /// whoever it can't measure as the voice server says. A level falls slowly,
+    /// so a short pause in speech isn't the end of it.
+    fn follow_speech(self) {
+        let speaking: BTreeSet<Uuid> = self.loud.with_untracked(|loud| {
+            let heard = loud.iter().filter(|(_, level)| **level >= SPEAKS);
+            let heard = heard.map(|(who, _)| *who);
+            let served = self.served.get_untracked().into_iter();
+            heard
+                .chain(served.filter(|who| !loud.contains_key(who)))
+                .collect()
+        });
+        if self.speaking.with_untracked(|now| *now != speaking) {
+            self.speaking.set(speaking);
         }
     }
 
@@ -115,6 +141,8 @@ impl Line {
         self.joined.set(None);
         self.going.set_value(false);
         self.speaking.update(BTreeSet::clear);
+        self.served.update(BTreeSet::clear);
+        self.loud.update(BTreeMap::clear);
         self.pictured.update(BTreeSet::clear);
         self.status.update(BTreeMap::clear);
         self.counted.set(None);
@@ -411,7 +439,8 @@ impl Voice {
             }
             Event::Speaking { conversation, who } => {
                 if let Some(line) = self.line(&conversation) {
-                    line.speaking.set(who.into_iter().collect());
+                    line.served.set(who.into_iter().collect());
+                    line.follow_speech();
                 }
             }
             Event::Loudness {
@@ -420,6 +449,7 @@ impl Voice {
             } => {
                 if let Some(line) = self.line(&conversation) {
                     line.loud.set(levels);
+                    line.follow_speech();
                 }
             }
             Event::Numbers {

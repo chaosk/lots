@@ -100,10 +100,6 @@ fn a_mistaken_traveller_goes_back_to_waiting_for_the_deal() {
     let before = table.seat("P1");
     table.tell(give(one, Some("pedlar")));
     assert!(table.board().assigned.is_empty());
-    assert_eq!(
-        table.rejected(give(one, Some("crow-a"))),
-        Rejection::NotDealt
-    );
     table.tell(give(one, None));
     assert_eq!(table.seat("P1"), before);
     table.tell(Command::Deal);

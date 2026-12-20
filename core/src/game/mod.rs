@@ -4,23 +4,27 @@ mod circle;
 mod day;
 mod live_vote;
 mod night;
+mod pointing;
 mod reveal;
 mod seats;
 mod setup;
 mod timer;
+mod traits;
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::command::{Command, Refusal, Rejection, Says, Warning};
-use crate::content::{Content, DeadVotes, Side};
+use crate::command::{Command, Refusal, Rejection, Says, Sign, Warning};
+use crate::content::{Character, Content, DeadVotes, Side};
 use crate::session::Around;
 
 pub(crate) use circle::clean_name;
-pub use live_vote::{PACE_MS, Pointer, Run};
-pub use seats::MOST_REMINDERS;
+pub use live_vote::{Counts, PACE_MS, Pointer, Run};
+pub use pointing::{POINTING_COUNTDOWN_MS, PointingVote};
+pub use seats::{MOST_REMINDERS, make_room};
+pub use traits::{TakenTurn, face_up, of, text, turns_taken};
 
 /// The most people a circle holds.
 pub const MOST_SEATS: usize = 20;
@@ -74,12 +78,22 @@ pub struct Game {
     /// Seats whose players have a hand up, apart from any vote.
     #[serde(default)]
     pub hands: Vec<Uuid>,
+    /// What those hands show, where it isn't only a hand. Only hands still up
+    /// count: see `signs_up`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub signs: BTreeMap<Uuid, Sign>,
     pub timer: Timer,
     pub reveal: Option<Reveal>,
     pub way_back: Option<WayBack>,
     /// What each storyteller holds, by their account.
     #[serde(default)]
     pub held: BTreeMap<Uuid, Held>,
+    /// Only one at a time, and never during a vote.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pointing: Option<PointingVote>,
+    /// Fixed results of pointing votes in this game.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pointed: Vec<PointingVote>,
 }
 
 /// A character a storyteller has in play themselves, as some abilities allow, and
@@ -138,6 +152,9 @@ pub struct Seat {
     /// What only storytellers see yet.
     pub unannounced: Option<Change>,
     pub final_vote_spent: bool,
+    /// It was spent in a secret vote, so only storytellers and the player know.
+    #[serde(default)]
+    pub spent_in_secret: bool,
     // Sessions saved before the rename called them markers.
     #[serde(alias = "markers")]
     pub reminders: Vec<Reminder>,
@@ -148,6 +165,7 @@ impl Seat {
     pub(crate) fn come_back(&mut self) {
         if !self.dead {
             self.final_vote_spent = false;
+            self.spent_in_secret = false;
         }
     }
 
@@ -163,6 +181,7 @@ impl Seat {
             dead: false,
             unannounced: None,
             final_vote_spent: false,
+            spent_in_secret: false,
             reminders: Vec::new(),
         }
     }
@@ -185,6 +204,13 @@ pub struct Reminder {
     /// It says why they died, and goes once that is announced.
     #[serde(default)]
     pub cause: bool,
+    /// When it was placed, as a count: later ones are higher.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub placed: u64,
+}
+
+fn is_zero(number: &u64) -> bool {
+    *number == 0
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -209,6 +235,23 @@ pub struct Nomination {
     /// Once the pointer has started.
     #[serde(default)]
     pub pointer: Option<Pointer>,
+    /// Only storytellers, and those who see the board, see its hands and count.
+    #[serde(default)]
+    pub secret: bool,
+    /// What a voter's hand counted for, other than once. Fixed as the pointer
+    /// left them, so that tokens moved later don't change it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub weights: BTreeMap<Uuid, i32>,
+    /// How many hands dead players whose own notes allow more raised, one or more.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub hands: BTreeMap<Uuid, u8>,
+    /// Voters whose final vote this didn't spend.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub free: Vec<Uuid>,
+    /// Set as the vote opens: only the dead and whoever holds a dead-only
+    /// character vote, and nobody spends a final vote.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub only_dead: bool,
 }
 
 /// Where the number of votes that a nomination needs comes from.
@@ -222,6 +265,8 @@ pub enum Aim {
     Highest,
     /// The storyteller.
     Chosen,
+    /// No number: the storyteller decides from the count.
+    None,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -299,10 +344,13 @@ impl Game {
             nominations: Vec::new(),
             marked: None,
             hands: Vec::new(),
+            signs: BTreeMap::new(),
             timer: Timer::Stopped,
             reveal: None,
             way_back: None,
             held: BTreeMap::new(),
+            pointing: None,
+            pointed: Vec::new(),
         }
     }
 
@@ -364,6 +412,7 @@ impl Game {
         table.carry_out(command)?;
         table.number_seats();
         table.follow_the_open_vote();
+        table.fit_bluffs();
         let Table {
             game, mut warnings, ..
         } = table;
@@ -499,7 +548,7 @@ impl Game {
         mut in_play: impl Iterator<Item = &'a String>,
     ) -> u32 {
         let usual = content.size(self.players()).map_or(0, |size| size.bluffs);
-        let given = in_play.any(|id| content.character(id).is_some_and(|one| one.gives_bluffs));
+        let given = in_play.any(|id| content.character(id).is_some_and(Character::gives_bluffs));
         if given {
             usual.max(content.most_bluffs())
         } else {
@@ -512,7 +561,7 @@ impl Game {
         self.mutators
             .iter()
             .filter_map(|id| content.character(id))
-            .any(|character| character.chooses_assignments)
+            .any(|character| character.chooses_assignments())
     }
 
     fn day(&self) -> Result<u32, Rejection> {
@@ -574,6 +623,7 @@ impl Table<'_, '_> {
                 self.assign_character(*seat, character.as_deref())
             }
             Deal => self.deal(),
+            SendCharacters => self.send_characters(),
             SetBluffs { characters } => self.set_bluffs(characters),
 
             // Anything else is a storyteller, as the session has checked.
@@ -589,7 +639,8 @@ impl Table<'_, '_> {
                 if self.content.votes.dead != DeadVotes::Once {
                     return Err(Rejection::NotAllowed);
                 }
-                self.seat(*seat)?.final_vote_spent = *spent;
+                let found = self.seat(*seat)?;
+                (found.final_vote_spent, found.spent_in_secret) = (*spent, false);
                 // Without a vote, a hand that hasn't counted yet goes down.
                 if *spent {
                     let open = self.game.nominations.iter_mut();
@@ -610,10 +661,18 @@ impl Table<'_, '_> {
             Unmark { seat } => self.unmark(*seat),
             Announce { seat } => self.announce(*seat),
 
-            AddReminder { seat, says, .. } if !self.is_seat(*seat) => {
-                self.add_held_reminder(*seat, says)
-            }
-            AddReminder { seat, says, cause } => self.add_reminder(*seat, says, *cause),
+            AddReminder {
+                seat,
+                says,
+                duplicates,
+                ..
+            } if !self.is_seat(*seat) => self.add_held_reminder(*seat, says, *duplicates),
+            AddReminder {
+                seat,
+                says,
+                cause,
+                duplicates,
+            } => self.add_reminder(*seat, says, *cause, *duplicates),
             TurnReminder { reminder, turned } => {
                 self.reminder(*reminder)?.turned = *turned;
                 Ok(())
@@ -626,6 +685,7 @@ impl Table<'_, '_> {
 
             Nominate { nominator, nominee } => self.nominate(*nominator, *nominee),
             SetNeeded { nomination, votes } => self.set_needed(*nomination, *votes),
+            SetSecret { nomination, secret } => self.set_secret(*nomination, *secret),
             CloseVote { nomination } => self.close_vote(*nomination),
             Mark { nomination } => self.mark_nominee(*nomination),
             RemoveMark => self.remove_mark(),
@@ -638,6 +698,11 @@ impl Table<'_, '_> {
             PausePointer { nomination } => self.pause_pointer(*nomination),
             ResumePointer { nomination } => self.resume_pointer(*nomination),
             ResetPointer { nomination } => self.reset_pointer(*nomination),
+
+            StartPointing { character } => self.start_pointing(character),
+            GiveFinalVotesBack { character } => self.give_final_votes_back(character),
+            FreezePointing => self.freeze_pointing(),
+            EndPointing => self.stop_pointing(),
 
             StartTimer { seconds } => self.start_timer(*seconds),
             PauseTimer => self.pause_timer(),

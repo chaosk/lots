@@ -109,6 +109,7 @@ fn what_says_why_goes_once_the_death_is_settled() {
         seat,
         says: custom(text),
         cause,
+        duplicates: false,
     };
     for name in ["P3", "P4"] {
         table.mark(name);
