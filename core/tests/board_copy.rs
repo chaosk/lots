@@ -107,8 +107,14 @@ fn only_characters_for_seats_go_on_seats() {
     let mut copy = Copy::of(&table);
     let p1 = table.id("P1");
     let refused = |copy: &mut Copy, id| copy.change(&character(p1, Some(id)));
-    assert_eq!(refused(&mut copy, "drought"), Err(Rejection::WrongKindOfCharacter));
-    assert_eq!(refused(&mut copy, "nobody"), Err(Rejection::NoSuchCharacter));
+    assert_eq!(
+        refused(&mut copy, "drought"),
+        Err(Rejection::WrongKindOfCharacter)
+    );
+    assert_eq!(
+        refused(&mut copy, "nobody"),
+        Err(Rejection::NoSuchCharacter)
+    );
     let unknown = character(Uuid::from_u128(9), None);
     assert_eq!(copy.change(&unknown), Err(Rejection::NoSuchSeat));
 }
@@ -138,11 +144,17 @@ fn reminders_in_a_copy_keep_the_boards_limits() {
     let [p1, p2] = ["P1", "P2"].map(|seat| table.id(seat));
     let add = |copy: &mut Copy, says| copy.change(&reminder(p1, says, false));
     assert_eq!(add(&mut copy, custom(" ")), Err(Rejection::BadText));
-    assert_eq!(add(&mut copy, label("crow-a", "Ripe")), Err(Rejection::NoSuchLabel));
+    assert_eq!(
+        add(&mut copy, label("crow-a", "Ripe")),
+        Err(Rejection::NoSuchLabel)
+    );
     for _ in 0..30 {
         add(&mut copy, custom("Hm")).unwrap();
     }
-    assert_eq!(add(&mut copy, custom("Hm")), Err(Rejection::TooManyReminders));
+    assert_eq!(
+        add(&mut copy, custom("Hm")),
+        Err(Rejection::TooManyReminders)
+    );
 
     // A character's token that the pack lists once moves, unless both are wanted.
     let pecked = label("crow-a", "Pecked");
@@ -160,14 +172,21 @@ fn reminders_in_a_copy_keep_the_boards_limits() {
         reminder,
         text: text.into(),
     };
-    assert_eq!(copy.change(&rewrite(token, "No")), Err(Rejection::NotYourWords));
+    assert_eq!(
+        copy.change(&rewrite(token, "No")),
+        Err(Rejection::NotYourWords)
+    );
     let words = copy.seat(p1).reminders[0].id;
     copy.change(&rewrite(words, " Better ")).unwrap();
     assert_eq!(copy.seat(p1).reminders[0].says, custom("Better"));
     let gone = Uuid::from_u128(9);
-    assert_eq!(copy.change(&rewrite(gone, "No")), Err(Rejection::NoSuchReminder));
+    assert_eq!(
+        copy.change(&rewrite(gone, "No")),
+        Err(Rejection::NoSuchReminder)
+    );
 
-    copy.change(&Command::RemoveReminder { reminder: words }).unwrap();
+    copy.change(&Command::RemoveReminder { reminder: words })
+        .unwrap();
     assert_eq!(copy.seat(p1).reminders.len(), 29);
     let remove = Command::RemoveReminder { reminder: words };
     assert_eq!(copy.change(&remove), Err(Rejection::NoSuchReminder));

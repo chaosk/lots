@@ -2,8 +2,8 @@
 
 use uuid::Uuid;
 
-use super::{Before, MOST_SEATS, Outcome, Phase, Table};
 use super::Seat;
+use super::{Before, MOST_SEATS, Outcome, Phase, Table};
 use crate::command::{Rejection, Warning};
 use crate::content::{Content, Side, TeamKind, Time, Trait};
 
