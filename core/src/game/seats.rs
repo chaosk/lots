@@ -55,6 +55,13 @@ impl Seat {
         self.reminders.retain(|reminder| !reminder.cause);
         self.unannounced.take()
     }
+
+    /// Dies or comes back now, as by day.
+    pub(super) fn change_now(&mut self, change: Change) {
+        self.dead = change == Change::Death;
+        self.settle();
+        self.come_back();
+    }
 }
 
 impl Table<'_, '_> {
@@ -77,9 +84,7 @@ impl Table<'_, '_> {
         if at_night {
             seat.unannounced = Some(change);
         } else {
-            seat.dead = becomes_dead;
-            seat.settle();
-            seat.come_back();
+            seat.change_now(change);
         }
         Ok(())
     }

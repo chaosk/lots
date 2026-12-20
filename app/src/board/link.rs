@@ -591,11 +591,17 @@ impl Link {
 
     pub fn send(self, command: Command) {
         if self.is_copy {
+            let mut refused = None;
             self.seen.update(|seen| {
                 if let Some(seen) = seen {
-                    super::copy::change(Arc::make_mut(&mut seen.board), self.content, command);
+                    let board = Arc::make_mut(&mut seen.board);
+                    refused = super::copy::change(board, self.content, &command).err();
                 }
             });
+            self.refused.set(refused.clone());
+            if refused.is_some() {
+                self.refusals.update(|count| *count += 1);
+            }
             return;
         }
         self.insist(command, Vec::new());

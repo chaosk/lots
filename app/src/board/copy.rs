@@ -10,10 +10,9 @@ use leptos::prelude::*;
 use leptos::web_sys::Element;
 use lots_types::sessions::command::{Command, Says};
 use lots_types::sessions::content::{Content, TeamKind};
-use lots_types::sessions::game::{MOST_REMINDERS, Phase, Reminder, Seat, make_room};
+use lots_types::sessions::game::{Phase, Reminder, Seat, change_copy};
 use lots_types::sessions::messages::BoardCopy;
 use lots_types::sessions::view::Board;
-use uuid::Uuid;
 use wasm_bindgen::JsCast;
 
 use super::art::{Icon, Small};
@@ -79,65 +78,18 @@ fn is_traveller(content: &Content, character: Option<&String>) -> bool {
     team.is_some_and(|team| team.kind == TeamKind::Traveller)
 }
 
-/// Does to a copy what the server does to the board.
-pub fn change(board: &mut Board, content: RwSignal<Option<Arc<Content>>>, command: Command) {
-    let content = content.get_untracked();
-    let mut with = |id: Uuid, change: &dyn Fn(&mut Seat)| {
-        if let Some(seat) = board.seats.iter_mut().find(|seat| seat.id == id) {
-            change(seat);
-        }
+/// Does to a copy what the server does to the board, by the same rules, or says
+/// why not.
+pub fn change(
+    board: &mut Board,
+    content: RwSignal<Option<Arc<Content>>>,
+    command: &Command,
+) -> Result<(), String> {
+    let Some(content) = content.get_untracked() else {
+        return Ok(());
     };
-    match command {
-        Command::SetCharacter { seat, character } => with(seat, &|seat| {
-            let Some(content) = &content else {
-                return;
-            };
-            seat.traveller = is_traveller(content, character.as_ref());
-            seat.alignment = character.as_ref().and_then(|id| content.side_of(id));
-            seat.character.clone_from(&character);
-        }),
-        Command::SetAlignment { seat, alignment } => with(seat, &|seat| seat.alignment = alignment),
-        Command::MarkDeath { seat } => with(seat, &|seat| seat.dead = true),
-        Command::MarkReturn { seat } => with(seat, &|seat| {
-            (seat.dead, seat.final_vote_spent) = (false, false);
-        }),
-        Command::SetFinalVote { seat, spent } => with(seat, &|seat| seat.final_vote_spent = spent),
-        Command::AddReminder {
-            seat,
-            says,
-            duplicates,
-            ..
-        } => {
-            let Some(content) = &content else {
-                return;
-            };
-            let full = board.seats.iter().find(|one| one.id == seat);
-            if full.is_none_or(|one| one.reminders.len() >= MOST_REMINDERS) {
-                return;
-            }
-            let places = board.seats.iter_mut().map(|one| &mut one.reminders);
-            let placed = make_room(content, places.collect(), &says, duplicates);
-            if let Some(seat) = board.seats.iter_mut().find(|one| one.id == seat) {
-                seat.reminders.push(Reminder {
-                    placed,
-                    ..reminder(says)
-                });
-            }
-        }
-        Command::RewriteReminder { reminder, text } => {
-            let mut reminders = board.seats.iter_mut().flat_map(|seat| &mut seat.reminders);
-            if let Some(found) = reminders.find(|one| one.id == reminder) {
-                found.says = Says::Custom { text };
-            }
-        }
-        Command::RemoveReminder { reminder } => {
-            for seat in &mut board.seats {
-                seat.reminders.retain(|one| one.id != reminder);
-            }
-        }
-        // Nothing else can be pressed in a copy.
-        _ => {}
-    }
+    let changed = change_copy(&mut board.seats, &content, command, &mut new_id);
+    changed.map_err(|rejection| rejection.to_string())
 }
 
 /// The circle, and what opens from it.

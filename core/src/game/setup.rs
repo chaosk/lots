@@ -3,8 +3,33 @@
 use uuid::Uuid;
 
 use super::{Before, MOST_SEATS, Outcome, Phase, Table};
+use super::Seat;
 use crate::command::{Rejection, Warning};
-use crate::content::{Side, TeamKind, Time, Trait};
+use crate::content::{Content, Side, TeamKind, Time, Trait};
+
+/// Whether a character makes its seat a traveller's, or why it can't be on a seat.
+/// None makes it an ordinary one.
+pub(super) fn seat_kind(content: &Content, character: Option<&str>) -> Result<bool, Rejection> {
+    match character.map(|character| content.kind_of(character)) {
+        None | Some(Some(TeamKind::Player)) => Ok(false),
+        Some(Some(TeamKind::Traveller)) => Ok(true),
+        Some(Some(TeamKind::Mutator)) => Err(Rejection::WrongKindOfCharacter),
+        Some(None) => Err(Rejection::NoSuchCharacter),
+    }
+}
+
+impl Seat {
+    /// Takes a character. Whoever becomes an evil character is evil, until the
+    /// storyteller says otherwise; without one, they stay on their side.
+    pub(super) fn take(&mut self, content: &Content, character: Option<&str>, traveller: bool) {
+        let turns = self.traveller != traveller;
+        self.traveller = traveller;
+        self.character = character.map(str::to_string);
+        if turns || character.is_some() {
+            self.alignment = character.and_then(|character| content.side_of(character));
+        }
+    }
+}
 
 fn count(characters: &[String], character: &str) -> usize {
     characters.iter().filter(|one| *one == character).count()
@@ -199,15 +224,10 @@ impl Table<'_, '_> {
     /// none, makes it an ordinary one. Until the first night, ordinary characters only
     /// come from assigning them.
     pub(super) fn set_character(&mut self, seat: Uuid, character: Option<&str>) -> Outcome {
-        let traveller = match character.map(|character| self.content.kind_of(character)) {
-            None | Some(Some(TeamKind::Player)) => false,
-            Some(Some(TeamKind::Traveller)) => true,
-            Some(Some(TeamKind::Mutator)) => return Err(Rejection::WrongKindOfCharacter),
-            Some(None) => return Err(Rejection::NoSuchCharacter),
-        };
+        let traveller = seat_kind(self.content, character)?;
         let voting = self.game.open_vote().is_some();
         let in_setup = self.game.phase == Phase::Setup;
-        let side = character.and_then(|character| self.content.side_of(character));
+        let content = self.content;
         // Unless the storyteller chooses who gets which, as assigning would.
         let chooses = self.game.may_assign(self.content);
         let found = self.seat(seat)?;
@@ -221,13 +241,7 @@ impl Table<'_, '_> {
         }
         // After assigning, the storyteller can still change them. Players keep
         // what they were shown.
-        found.traveller = traveller;
-        found.character = character.map(str::to_string);
-        if turns || character.is_some() {
-            // Whoever becomes an evil character is evil, until the storyteller
-            // says otherwise.
-            found.alignment = side;
-        }
+        found.take(content, character, traveller);
         // Someone who joined late: this is the character they start with. Before
         // the game, with chosen assignments, it is dealt when it is sent out.
         if !traveller && !dealt && !(in_setup && chooses) {
