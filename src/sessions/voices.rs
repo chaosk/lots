@@ -11,6 +11,9 @@ use tokio::sync::watch;
 use uuid::Uuid;
 
 use super::live::Window;
+use hmac::{Hmac, KeyInit, Mac};
+use sha2::Sha256;
+
 use crate::serve::Web;
 use crate::voice::{Conversation, Line, PASS_SECONDS, Person, Report, Voice, Wanted};
 
@@ -18,8 +21,9 @@ pub struct Voices {
     web: Web,
     voice: Voice,
     line: Line,
+    session: Uuid,
     /// What conversations are called at the voice server. Each has a name that
-    /// nobody could guess, and never gets it again.
+    /// nobody could guess, and which any server that runs the session gives it.
     names: BTreeMap<Room, Name>,
     /// Goes up with everything that a page says.
     count: u64,
@@ -77,13 +81,38 @@ impl Place {
     }
 }
 
+/// What a conversation is called at the voice server: the same on every server,
+/// and nothing that can be guessed without the secret. Day and night chats each
+/// have an ID of their own.
+fn name_of(web: &Web, session: Uuid, room: Room) -> String {
+    let room = match room {
+        Room::Circle => "circle".to_string(),
+        Room::Place(id) => format!("place {id}"),
+        Room::Night(id) => format!("night {id}"),
+    };
+    let secret = web
+        .config
+        .voice
+        .as_ref()
+        .map(|voice| voice.secret.as_bytes());
+    let mut mac = Hmac::<Sha256>::new_from_slice(secret.unwrap_or(b"lots"))
+        .expect("HMAC takes a key of any length");
+    mac.update(format!("lots conversation {session} {room}").as_bytes());
+    let made = mac.finalize().into_bytes();
+    made[..16]
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
 impl Voices {
-    pub fn new(web: &Web) -> Option<Self> {
+    pub fn new(web: &Web, session: Uuid) -> Option<Self> {
         let voice = web.voice.clone()?;
         Some(Self {
             line: Line::new(voice.clone(), web.clock.clone()),
             web: web.clone(),
             voice,
+            session,
             names: BTreeMap::new(),
             count: 0,
             passes: BTreeMap::new(),
@@ -168,7 +197,7 @@ impl Voices {
         self.names.retain(|room, _| rooms.contains_key(room));
         for room in rooms.keys() {
             self.names.entry(*room).or_insert_with(|| Name {
-                name: Uuid::new_v4().simple().to_string(),
+                name: name_of(&self.web, self.session, *room),
                 again: 0,
             });
         }

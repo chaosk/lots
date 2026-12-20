@@ -146,3 +146,8 @@ Character pictures come from the addresses in people's scripts, so browsers load
 - **Logs**: `docker compose logs app`. They leave out email addresses and sign-in codes.
 - **Another database**: LOTS connects to PostgreSQL without encryption, so keep both on the same
   private network.
+- **More than one LOTS server**: they can share one database. Send everything under
+  `/api/sessions/<id>/` for the same session to the same server, for example by hashing that part
+  of the address at your load balancer. Chat, name changes and sign-outs reach every server, and
+  if a server stops, another counts its sessions down. Two servers that run the same session at
+  once keep making its boards reconnect.
