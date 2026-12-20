@@ -93,8 +93,10 @@ export default defineConfig({
           args: [
             "--use-fake-device-for-media-stream",
             "--use-fake-ui-for-media-stream",
-            // Sound goes on without the computer's own, which may be asleep.
-            "--disable-audio-output",
+            // Sound goes on without the computer's own, which may be asleep. On
+            // Linux, Chromium's stand-in fails once someone is in two
+            // conversations, so there it needs a sound server, as CI has.
+            ...(process.platform === "linux" ? [] : ["--disable-audio-output"]),
             "--mute-audio",
           ],
         },

@@ -124,8 +124,8 @@ jobs:
             npx playwright install --with-deps chromium firefox
           fi
       # The tests measure the layout, with a font close to most people's.
-      # Sound needs somewhere to go, and a runner has no sound card, so it is
-      # given one that plays nothing.
+      # The voice tests' sound needs somewhere to go, and a runner has no
+      # sound card, so it is given one that plays nothing.
       - name: Font and sound
         run: |
           sudo apt-get install -y --no-install-recommends fonts-inter pulseaudio
