@@ -2,7 +2,9 @@
 
 use std::time::Duration;
 
-use diesel_async::pooled_connection::{AsyncDieselConnectionManager, ManagerConfig};
+use diesel_async::pooled_connection::{
+    AsyncDieselConnectionManager, ManagerConfig, RecyclingMethod,
+};
 use diesel_async::{AsyncConnection, SimpleAsyncConnection};
 use diesel_migrations::{EmbeddedMigrations, MigrationHarness, embed_migrations};
 
@@ -24,6 +26,9 @@ pub async fn pool(url: &str, schema: Option<&str>, size: usize) -> Result<Db> {
     migrate(connect(url, schema.as_deref()).await.map_err(unopened)?).await?;
 
     let mut config = ManagerConfig::<Connection>::default();
+    // Without a test query each time: a connection that broke fails on its first
+    // use, and the pool drops it then.
+    config.recycling_method = RecyclingMethod::Fast;
     config.custom_setup = Box::new(move |url| {
         let (url, schema) = (url.to_string(), schema.clone());
         Box::pin(async move { connect(&url, schema.as_deref()).await })

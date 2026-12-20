@@ -963,11 +963,7 @@ impl Live<'_> {
         let viewer = window.viewer;
         let command_id = asked.command_id;
         let answer = match self.try_out(viewer, asked).await {
-            Ok(Some(answer)) => answer,
-            Ok(None) => {
-                self.close_windows(|one| one.device == viewer.device);
-                return Ok(());
-            }
+            Ok(answer) => answer,
             Err(unsaved) => return Err(unsaved.stopped()),
         };
         // The change comes before its answer.
@@ -990,27 +986,21 @@ impl Live<'_> {
         Ok(())
     }
 
-    /// Does what was asked and saves it. `None` if their device was
-    /// signed out.
+    /// Does what was asked and saves it. A device that was signed out is closed
+    /// when the database says so, and the regular look catches whatever expired,
+    /// so commands don't ask again.
     async fn try_out(
         &mut self,
         viewer: Viewer,
         asked: Asked,
-    ) -> std::result::Result<Option<Answer>, Unsaved> {
+    ) -> std::result::Result<Answer, Unsaved> {
         let now = self.web.clock.now();
-        let good = {
-            let mut conn = self.web.db.get().await.map_err(Error::from)?;
-            devices::still_good(&mut conn, &[viewer.device], now).await?
-        };
-        if good.is_empty() {
-            return Ok(None);
-        }
         let saved = &self.saved;
         if saved.session.part_of(viewer.account).is_none() {
-            return Ok(Some(Answer::Refused(Rejection::NotAllowed.into())));
+            return Ok(Answer::Refused(Rejection::NotAllowed.into()));
         }
         if saved.recent.contains(&asked.command_id) {
-            return Ok(Some(Answer::Accepted));
+            return Ok(Answer::Accepted);
         }
         let changed = saved.session.handle(
             &saved.content,
@@ -1025,7 +1015,7 @@ impl Live<'_> {
         );
         let session = match changed {
             Ok(session) => session,
-            Err(refusal) => return Ok(Some(Answer::Refused(refusal))),
+            Err(refusal) => return Ok(Answer::Refused(refusal)),
         };
         let ends_night = Voices::ends_night(&saved.session, &session);
         let mut recent = saved.recent.clone();
@@ -1038,7 +1028,7 @@ impl Live<'_> {
         if ends_night && let Some(voices) = &self.voices {
             voices.close_nights().await;
         }
-        Ok(Some(Answer::Accepted))
+        Ok(Answer::Accepted)
     }
 }
 
