@@ -61,6 +61,8 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 24
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ env.RUST_VERSION }}
@@ -71,12 +73,29 @@ jobs:
       - run: ci/cargo-leptos.sh
       - run: ./scripts/voice
       - run: cargo leptos build
-      - name: Playwright
+      - name: Test packages
+        working-directory: e2e
+        run: npm ci --no-audit --no-fund
+      # The browsers are kept between runs, for the Playwright of the lockfile.
+      # Their system libraries come from apt each time, without rebuilding the
+      # manual page index, which is most of apt's wait.
+      - id: browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('e2e/package-lock.json') }}
+      - name: Browsers
         working-directory: e2e
         run: |
-          npm ci --no-audit --no-fund
-          npx playwright install --with-deps chromium firefox webkit
-          npx playwright test
+          sudo rm -f /var/lib/man-db/auto-update
+          if [[ "${{ steps.browsers.outputs.cache-hit }}" == true ]]; then
+            npx playwright install-deps chromium firefox webkit
+          else
+            npx playwright install --with-deps chromium firefox webkit
+          fi
+      - name: Playwright
+        working-directory: e2e
+        run: npx playwright test
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
