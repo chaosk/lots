@@ -1,6 +1,7 @@
 //! A game and how commands change it.
 
 mod circle;
+mod copy;
 mod day;
 mod live_vote;
 mod night;
@@ -21,6 +22,7 @@ use crate::content::{Character, Content, DeadVotes, Side};
 use crate::session::Around;
 
 pub(crate) use circle::clean_name;
+pub use copy::change_copy;
 pub use live_vote::{Counts, PACE_MS, Pointer, Run};
 pub use pointing::{POINTING_COUNTDOWN_MS, PointingVote};
 pub use seats::{MOST_REMINDERS, make_room};
