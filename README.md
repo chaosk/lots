@@ -80,7 +80,8 @@ Playwright does, such as `./scripts/check tests/voting.spec.ts --project=desktop
 
 ## Continuous integration and releases
 
-Every push runs the Rust tests, the lints and the browser tests on GitHub Actions. It also builds a
+Every push runs the Rust tests, the lints, a check of the dependencies with `cargo deny` (see
+[`deny.toml`](deny.toml)) and the browser tests on GitHub Actions. It also builds a
 static Linux program and pushes an image to `ghcr.io/chaosk/lots`, tagged with the commit.
 
 To release, raise the version in the root `Cargo.toml` in a pull request labelled `release`.

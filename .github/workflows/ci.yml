@@ -50,6 +50,17 @@ jobs:
       # The workspace build sees the pages as the server does; the browser's are another build.
       - run: cargo clippy --locked -p lots-app --features hydrate -- -D warnings
 
+  deny:
+    name: Deny
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+        with:
+          tool: cargo-deny@0.20.2
+      # Advisories, licenses, banned and duplicate crates, and sources, per deny.toml.
+      - run: cargo deny --locked check
+
   # The browser tests share one build, which LOTS serves to them.
   site:
     name: Test build
@@ -214,7 +225,7 @@ jobs:
 
   release:
     name: Image and release
-    needs: [test, lint, browser, binary]
+    needs: [test, lint, deny, browser, binary]
     runs-on: ubuntu-latest
     permissions:
       # Write, so a tag can publish its GitHub release.
