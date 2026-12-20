@@ -25,6 +25,11 @@ allow = [
   "Zlib",
 ]
 confidence-threshold = 0.9
+# Mozilla's root certificates, as data. The license is permissive, and only
+# this crate needs it.
+exceptions = [
+  { crate = "webpki-root-certs", allow = ["CDLA-Permissive-2.0"] },
+]
 
 [licenses.private]
 # LOTS's own crates are publish = false.
