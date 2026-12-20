@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use jiff::{SignedDuration, Timestamp};
 use lots_core::session::Session;
 use lots_core::talk::{Room, Sends};
 use lots_types::sessions::{Entry, Told, VoiceSaid, VoiceState};
@@ -11,7 +12,7 @@ use uuid::Uuid;
 
 use super::live::Window;
 use crate::serve::Web;
-use crate::voice::{Conversation, Line, Person, Report, Voice, Wanted};
+use crate::voice::{Conversation, Line, PASS_SECONDS, Person, Report, Voice, Wanted};
 
 pub struct Voices {
     web: Web,
@@ -22,6 +23,9 @@ pub struct Voices {
     names: BTreeMap<Room, Name>,
     /// Goes up with everything that a page says.
     count: u64,
+    /// The passes that could still be used: when the last one for each
+    /// conversation and person was made.
+    passes: BTreeMap<String, BTreeMap<Uuid, Timestamp>>,
 }
 
 struct Name {
@@ -82,6 +86,7 @@ impl Voices {
             voice,
             names: BTreeMap::new(),
             count: 0,
+            passes: BTreeMap::new(),
         })
     }
 
@@ -169,6 +174,8 @@ impl Voices {
         }
 
         let report = self.line.report();
+        let now = self.web.clock.now();
+        let mut made = Vec::new();
         for (id, window) in windows.iter_mut() {
             if window.voice.wanted.is_none() {
                 continue;
@@ -208,20 +215,29 @@ impl Voices {
                 visits.any(|visit| visit.name == *name && before.contains(visit))
             };
             window.voice.arrived.retain(|name, _| stays(name));
-            let entry = |visit: &Visit| self.entry(visit, who);
+            let mut entry = |visit: &Visit, who: Uuid| {
+                made.push((visit.name.clone(), who));
+                self.entry(visit, who, now)
+            };
             let told = Told::Voice {
                 state: place.state,
-                here: place.here.as_ref().map(entry),
-                aside: place.aside.as_ref().map(entry),
-                watch: place
-                    .watch
-                    .as_ref()
-                    .map(|visit| self.entry(visit, watcher(who))),
+                here: place.here.as_ref().map(|visit| entry(visit, who)),
+                aside: place.aside.as_ref().map(|visit| entry(visit, who)),
+                watch: place.watch.as_ref().map(|visit| entry(visit, watcher(who))),
             };
             if window.tell(&told) {
                 window.voice.told = Some(place);
             }
         }
+
+        for (name, who) in made {
+            self.passes.entry(name).or_default().insert(who, now);
+        }
+        let used_until = now - SignedDuration::from_secs(PASS_SECONDS);
+        for passes in self.passes.values_mut() {
+            passes.retain(|_, made| *made >= used_until);
+        }
+        self.passes.retain(|_, passes| !passes.is_empty());
 
         let conversations = rooms.into_iter().filter_map(|(room, people)| {
             let name = self.names.get(&room)?;
@@ -250,6 +266,7 @@ impl Voices {
                 .keys()
                 .flat_map(|who| [*who, watcher(*who)])
                 .collect(),
+            passes: self.passes.clone(),
         });
     }
 
@@ -299,8 +316,7 @@ impl Voices {
         (stays || report.open.get(&name.name) == Some(&name.again)).then_some(visit)
     }
 
-    fn entry(&self, visit: &Visit, who: Uuid) -> Entry {
-        let now = self.web.clock.now();
+    fn entry(&self, visit: &Visit, who: Uuid, now: Timestamp) -> Entry {
         Entry {
             conversation: visit.name.clone(),
             url: self.voice.url(),

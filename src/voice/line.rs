@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
+use jiff::Timestamp;
 use lots_core::talk::Sends;
 use tokio::sync::watch;
 use tokio::time::{Instant, sleep_until, timeout};
@@ -31,6 +32,10 @@ pub struct Wanted {
     pub conversations: BTreeMap<String, Conversation>,
     /// Everyone in the session. Others are taken out at once.
     pub known: BTreeSet<Uuid>,
+    /// Who was given passes to each, and when the last of them was made, while
+    /// they still work. Whoever doesn't belong there any more loses them, even if
+    /// they were never there.
+    pub passes: BTreeMap<String, BTreeMap<Uuid, Timestamp>>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -110,6 +115,8 @@ struct Told {
 struct Open {
     again: u32,
     people: BTreeMap<Uuid, There>,
+    /// Passes made up to then no longer work.
+    taken_back: BTreeMap<Uuid, Timestamp>,
 }
 
 struct There {
@@ -118,6 +125,8 @@ struct There {
     arrived: Option<u64>,
     /// When they have to be gone, once they belong elsewhere.
     until: Option<Instant>,
+    /// When the last pass they were given was made, if it is known.
+    pass: Option<Timestamp>,
 }
 
 async fn work(
@@ -221,6 +230,7 @@ impl Told {
             let Some(goal) = wanted.conversations.get(name) else {
                 continue;
             };
+            open.remember(wanted, name, None);
             open.stop(voice, clock, wanted, name, goal, &mut outcome)
                 .await;
         }
@@ -232,6 +242,9 @@ impl Told {
             {
                 let open = self.conversations.entry(name.clone()).or_default();
                 open.again = goal.again;
+                // Old passes work again. Whoever has one and doesn't belong there is
+                // taken out once they could have left by themselves.
+                open.remember(wanted, name, Some(Instant::now() + LEAVE_WITHIN));
             }
             if let Some(open) = self.conversations.get_mut(name) {
                 open.let_speak(voice, name, goal, &mut outcome).await;
@@ -242,6 +255,26 @@ impl Told {
 }
 
 impl Open {
+    /// Counts in everyone who was given a pass here that still works, so that
+    /// it can be taken back.
+    fn remember(&mut self, wanted: &Wanted, name: &str, until: Option<Instant>) {
+        let passes = wanted.passes.get(name);
+        self.taken_back
+            .retain(|who, _| passes.is_some_and(|passes| passes.contains_key(who)));
+        for (who, made) in passes.into_iter().flatten() {
+            if self.taken_back.get(who).is_some_and(|back| back >= made) {
+                continue;
+            }
+            let there = self.people.entry(*who).or_insert(There {
+                sends: Sends::default(),
+                arrived: None,
+                until,
+                pass: None,
+            });
+            there.pass = there.pass.max(Some(*made));
+        }
+    }
+
     /// Takes people out who belong elsewhere, and permissions that they lost.
     async fn stop(
         &mut self,
@@ -280,14 +313,24 @@ impl Open {
             let elsewhere = wanted.conversations.values().any(arrived);
             let until = there.until.get_or_insert(now + LEAVE_WITHIN);
             if removal == Removal::ForGood || elsewhere || *until <= now {
-                let removed = voice.remove(name, *who, removal, clock.now()).await;
+                let at = clock.now();
+                // A pass from the second of a move still works, so it waits a second.
+                let made_now = |made: &Timestamp| made.as_second() >= at.as_second();
+                if removal == Removal::Moved && there.pass.as_ref().is_some_and(made_now) {
+                    *until = now + Duration::from_secs(1);
+                    continue;
+                }
+                let removed = voice.remove(name, *who, removal, at).await;
                 if outcome.note(removed).is_some() {
-                    gone.push(*who);
+                    gone.push((*who, there.pass));
                 }
             }
         }
-        for who in gone {
+        for (who, pass) in gone {
             self.people.remove(&who);
+            if let Some(pass) = pass {
+                self.taken_back.insert(who, pass);
+            }
         }
     }
 
@@ -308,6 +351,7 @@ impl Open {
                 sends: listening,
                 arrived: None,
                 until: None,
+                pass: None,
             });
             if person.arrived.is_none() {
                 continue;

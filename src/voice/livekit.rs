@@ -19,8 +19,7 @@ use crate::config::VoiceServer;
 use crate::error::{Error, Result};
 use lots_types::VoiceTraffic;
 
-/// How long a pass can be used to come in. LiveKit renews it for those inside.
-const PASS_SECONDS: i64 = 60;
+use super::PASS_SECONDS;
 /// LOTS closes conversations itself. This is for when it can't.
 const EMPTY_SECONDS: u32 = 3600;
 const ANSWER_WITHIN: Duration = Duration::from_secs(3);

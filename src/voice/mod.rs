@@ -19,6 +19,9 @@ pub use line::{Conversation, Line, Person, Report, Wanted};
 pub use livekit::LiveKit;
 pub use recorder::{Order, Recorder};
 
+/// How long a pass can be used to come in. LiveKit renews it for those inside.
+pub const PASS_SECONDS: i64 = 60;
+
 /// The voice server, or what stands in for it in tests.
 #[derive(Clone)]
 pub enum Voice {
@@ -50,7 +53,10 @@ impl Voice {
     pub async fn open(&self, conversation: &str) -> Result<()> {
         match self {
             Self::LiveKit(livekit) => livekit.open(conversation).await,
-            Self::Recorder(recorder) => recorder.note(Order::Open(conversation.into())),
+            Self::Recorder(recorder) => {
+                recorder.wait().await;
+                recorder.note(Order::Open(conversation.into()))
+            }
         }
     }
 
@@ -66,7 +72,10 @@ impl Voice {
     pub async fn close(&self, conversation: &str) -> Result<()> {
         match self {
             Self::LiveKit(livekit) => livekit.close(conversation).await,
-            Self::Recorder(recorder) => recorder.note(Order::Close(conversation.into())),
+            Self::Recorder(recorder) => {
+                recorder.wait().await;
+                recorder.note(Order::Close(conversation.into()))
+            }
         }
     }
 
@@ -82,9 +91,11 @@ impl Voice {
     pub async fn allow(&self, conversation: &str, who: Uuid, sends: Sends) -> Result<bool> {
         match self {
             Self::LiveKit(livekit) => livekit.allow(conversation, who, sends).await,
-            Self::Recorder(recorder) => recorder
-                .note(Order::Allow(conversation.into(), who, sends))
-                .map(|()| true),
+            Self::Recorder(recorder) => {
+                recorder.wait().await;
+                let order = Order::Allow(conversation.into(), who, sends);
+                recorder.note(order).map(|()| true)
+            }
         }
     }
 
@@ -99,6 +110,7 @@ impl Voice {
         match self {
             Self::LiveKit(livekit) => livekit.remove(conversation, who, removal, now).await,
             Self::Recorder(recorder) => {
+                recorder.wait().await;
                 recorder.note(Order::Remove(conversation.into(), who, removal))
             }
         }

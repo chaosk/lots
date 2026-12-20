@@ -408,3 +408,39 @@ async fn a_lost_connection_gets_another_pass() {
     recorder.set_down(false);
     assert_eq!(connect(&mut group.bo).await, circle);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pass_is_taken_back_even_if_the_voice_server_was_too_slow_to_see_it_used() {
+    let (mut group, circle) = group().await;
+    let mill = talking(&group.bo).places[0].id;
+    group.cy.tell(Command::GoTo { to: Some(mill) }).await;
+    let there = connect(&mut group.cy).await;
+    assert_ne!(there, circle);
+    group
+        .told(&Order::Allow(there.clone(), who(&group.cy), ALL))
+        .await;
+    // While the voice server is slow to answer for someone else, one more comes
+    // and goes again before it heard of them.
+    group
+        .app
+        .voice
+        .as_ref()
+        .unwrap()
+        .set_slow(Some(Duration::from_millis(700)));
+    group.dee.tell(Command::GoTo { to: Some(mill) }).await;
+    connect(&mut group.dee).await;
+    let bo = who(&group.bo);
+    group.bo.tell(Command::GoTo { to: Some(mill) }).await;
+    let (_, here, _) = placed(&mut group.bo).await;
+    assert_eq!(here.unwrap().conversation, there);
+    group.bo.tell(Command::GoTo { to: None }).await;
+    let taken_back =
+        |one: &Order| matches!(one, Order::Remove(name, who, _) if *name == there && *who == bo);
+    for _ in 0..200 {
+        if group.orders().iter().any(taken_back) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("their pass still works: {:#?}", group.orders());
+}
