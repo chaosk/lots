@@ -409,7 +409,6 @@ fn scrambled(table: &Table, who: Uuid, luck: u64) -> Session {
         if other != who {
             session.invited.insert(other);
             session.board_access.insert(other, Access::Asked);
-            session.seen_board.insert(other);
         }
     }
     session

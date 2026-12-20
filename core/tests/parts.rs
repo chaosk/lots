@@ -514,26 +514,9 @@ fn a_spectator_sees_the_board_only_when_let_in() {
         table.rejected_as(wren, Command::Advance),
         Rejection::NotAllowed
     );
-    assert_eq!(
-        table.rejected_as(wren, Command::Sit { seat: free }),
-        Rejection::HasSeenTheBoard
-    );
 
     table.tell(Command::WithdrawBoard { person: wren });
-    assert!(table.spectator(wren).has_seen_the_board);
-    // Asking again, or leaving, makes nobody forget.
-    table.tell_as(wren, Command::AskForBoard);
-    assert_eq!(
-        table.rejected_as(wren, Command::Sit { seat: free }),
-        Rejection::HasSeenTheBoard
-    );
-    table.tell(Command::RemovePerson { person: wren });
-    table.tell(Command::LetBackIn { person: wren });
-    table.join(1, "Wren");
-    assert_eq!(
-        table.rejected_as(wren, Command::Sit { seat: free }),
-        Rejection::HasSeenTheBoard
-    );
+    assert!(matches!(table.see(wren), Some(View::Spectator(_))));
 
     // Whoever still asks stops when the game ends.
     table.tell_as(finch, Command::AskForBoard);
@@ -544,6 +527,23 @@ fn a_spectator_sees_the_board_only_when_let_in() {
     );
     assert!(!table.spectator(finch).asking);
     table.tell_as(wren, Command::Sit { seat: free });
+}
+
+/// Whether someone who saw the board may play is for the people at the table.
+#[test]
+fn whoever_saw_the_board_may_still_sit_down() {
+    let mut table = Table::dealt(5);
+    let wren = table.join(1, "Wren");
+    let free = table.id("P1");
+    table.tell(Command::Advance);
+    table.tell_as(wren, Command::AskForBoard);
+    table.tell(Command::AnswerBoardRequest {
+        person: wren,
+        agree: true,
+    });
+    table.tell_as(wren, Command::Sit { seat: free });
+    // Sitting down ends the look at the board.
+    assert!(matches!(table.see(wren), Some(View::Player(_))));
 }
 
 #[test]

@@ -17,7 +17,6 @@ minutes after the last storyteller disconnects (`storyteller gone since` in feat
 | reached | list of seat IDs | state | Seats whose character was sent to whoever sat there, since characters were last assigned |
 | number | from 1 | state | Counts the games played in this session |
 | board access | account ID to asked or granted | state | For spectators. Cleared when a new game starts |
-| seen board | list of account IDs | state | Who was shown the board in this game, also if that was withdrawn. They cannot sit down in it. Cleared when a new game starts |
 | invitations | list of account IDs | state | Invited to be storytellers, not yet accepted |
 | game | Game | state | As in feature 002, with a live vote |
 

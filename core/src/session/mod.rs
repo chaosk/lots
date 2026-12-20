@@ -39,8 +39,6 @@ pub struct Session {
     pub invited: BTreeSet<Uuid>,
     /// Spectators who asked to see the board.
     pub board_access: BTreeMap<Uuid, Access>,
-    /// Who was shown it in this game, and so can't play in it.
-    pub seen_board: BTreeSet<Uuid>,
     pub screens: Vec<Screen>,
     /// Seats whose character was sent to whoever sat there, since characters
     /// were last assigned.
@@ -110,7 +108,6 @@ impl Session {
             removed: BTreeSet::new(),
             invited: BTreeSet::new(),
             board_access: BTreeMap::new(),
-            seen_board: BTreeSet::new(),
             screens: Vec::new(),
             reached: BTreeSet::new(),
             number: 1,
@@ -144,7 +141,6 @@ impl Session {
         Self {
             game: self.game.start_over(),
             board_access: BTreeMap::new(),
-            seen_board: BTreeSet::new(),
             screens: sitting.collect(),
             reached: BTreeSet::new(),
             number: self.number + 1,

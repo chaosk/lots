@@ -30,8 +30,8 @@ without an account. Use the files in `content/example/`.
 16. **Close every storyteller's page.** The others see how long is left. Return within 15 minutes: the
     game carries on. Stay away longer: the others are taken out and told that no storyteller came back,
     and the code looks like a wrong one.
-17. **Ask to see the board** as W. S agrees: W sees the board live, can change nothing and cannot sit
-    down. S withdraws it: W sees only public information.
+17. **Ask to see the board** as W. S agrees: W sees the board live and can change nothing. S withdraws
+    it: W sees only public information, and can still sit down.
 18. **Wait 5 minutes** after a spectator message. It disappears for spectators, and S can still read it.
 19. **Write as P1** to everyone, to P2 and to the storyteller. P3 reads only the first, and
     sees an envelope pass from P1 to P2. S reads all three.

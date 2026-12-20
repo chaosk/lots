@@ -36,8 +36,6 @@ pub struct You {
     pub invited: bool,
     /// Asked to see the board, without an answer yet.
     pub asking: bool,
-    /// Saw the board in this game, so can't sit down.
-    pub has_seen_the_board: bool,
 }
 
 #[derive(Clone)]
@@ -56,13 +54,11 @@ impl From<View> for Seen {
             messages: Vec::new(),
             invited: false,
             asking: false,
-            has_seen_the_board: false,
         };
         let board = match view {
             View::Storyteller(board) => {
                 if board.managing.is_none() {
                     you.kind = Kind::Watcher;
-                    you.has_seen_the_board = true;
                 }
                 you.invited = board.invited;
                 *board
@@ -81,7 +77,6 @@ impl From<View> for Seen {
                 you.kind = Kind::Spectator;
                 you.invited = view.invited;
                 you.asking = view.asking;
-                you.has_seen_the_board = view.has_seen_the_board;
                 known(view.public, None)
             }
         };
