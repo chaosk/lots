@@ -1,0 +1,49 @@
+# cargo deny check: run in CI by the Deny job.
+
+[graph]
+all-features = true
+
+[advisories]
+# Every advisory in the RustSec database fails the check, including
+# unmaintained and unsound crates. Ignore one only with a reason.
+#
+# chrono is marked unmaintained, with no fixed release. It carries no known
+# vulnerability, and the server's times and diesel both use it, so moving to
+# jiff or time is a project of its own.
+ignore = [
+  { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained, no known vulnerability; used by the server and by diesel" },
+]
+
+[licenses]
+# The licenses the dependency tree uses today. A crate under anything else
+# fails the check until someone reads the license and adds it here.
+allow = [
+  "0BSD",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "BSL-1.0",
+  "ISC",
+  "MIT",
+  "Unicode-3.0",
+  "Unlicense",
+  "Zlib",
+]
+confidence-threshold = 0.9
+
+[licenses.private]
+# LOTS's own crates are publish = false.
+ignore = true
+
+[bans]
+# Duplicates are reported but don't fail the check.
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
