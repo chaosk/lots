@@ -161,7 +161,7 @@ fn said(text: String) -> Signal<String> {
 fn pictured(character: Character) -> AnyView {
     let character = Signal::stored(Some((character, String::new())));
     view! {
-        <span class="pictured">
+        <span class="part-picture">
             <Picture character/>
         </span>
     }
