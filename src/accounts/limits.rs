@@ -9,11 +9,11 @@ use axum::http::HeaderMap;
 use axum::http::request::Parts;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use chrono::{DateTime, DurationRound, TimeDelta, Utc};
 use diesel::prelude::*;
 use diesel::upsert::excluded;
 use diesel_async::RunQueryDsl;
 use ipnet::IpNet;
+use jiff::{RoundMode, SignedDuration, Timestamp, TimestampRound, Unit};
 
 use super::codes;
 use crate::error::{Error, Result};
@@ -23,10 +23,13 @@ use crate::store::Connection;
 
 /// Counts a request against `key`, and refuses it past `max` in the clock hour.
 /// Keys name people's addresses, so only their hashes are kept.
-pub async fn hourly(conn: &mut Connection, key: &str, max: i32, now: DateTime<Utc>) -> Result<()> {
-    let hour = TimeDelta::hours(1);
+pub async fn hourly(conn: &mut Connection, key: &str, max: i32, now: Timestamp) -> Result<()> {
+    let hour = SignedDuration::from_hours(1);
+    let hours = TimestampRound::new()
+        .smallest(Unit::Hour)
+        .mode(RoundMode::Trunc);
     let window = now
-        .duration_trunc(hour)
+        .round(hours)
         .map_err(|err| Error::Internal(err.to_string()))?;
     let key = URL_SAFE_NO_PAD.encode(codes::hash(key));
     let count: i32 = diesel::insert_into(request_counts::table)
@@ -42,7 +45,7 @@ pub async fn hourly(conn: &mut Connection, key: &str, max: i32, now: DateTime<Ut
         .get_result(conn)
         .await?;
     if count > max {
-        let left = (window + hour - now).num_seconds().max(1);
+        let left = (window + hour).duration_since(now).as_secs().max(1);
         return Err(Error::TooMany {
             retry_after_seconds: left.unsigned_abs(),
         });

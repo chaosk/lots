@@ -2,7 +2,7 @@
 
 mod support;
 
-use chrono::Duration;
+use jiff::SignedDuration;
 use lots_types::MethodKind;
 use support::discord::FakeDiscord;
 use support::{TestApp, sent_to};
@@ -83,7 +83,7 @@ async fn a_return_works_once_in_the_browser_that_started_it_and_in_time() {
 
     let slow = app.browser();
     let page = sent_to(&slow.get("/auth/discord").await);
-    app.advance(Duration::minutes(10));
+    app.advance(SignedDuration::from_mins(10));
     let back = discord.approve(&page, ADA);
     assert_eq!(sent_to(&slow.get(&back).await), expired);
     assert_eq!(slow.get("/api/me").await.status(), 401);

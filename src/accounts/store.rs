@@ -1,8 +1,8 @@
 //! Accounts and their sign-in methods in the database.
 
-use chrono::{DateTime, Utc};
 use diesel::prelude::*;
 use diesel_async::RunQueryDsl;
+use jiff::Timestamp;
 use lots_types::{ErrorCode, Me, MethodKind, SignInMethod};
 use uuid::Uuid;
 
@@ -62,7 +62,7 @@ pub async fn me(conn: &mut Connection, account: Account) -> Result<Me> {
             _ => Err(Error::Internal(format!("unknown sign-in method {kind}"))),
         })
         .collect::<Result<_>>()?;
-    let picture: Option<chrono::DateTime<chrono::Utc>> = pictures::table
+    let picture: Option<jiff::Timestamp> = pictures::table
         .find(account.id)
         .select(pictures::changed_at)
         .first(conn)
@@ -74,7 +74,7 @@ pub async fn me(conn: &mut Connection, account: Account) -> Result<Me> {
         pronouns: account.pronouns,
         admin: account.admin,
         methods,
-        picture: picture.map(|at| at.timestamp_millis()),
+        picture: picture.map(|at| at.as_millisecond()),
     })
 }
 
@@ -111,7 +111,7 @@ pub async fn find_or_create(
     conn: &mut Connection,
     kind: MethodKind,
     identifier: &str,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<Uuid> {
     let found = owner(conn, kind, identifier).await?;
     if found
@@ -158,7 +158,7 @@ pub async fn attach(
     account: Uuid,
     kind: MethodKind,
     identifier: &str,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<()> {
     match owner(conn, kind, identifier).await? {
         Some((id, _)) if id == account => Ok(()),
@@ -172,7 +172,7 @@ async fn add_method(
     account: Uuid,
     kind: MethodKind,
     identifier: &str,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<()> {
     diesel::insert_into(sign_in_methods::table)
         .values((

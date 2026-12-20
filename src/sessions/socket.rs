@@ -98,7 +98,7 @@ async fn exchange(web: &Web, socket: &mut WebSocket, connection: &mut Connection
                             Ok(Said::Chat(message)) => connection.say(message).await,
                             Ok(Said::Voice(said)) => connection.voice(said),
                             Ok(Said::Ping { ping }) => {
-                                let now = web.clock.now().timestamp_millis();
+                                let now = web.clock.now().as_millisecond();
                                 let pong = serde_json::to_string(&Told::Pong { ping, now }).ok()?;
                                 if !send(socket, Message::text(pong)).await {
                                     return None;

@@ -3,9 +3,9 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use chrono::{DateTime, Utc};
 use diesel::prelude::*;
 use diesel_async::{AsyncConnection, RunQueryDsl};
+use jiff::Timestamp;
 use lots_core::content::{Content, Pack, Problem, Sides};
 use lots_core::part::Part;
 use lots_core::session::Session;
@@ -104,12 +104,12 @@ pub struct Saved {
     /// Names these files, so that browsers know when they change.
     pub content_name: String,
     /// Since when no storyteller has been connected.
-    pub gone_since: Option<DateTime<Utc>>,
+    pub gone_since: Option<Timestamp>,
 }
 
 pub async fn load(conn: &mut Connection, id: Uuid) -> Result<Option<Saved>> {
     type Hash = Option<Vec<u8>>;
-    type Gone = Option<DateTime<Utc>>;
+    type Gone = Option<Timestamp>;
     type Row = (String, i64, i32, String, Vec<Uuid>, Hash, Hash, Gone);
     let row: Option<Row> = sessions::table
         .find(id)
@@ -195,12 +195,12 @@ async fn note_members(conn: &mut Connection, id: Uuid, session: &Session) -> Res
 
 /// When the pictures of those who have one last changed.
 pub async fn pictures(conn: &mut Connection, people: &[Uuid]) -> Result<BTreeMap<Uuid, i64>> {
-    let rows: Vec<(Uuid, DateTime<Utc>)> = pictures::table
+    let rows: Vec<(Uuid, Timestamp)> = pictures::table
         .filter(pictures::account_id.eq_any(people))
         .select((pictures::account_id, pictures::changed_at))
         .load(conn)
         .await?;
-    let changed = rows.into_iter().map(|(id, at)| (id, at.timestamp_millis()));
+    let changed = rows.into_iter().map(|(id, at)| (id, at.as_millisecond()));
     Ok(changed.collect())
 }
 
@@ -237,11 +237,11 @@ pub async fn create(
     owner: Uuid,
     code: &str,
     files: Option<Played>,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<bool> {
     let files = files.as_ref();
     let id = Uuid::new_v4();
-    let mut session = Session::new(owner, now.timestamp_millis());
+    let mut session = Session::new(owner, now.as_millisecond());
     if let Some(files) = files {
         session.use_locations(&files.locations);
     }
@@ -380,14 +380,14 @@ pub async fn storyteller_here(conn: &mut Connection, id: Uuid) -> Result<()> {
             .find(id)
             .filter(sessions::storyteller_gone_since.is_not_null()),
     )
-    .set(sessions::storyteller_gone_since.eq(None::<DateTime<Utc>>))
+    .set(sessions::storyteller_gone_since.eq(None::<Timestamp>))
     .execute(conn)
     .await?;
     Ok(())
 }
 
 /// Starts the countdown, unless it is running.
-pub async fn storyteller_gone(conn: &mut Connection, id: Uuid, now: DateTime<Utc>) -> Result<()> {
+pub async fn storyteller_gone(conn: &mut Connection, id: Uuid, now: Timestamp) -> Result<()> {
     diesel::update(
         sessions::table
             .find(id)
@@ -405,7 +405,7 @@ pub async fn storyteller_gone(conn: &mut Connection, id: Uuid, now: DateTime<Utc
 pub async fn leave_every_session(
     conn: &mut Connection,
     account: Uuid,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<Vec<Uuid>> {
     let theirs = session_members::table
         .filter(session_members::account_id.eq(account))
@@ -425,7 +425,7 @@ pub async fn leave_every_session(
     let mut changed = Vec::new();
     for (id, version, state, recent) in found {
         let before = read(&state)?;
-        if let Some(session) = before.without(account, now.timestamp_millis()) {
+        if let Some(session) = before.without(account, now.as_millisecond()) {
             save(conn, id, version, (&before, &session), &recent).await?;
             changed.push(id);
         }

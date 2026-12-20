@@ -6,9 +6,9 @@ use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use chrono::{DateTime, Utc};
 use diesel::prelude::*;
 use diesel_async::{AsyncConnection, RunQueryDsl};
+use jiff::Timestamp;
 use lots_core::content::{Content, Pack};
 use lots_types::ErrorCode;
 use lots_types::sessions::{FileDetails, Files, Imported, LibraryEntry, NewPack, NewScript};
@@ -96,7 +96,7 @@ async fn add(web: &Web, owner: Uuid, file: File<'_>) -> Result<LibraryEntry> {
                 return Err(ErrorCode::LibraryFull.into());
             }
             // Importing a file again keeps its place.
-            let (id, added_at): (Uuid, DateTime<Utc>) = diesel::insert_into(library::table)
+            let (id, added_at): (Uuid, Timestamp) = diesel::insert_into(library::table)
                 .values((
                     library::id.eq(Uuid::new_v4()),
                     library::owner_id.eq(owner),
@@ -114,7 +114,7 @@ async fn add(web: &Web, owner: Uuid, file: File<'_>) -> Result<LibraryEntry> {
             Ok::<_, Error>(LibraryEntry {
                 id,
                 name: file.name.into(),
-                added_at: added_at.to_rfc3339(),
+                added_at: added_at.to_string(),
                 pack: file.pack,
             })
         })
@@ -131,7 +131,7 @@ pub async fn scripts(web: State<Web>, person: SignedIn) -> Result<Json<Vec<Libra
 
 /// The newest first.
 async fn list(web: &Web, person: SignedIn, kind: &str) -> Result<Json<Vec<LibraryEntry>>> {
-    type Row = (Uuid, String, DateTime<Utc>, Option<Uuid>);
+    type Row = (Uuid, String, Timestamp, Option<Uuid>);
     let rows: Vec<Row> = library::table
         .inner_join(content::table)
         .filter(library::owner_id.eq(person.account.id))
@@ -150,7 +150,7 @@ async fn list(web: &Web, person: SignedIn, kind: &str) -> Result<Json<Vec<Librar
         .map(|(id, name, added_at, pack)| LibraryEntry {
             id,
             name,
-            added_at: added_at.to_rfc3339(),
+            added_at: added_at.to_string(),
             pack,
         });
     Ok(Json(entries.collect()))
@@ -239,7 +239,7 @@ async fn open(
     kind: &str,
 ) -> Result<(LibraryEntry, String)> {
     let id: Uuid = id.parse().map_err(|_| ErrorCode::NotFound)?;
-    let row: Option<(String, DateTime<Utc>, Option<Uuid>, String)> = library::table
+    let row: Option<(String, Timestamp, Option<Uuid>, String)> = library::table
         .inner_join(content::table)
         .filter(library::id.eq(id))
         .filter(library::owner_id.eq(owner))
@@ -257,7 +257,7 @@ async fn open(
     let entry = LibraryEntry {
         id,
         name,
-        added_at: added_at.to_rfc3339(),
+        added_at: added_at.to_string(),
         pack,
     };
     Ok((entry, text))

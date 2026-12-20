@@ -5,9 +5,9 @@
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, HeaderValue, header};
 use axum::response::{AppendHeaders, IntoResponse, Redirect, Response};
-use chrono::TimeDelta;
 use diesel::prelude::*;
 use diesel_async::{AsyncConnection, RunQueryDsl};
+use jiff::SignedDuration;
 use lots_types::{ErrorCode, MethodKind};
 use serde::Deserialize;
 use uuid::Uuid;
@@ -20,7 +20,7 @@ use crate::error::{Error, Result};
 use crate::schema::discord_attempts;
 use crate::serve::Web;
 
-const LIFETIME: TimeDelta = TimeDelta::minutes(10);
+const LIFETIME: SignedDuration = SignedDuration::from_mins(10);
 const PER_CALLER: i32 = 60;
 /// Holds the attempt's code, so it can only finish in the browser it started in.
 const COOKIE: &str = "discord";
@@ -78,7 +78,7 @@ async fn begin(web: &Web, caller: &Caller, adding: Option<Uuid>, page: &str) -> 
         ))
         .execute(&mut conn)
         .await?;
-    let cookie = cookies::write(&web.config, COOKIE, &code, LIFETIME.num_seconds());
+    let cookie = cookies::write(&web.config, COOKIE, &code, LIFETIME.as_secs());
     let approval = discord.approval_page(&code, &callback(web));
     Ok(([(header::SET_COOKIE, cookie)], Redirect::to(&approval)).into_response())
 }

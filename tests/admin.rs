@@ -303,7 +303,7 @@ async fn members_can_be_narrowed_to_admins_or_blocked_people() {
         sign_ups_open: true,
     };
     assert_eq!(overview, expected);
-    app.advance(chrono::Duration::days(8));
+    app.advance(jiff::SignedDuration::from_hours(24 * 8));
     let overview: Overview = admin.get("/api/admin/overview").await.json().await.unwrap();
     assert_eq!(overview.joined_this_week, 0);
 }

@@ -3,9 +3,9 @@
 
 use std::time::Duration;
 
-use chrono::{DateTime, TimeDelta, Utc};
 use diesel::prelude::*;
 use diesel_async::RunQueryDsl;
+use jiff::{SignedDuration, Timestamp};
 
 use super::devices;
 use crate::error::Result;
@@ -28,7 +28,7 @@ pub async fn daily(web: Web) {
     }
 }
 
-pub async fn remove_expired(conn: &mut Connection, now: DateTime<Utc>) -> Result<()> {
+pub async fn remove_expired(conn: &mut Connection, now: Timestamp) -> Result<()> {
     devices::remove_expired(conn, now).await?;
     diesel::delete(
         email_links::table.filter(
@@ -44,7 +44,8 @@ pub async fn remove_expired(conn: &mut Connection, now: DateTime<Utc>) -> Result
         .await?;
     // Counts are for a clock hour.
     diesel::delete(
-        request_counts::table.filter(request_counts::window_start.le(now - TimeDelta::hours(1))),
+        request_counts::table
+            .filter(request_counts::window_start.le(now - SignedDuration::from_hours(1))),
     )
     .execute(conn)
     .await?;

@@ -7,9 +7,9 @@ use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
-use chrono::{DateTime, Utc};
 use diesel::prelude::*;
 use diesel_async::{AsyncConnection, RunQueryDsl};
+use jiff::Timestamp;
 use lots_core::content::PACK_BYTES;
 use lots_core::game::Phase;
 use lots_core::part::Part;
@@ -177,8 +177,8 @@ async fn sessions_of(web: &Web, conn: &mut Connection, me: Uuid) -> Result<Vec<S
         Option<String>,
         String,
         Option<Vec<u8>>,
-        DateTime<Utc>,
-        Option<DateTime<Utc>>,
+        Timestamp,
+        Option<Timestamp>,
     );
     let theirs = session_members::table
         .filter(session_members::account_id.eq(me))
@@ -219,8 +219,8 @@ async fn sessions_of(web: &Web, conn: &mut Connection, me: Uuid) -> Result<Vec<S
             players: game.seats.iter().map(|seat| seat.name.clone()).collect(),
             part: session.part_of(me).unwrap_or(Part::Spectator),
             owner: session.owner == me,
-            created_at: created_at.to_rfc3339(),
-            deleted_at: gone_since.map(|gone| sweep::deleted_at(web, gone).to_rfc3339()),
+            created_at: created_at.to_string(),
+            deleted_at: gone_since.map(|gone| sweep::deleted_at(web, gone).to_string()),
         });
     }
     Ok(summaries)
@@ -392,7 +392,7 @@ async fn remove(
 pub async fn leave_every_session(
     conn: &mut Connection,
     account: Uuid,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<Vec<Uuid>> {
     store::leave_every_session(conn, account, now).await
 }
