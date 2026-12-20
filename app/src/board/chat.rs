@@ -11,7 +11,6 @@ use uuid::Uuid;
 
 use super::art::Envelope;
 use super::desk::{Desk, time};
-use super::dialogs::listed;
 use super::link::Passing;
 use super::seen::Kind;
 use super::voice::Invite;
@@ -77,18 +76,6 @@ struct Contact {
     beside: bool,
 }
 
-/// Whoever runs the game, by name. They all share one conversation with a player.
-fn tellers(desk: Desk) -> String {
-    let you = desk.you();
-    let names = you.storytellers.iter().map(|teller| teller.name.clone());
-    let names: Vec<_> = names.collect();
-    if names.is_empty() {
-        "Storyteller".into()
-    } else {
-        listed(&names)
-    }
-}
-
 /// Before the name of whoever runs the game.
 #[component]
 fn Crown() -> impl IntoView {
@@ -99,12 +86,22 @@ fn Crown() -> impl IntoView {
     }
 }
 
-/// Whom this person can talk to alone. Players have each other and the
-/// storytellers, and storytellers have every player. Players write only to those
-/// beside them and to the storytellers (feature 006).
+/// Whom this person can talk to alone. Players have each other and each
+/// storyteller, and storytellers have every player and each other. Players write
+/// only to those beside them and to the storytellers (feature 006).
 fn contacts(desk: Desk) -> Memo<Vec<Contact>> {
+    let Person(person) = expect_context();
     Memo::new(move |_| {
         let board = desk.board();
+        let me = person.with(|me| me.as_ref().map(|me| me.id));
+        let tellers = board.storytellers.iter().filter(|one| Some(one.id) != me);
+        let tellers = tellers.map(|one| Contact {
+            talk: Talk::Teller { person: one.id },
+            name: one.name.clone(),
+            seat: None,
+            beside: true,
+        });
+        let tellers: Vec<_> = tellers.collect();
         match desk.kind() {
             Kind::Storyteller => {
                 let people = board.managing.iter().flat_map(|managing| &managing.people);
@@ -117,13 +114,6 @@ fn contacts(desk: Desk) -> Memo<Vec<Contact>> {
                     }),
                     _ => None,
                 });
-                // The other storytellers share one thread.
-                let tellers = (board.storytellers.len() > 1).then(|| Contact {
-                    talk: Talk::Tellers,
-                    name: "Storytellers".into(),
-                    seat: None,
-                    beside: true,
-                });
                 players.chain(tellers).collect()
             }
             Kind::Player => {
@@ -134,13 +124,7 @@ fn contacts(desk: Desk) -> Memo<Vec<Contact>> {
                     seat: Some(one.seat),
                     beside: one.beside,
                 });
-                let tellers = Contact {
-                    talk: Talk::Storytellers,
-                    name: tellers(desk),
-                    seat: None,
-                    beside: true,
-                };
-                fellows.chain([tellers]).collect()
+                fellows.chain(tellers).collect()
             }
             Kind::Watcher | Kind::Spectator => Vec::new(),
         }
@@ -271,11 +255,6 @@ fn tabs(desk: Desk, shown: Memo<Vec<ChatMessage>>) -> Memo<Vec<(Talk, String)>> 
         if spectators {
             tabs.push((Talk::Spectators, "Spectators".into()));
         }
-        // Storytellers have their own, while there is more than one of them.
-        let several = desk.runs() && desk.board().storytellers.len() > 1;
-        if several || shown.with(|shown| shown.iter().any(|one| one.talk == Talk::Tellers)) {
-            tabs.push((Talk::Tellers, "Storytellers".into()));
-        }
         let mut add = |talk: Talk, name: String| {
             if !tabs.iter().any(|(there, _)| *there == talk) {
                 tabs.push((talk, name));
@@ -284,18 +263,16 @@ fn tabs(desk: Desk, shown: Memo<Vec<ChatMessage>>) -> Memo<Vec<(Talk, String)>> 
         shown.with(|shown| {
             for message in shown {
                 match message.talk {
-                    Talk::Storytellers => add(message.talk, tellers(desk)),
-                    talk @ (Talk::Player { .. } | Talk::Between { .. }) => {
+                    talk @ (Talk::Player { .. } | Talk::Teller { .. } | Talk::Between { .. }) => {
                         add(talk, message.with.clone().unwrap_or_default());
                     }
-                    Talk::Everyone | Talk::Spectators | Talk::Tellers => {}
+                    Talk::Everyone | Talk::Spectators => {}
                 }
             }
         });
-        match texts.talk.get() {
-            Talk::Storytellers => add(Talk::Storytellers, tellers(desk)),
-            talk @ Talk::Player { .. } => add(talk, texts.name.get()),
-            _ => {}
+        let talk = texts.talk.get();
+        if matches!(talk, Talk::Player { .. } | Talk::Teller { .. }) {
+            add(talk, texts.name.get());
         }
         tabs
     })
@@ -328,7 +305,7 @@ pub fn TextPane() -> impl IntoView {
             Signal::derive(move || unread.with(|all| all.get(&talk).copied().unwrap_or_default()));
         view! {
             <button type="button" aria-pressed=move || open().to_string() on:click=press>
-                {(talk == Talk::Storytellers).then(|| view! { <Crown/> " " })}
+                {matches!(talk, Talk::Teller { .. }).then(|| view! { <Crown/> " " })}
                 <span>{name}</span>
                 <Count count/>
             </button>
@@ -362,7 +339,7 @@ pub fn TextPane() -> impl IntoView {
                             .filter(|contact| contact.beside)
                             .map(|contact| {
                                 let name = contact.name.clone();
-                                let teller = contact.talk == Talk::Storytellers;
+                                let teller = matches!(contact.talk, Talk::Teller { .. });
                                 let press = move |_| texts.write(desk, &contact);
                                 view! {
                                     <button type="button" class="quiet" on:click=press>
@@ -447,12 +424,16 @@ fn Talking(shown: Memo<Vec<ChatMessage>>, contacts: Memo<Vec<Contact>>) -> impl 
             Some("Others here can't see the board, so don't give anything away.")
         }
         (Talk::Player { .. }, Kind::Player) => Some("Storytellers can read this too."),
+        (Talk::Teller { .. }, _) | (Talk::Player { .. }, Kind::Storyteller) => {
+            Some("Nobody else reads this.")
+        }
         _ => None,
     };
     let closed = move || match desk.kind() {
         Kind::Storyteller if matches!(talk.get(), Talk::Between { .. }) => {
             "Only the two players write here."
         }
+        _ if matches!(talk.get(), Talk::Teller { .. }) => "They aren't a storyteller now.",
         Kind::Player if fellow() => ONLY_BESIDE,
         Kind::Storyteller | Kind::Player => "They aren't playing now.",
         Kind::Watcher | Kind::Spectator => "Only players and storytellers can write here.",
@@ -532,7 +513,12 @@ pub fn TalkTo(
     };
     let contacts = contacts(desk);
     let contact = Memo::new(move |_| {
-        contacts.with(|contacts| contacts.iter().find(|one| one.seat == seat).cloned())
+        let theirs = |one: &&Contact| match (seat, teller) {
+            (Some(seat), _) => one.seat == Some(seat),
+            (None, Some(person)) => one.talk == Talk::Teller { person },
+            (None, None) => false,
+        };
+        contacts.with(|contacts| contacts.iter().find(theirs).cloned())
     });
     let me = desk.part(|board| {
         let managing = board.managing.as_ref()?;

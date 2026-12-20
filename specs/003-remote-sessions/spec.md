@@ -154,7 +154,7 @@ Everyone watches the final reveal, then the same group can start another game.
 
 ### User Story 8 - Write to each other (Priority: P3)
 
-Text messages are in one pane with a tab for each conversation: everyone, spectators, and one with each person there are messages with. Spectators talk to each other, and to storytellers, where players cannot see it. Players write to everyone, to each other, and to the storyteller.
+Text messages are in one pane with a tab for each conversation: everyone, spectators, and one with each person there are messages with. Spectators talk to each other, and to storytellers, where players cannot see it. Players write to everyone, to each other, and to each storyteller, and storytellers to each other.
 
 **Why this priority**: It makes watching more fun and allows a quiet word between neighbours, but groups can play without it.
 
@@ -167,7 +167,7 @@ Text messages are in one pane with a tab for each conversation: everyone, specta
 3. **Given** a player leaves their seat, **When** they become a spectator, **Then** they can read and write in the chat.
 4. **Given** a player writes to another player, wherever they sit, **When** the message is sent, **Then** only those two and the storytellers receive it, and everyone else only sees a message pass between the two seats.
 5. **Given** a player presses [Enter], **When** the buttons for private chats show, **Then** they are on the token of everyone else who plays and of every storyteller, and nowhere else. The server refuses a message to anyone else.
-6. **Given** a player writes to the storyteller, **When** there are several storytellers, **Then** all of them receive it and any can answer.
+6. **Given** a player writes to a storyteller, **When** there are several storytellers, **Then** only that one receives it and can answer. Storytellers write to each other the same way, one to one.
 
 ---
 
@@ -279,7 +279,7 @@ Spectators see no characters. One can ask to see the board, and then watches the
 - **FR-053**: Players and storytellers MUST be able to write to everyone. Spectators read it and MUST NOT be able to write there.
 - **FR-054**: A player MUST be able to write to anyone else who plays, dead or alive, by day and by night. Feature 006 limits text to the players beside them. [Enter] MUST show a button for a text chat and one for a voice chat on the token of each person this one can write to, storytellers included, until [Enter] or [Escape] is pressed, or anything else on the screen. The one for voice does nothing until voice exists. Only the two and the storytellers MUST receive the message. Storytellers read it in a tab for those two, where they cannot write, and the players MUST be told that storytellers read it.
 - **FR-055**: Everyone MUST see that a message passes between two players, from which seat to which, but not what it says. Longer messages look larger and stay visible for longer. This is a public signal of the game.
-- **FR-056**: A player MUST be able to write to the storyteller, and a storyteller to any player. All storytellers share one conversation with each player, which the player sees under the storytellers' names with a crown. No other player receives it or any sign of it.
+- **FR-056**: A player MUST be able to write to each storyteller, a storyteller to any player, and a storyteller to each other storyteller. Each such conversation is between those two alone: no other storyteller or player receives it or any sign of it. A storyteller is shown by name with a crown.
 - **FR-057**: FR-036's limits apply to all text: 5 minutes for everyone but storytellers, plain text, and limits on length and rate. A new game removes all of it.
 - **FR-058**: Below a name in the circle, everyone MUST see that person's pronouns if they gave any in their account, in smaller letters. A change of their name or pronouns in the account MUST show at once, unless a storyteller gave the seat another name. Below that, an empty seat MUST say "Empty", and the seat of a player who isn't connected "Disconnected". A storyteller who isn't connected MUST have the same below their name.
 

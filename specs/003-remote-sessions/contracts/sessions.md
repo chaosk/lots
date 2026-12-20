@@ -44,7 +44,7 @@ Open to anyone in the session. The checks from feature 002 apply to every messag
 ```
 
 A message's ID is chosen by the browser and answered like a command's. `to` is `everyone`,
-`spectators`, `storytellers`, or `player` with `person`. Feature 006 accepts `player` from a player only for
+`spectators`, `player` with `person`, or `teller` with `person` for a storyteller other than the writer. Feature 006 accepts `player` from a player only for
 the players beside them ([006 contract](../../006-neighbour-text/contracts/text.md)).
 
 **Server to browser**
@@ -87,8 +87,8 @@ Messages from a browser are limited to 16 KB each and 10 per second, with short 
 | Spectator | Sit in a seat; ask to see the board, or withdraw the request |
 | Spectator, storyteller | Write to spectators |
 | Player, storyteller | Write to everyone |
-| Player | Write to any other player, or to storytellers |
-| Storyteller | Write to any player |
+| Player | Write to any other player, or to each storyteller |
+| Storyteller | Write to any player, or to each other storyteller |
 | Anyone in the session | Accept or decline an invitation to them |
 | Owner | Delete the session, over HTTP as in feature 002 |
 

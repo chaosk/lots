@@ -47,7 +47,7 @@ impl Note {
             from: self.from,
             name: name(&self.from),
             with: match talk {
-                Talk::Player { person } => Some(name(&person)),
+                Talk::Player { person } | Talk::Teller { person } => Some(name(&person)),
                 Talk::Between { one, other } => {
                     Some(format!("{} and {}", name(&one), name(&other)))
                 }

@@ -2,18 +2,22 @@
 
 mod support;
 
+use lots_core::command::Command;
 use lots_core::talk::chat::{Channel, Kind, ONLY_BESIDE, Readable, Reader, Talk};
 use support::{TELLER, Table};
 use uuid::Uuid;
 
-/// Five players round the circle, a spectator and the storyteller.
-fn table() -> (Table, Vec<Uuid>, Uuid) {
+/// Five players round the circle, a spectator, the storyteller and another one.
+fn table() -> (Table, Vec<Uuid>, Uuid, Uuid) {
     let mut table = Table::seated(5);
     let players = (1..=5)
         .map(|number| table.join_at(number, &format!("P{number}")))
         .collect();
     let watcher = table.join(9, "Wren");
-    (table, players, watcher)
+    let other = table.join(8, "Oak");
+    table.tell(Command::Invite { person: other });
+    table.tell_as(other, Command::AnswerInvitation { accept: true });
+    (table, players, watcher, other)
 }
 
 fn channel(kind: Kind, with: Option<Uuid>) -> Channel {
@@ -22,13 +26,12 @@ fn channel(kind: Kind, with: Option<Uuid>) -> Channel {
 
 #[test]
 fn everyone_writes_only_where_they_may() {
-    let (table, p, watcher) = table();
+    let (table, p, watcher, oak) = table();
     let of = |from, to| Channel::of(&table.session, from, to);
     let to = |person| Talk::Player { person };
-    assert_eq!(
-        of(watcher, Talk::Everyone),
-        Err("Only players and storytellers can write here.")
-    );
+    let teller = |person| Talk::Teller { person };
+    let only_those_who_play = Err("Only players and storytellers can write here.");
+    assert_eq!(of(watcher, Talk::Everyone), only_those_who_play);
     assert_eq!(of(p[0], Talk::Everyone), Ok(channel(Kind::Everyone, None)));
     assert_eq!(
         of(p[0], Talk::Spectators),
@@ -38,14 +41,28 @@ fn everyone_writes_only_where_they_may() {
         of(watcher, Talk::Spectators),
         Ok(channel(Kind::Spectators, None))
     );
+    // To one storyteller, whom they choose.
     assert_eq!(
-        of(p[0], Talk::Storytellers),
-        Ok(channel(Kind::Storytellers, Some(p[0])))
+        of(p[0], teller(TELLER)),
+        Ok(channel(Kind::ToTeller, Some(TELLER)))
     );
+    assert_eq!(
+        of(p[0], teller(oak)),
+        Ok(channel(Kind::ToTeller, Some(oak)))
+    );
+    assert_eq!(
+        of(TELLER, teller(oak)),
+        Ok(channel(Kind::TellerToTeller, Some(oak)))
+    );
+    let no_teller = Err("They aren't a storyteller now.");
+    assert_eq!(of(TELLER, teller(TELLER)), no_teller);
+    assert_eq!(of(p[0], teller(p[1])), no_teller);
+    assert_eq!(of(watcher, teller(TELLER)), only_those_who_play);
     assert_eq!(
         of(TELLER, to(p[2])),
-        Ok(channel(Kind::Storytellers, Some(p[2])))
+        Ok(channel(Kind::ToPlayer, Some(p[2])))
     );
+    assert_eq!(of(oak, to(p[2])), Ok(channel(Kind::ToPlayer, Some(p[2]))));
     assert_eq!(of(TELLER, to(watcher)), Err("They aren't playing now."));
     assert_eq!(of(p[0], to(p[1])), Ok(channel(Kind::Direct, Some(p[1]))));
     // The circle has no ends.
@@ -60,16 +77,7 @@ fn everyone_writes_only_where_they_may() {
         of(p[0], between),
         Err("Only the two players can write there.")
     );
-    assert_eq!(of(TELLER, Talk::Tellers), Ok(channel(Kind::Tellers, None)));
-    assert_eq!(
-        of(p[0], Talk::Tellers),
-        Err("Only storytellers can write there.")
-    );
-    assert_eq!(
-        of(TELLER, Talk::Storytellers),
-        Err("Only players can write there.")
-    );
-    assert_eq!(of(watcher, to(p[0])), Err("Only players can write there."));
+    assert_eq!(of(watcher, to(p[0])), only_those_who_play);
     let stranger = Uuid::from_u128(999);
     assert_eq!(
         of(stranger, Talk::Everyone),
@@ -79,27 +87,29 @@ fn everyone_writes_only_where_they_may() {
 
 #[test]
 fn spectators_read_only_what_is_for_everyone_and_for_them() {
-    let (_, p, watcher) = table();
+    let (_, p, watcher, oak) = table();
     let seen = |kind, with, from| channel(kind, with).seen_by(watcher, Reader::Spectator, from);
     assert_eq!(seen(Kind::Everyone, None, p[0]), Some(Talk::Everyone));
     assert_eq!(seen(Kind::Spectators, None, TELLER), Some(Talk::Spectators));
-    assert_eq!(seen(Kind::Storytellers, Some(p[0]), p[0]), None);
     assert_eq!(seen(Kind::Direct, Some(p[1]), p[0]), None);
-    assert_eq!(seen(Kind::Tellers, None, TELLER), None);
+    assert_eq!(seen(Kind::ToTeller, Some(TELLER), p[0]), None);
+    assert_eq!(seen(Kind::ToPlayer, Some(p[0]), TELLER), None);
+    assert_eq!(seen(Kind::TellerToTeller, Some(oak), TELLER), None);
 }
 
 #[test]
 fn players_read_only_what_is_theirs() {
-    let (_, p, watcher) = table();
+    let (_, p, watcher, oak) = table();
     let seen = |who, kind, with, from| channel(kind, with).seen_by(who, Reader::Player, from);
     assert_eq!(seen(p[2], Kind::Everyone, None, p[0]), Some(Talk::Everyone));
     assert_eq!(seen(p[2], Kind::Spectators, None, watcher), None);
-    assert_eq!(seen(p[2], Kind::Tellers, None, TELLER), None);
-    // With the storytellers, whoever of them wrote.
-    let theirs = Some(Talk::Storytellers);
-    assert_eq!(seen(p[0], Kind::Storytellers, Some(p[0]), p[0]), theirs);
-    assert_eq!(seen(p[0], Kind::Storytellers, Some(p[0]), TELLER), theirs);
-    assert_eq!(seen(p[1], Kind::Storytellers, Some(p[0]), p[0]), None);
+    assert_eq!(seen(p[2], Kind::TellerToTeller, Some(oak), TELLER), None);
+    // With one storyteller, in both directions, and nobody else sees it.
+    let with_them = Some(Talk::Teller { person: TELLER });
+    assert_eq!(seen(p[0], Kind::ToTeller, Some(TELLER), p[0]), with_them);
+    assert_eq!(seen(p[0], Kind::ToPlayer, Some(p[0]), TELLER), with_them);
+    assert_eq!(seen(p[1], Kind::ToTeller, Some(TELLER), p[0]), None);
+    assert_eq!(seen(p[1], Kind::ToPlayer, Some(p[0]), TELLER), None);
     // Between two players: each sees the other, and nobody else sees it.
     let direct = |who| seen(who, Kind::Direct, Some(p[1]), p[0]);
     assert_eq!(direct(p[0]), Some(Talk::Player { person: p[1] }));
@@ -108,21 +118,40 @@ fn players_read_only_what_is_theirs() {
 }
 
 #[test]
-fn storytellers_read_everything_and_both_directions_alike() {
-    let (_, p, watcher) = table();
-    let seen = |kind, with, from| channel(kind, with).seen_by(TELLER, Reader::Storyteller, from);
-    assert_eq!(seen(Kind::Everyone, None, p[0]), Some(Talk::Everyone));
+fn storytellers_read_only_their_own_conversations() {
+    let (_, p, watcher, oak) = table();
+    let seen = |who, kind, with, from| channel(kind, with).seen_by(who, Reader::Storyteller, from);
     assert_eq!(
-        seen(Kind::Spectators, None, watcher),
+        seen(TELLER, Kind::Everyone, None, p[0]),
+        Some(Talk::Everyone)
+    );
+    assert_eq!(
+        seen(TELLER, Kind::Spectators, None, watcher),
         Some(Talk::Spectators)
     );
-    assert_eq!(seen(Kind::Tellers, None, TELLER), Some(Talk::Tellers));
+    // With a player, whichever of them writes.
     let with_them = Some(Talk::Player { person: p[0] });
-    assert_eq!(seen(Kind::Storytellers, Some(p[0]), p[0]), with_them);
+    assert_eq!(seen(TELLER, Kind::ToTeller, Some(TELLER), p[0]), with_them);
+    assert_eq!(seen(TELLER, Kind::ToPlayer, Some(p[0]), TELLER), with_them);
+    // The other storyteller doesn't read it.
+    assert_eq!(seen(oak, Kind::ToTeller, Some(TELLER), p[0]), None);
+    assert_eq!(seen(oak, Kind::ToPlayer, Some(p[0]), TELLER), None);
+    // With each other, alone.
+    let to_oak = channel(Kind::TellerToTeller, Some(oak));
+    let as_teller = |person| Some(Talk::Teller { person });
+    assert_eq!(
+        to_oak.seen_by(TELLER, Reader::Storyteller, TELLER),
+        as_teller(oak)
+    );
+    assert_eq!(
+        to_oak.seen_by(oak, Reader::Storyteller, TELLER),
+        as_teller(TELLER)
+    );
+    // What players write to each other, the same for both directions.
     let (one, other) = (p[0].min(p[1]), p[0].max(p[1]));
     let between = Some(Talk::Between { one, other });
-    assert_eq!(seen(Kind::Direct, Some(p[1]), p[0]), between);
-    assert_eq!(seen(Kind::Direct, Some(p[0]), p[1]), between);
+    assert_eq!(seen(oak, Kind::Direct, Some(p[1]), p[0]), between);
+    assert_eq!(seen(oak, Kind::Direct, Some(p[0]), p[1]), between);
 }
 
 /// The search for someone's messages never leaves out one that they may read.

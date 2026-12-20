@@ -115,8 +115,15 @@ starts.
 |---|---|---|
 | `everyone` | - | everyone in the session |
 | `spectators` | - | spectators and storytellers |
-| `storytellers` | the player | that player and all storytellers |
+| `to_player` | the player | that player and the storyteller who wrote it |
+| `to_storyteller` | the storyteller | that storyteller and the player who wrote it |
+| `between_storytellers` | the other storyteller | those two storytellers |
 | `direct` | the player written to | those two players and all storytellers |
+
+Earlier, all storytellers shared one `storytellers` conversation with each player and
+one `tellers` among themselves. The migration gives a player's message to the storytellers to whoever
+answered it last, or else to the session's owner, and copies a storytellers' message to each of the
+others.
 
 Everyone but storytellers is sent only messages from the last 5 minutes, and their browsers remove
 each one as it reaches that age. What someone receives follows from their part now, so someone who
