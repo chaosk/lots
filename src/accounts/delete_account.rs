@@ -5,8 +5,6 @@ use axum::extract::State;
 use axum::response::Response;
 use diesel::prelude::*;
 use diesel_async::{AsyncConnection, RunQueryDsl};
-use jiff::SignedDuration;
-use lots_types::ErrorCode;
 
 use super::admin;
 use super::devices::{self, SignedIn};
@@ -15,14 +13,8 @@ use crate::schema::{accounts, email_links, sign_in_methods};
 use crate::serve::Web;
 use crate::sessions;
 
-/// How recently they must have signed in, so that a device left unlocked isn't
-/// enough.
-const FRESH: SignedDuration = SignedDuration::from_mins(10);
-
 pub async fn delete(State(web): State<Web>, person: SignedIn) -> Result<Response> {
-    if web.clock.now() - person.signed_in_at >= FRESH {
-        return Err(ErrorCode::FreshSignInNeeded.into());
-    }
+    person.fresh(web.clock.now())?;
     let id = person.account.id;
     let now = web.clock.now();
     let left = web

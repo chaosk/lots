@@ -51,7 +51,10 @@ pub async fn start_linking(
         devices::find(&mut conn, &headers, &web.config, web.clock.now()).await?
     };
     match person {
-        Some(person) => begin(&web, &caller, Some(person.account.id), ACCOUNT_PAGE).await,
+        Some(person) => match person.fresh(web.clock.now()) {
+            Ok(()) => begin(&web, &caller, Some(person.account.id), ACCOUNT_PAGE).await,
+            Err(problem) => explain(ACCOUNT_PAGE, problem),
+        },
         None if web.discord.is_some() => Ok(Redirect::to(ACCOUNT_PAGE).into_response()),
         None => Err(ErrorCode::NotFound.into()),
     }
@@ -146,21 +149,27 @@ async fn complete(
     let now = web.clock.now();
     let mut conn = web.db.get().await?;
     let person = devices::find(&mut conn, headers, &web.config, now).await?;
-    conn.transaction(async |conn| {
-        if let Some(adding) = adding {
-            // They may have signed out, or in as someone else, meanwhile.
-            if person.is_none_or(|person| person.account.id != adding) {
-                return Err(ErrorCode::DiscordExpired.into());
+    let cookie = conn
+        .transaction(async |conn| {
+            if let Some(adding) = adding {
+                // They may have signed out, or in as someone else, meanwhile.
+                if person.is_none_or(|person| person.account.id != adding) {
+                    return Err(ErrorCode::DiscordExpired.into());
+                }
+                store::attach(conn, adding, MethodKind::Discord, &id, now).await?;
+                return Ok(None);
             }
-            store::attach(conn, adding, MethodKind::Discord, &id, now).await?;
-            return Ok(None);
-        }
-        let account = store::find_or_create(conn, MethodKind::Discord, &id, now).await?;
-        devices::start(conn, account, headers, &web.config, now)
-            .await
-            .map(Some)
-    })
-    .await
+            let account = store::find_or_create(conn, MethodKind::Discord, &id, now).await?;
+            devices::start(conn, account, headers, &web.config, now)
+                .await
+                .map(Some)
+        })
+        .await?;
+    if let Some(adding) = adding {
+        drop(conn);
+        super::methods::tell_owner(web, adding, "Discord was added to", None, None).await;
+    }
+    Ok(cookie)
 }
 
 fn callback(web: &Web) -> String {

@@ -15,6 +15,7 @@ use uuid::Uuid;
 use super::devices::SignedIn;
 use super::discord_sign_in::safe_page;
 use super::limits::{self, Caller};
+use super::methods;
 use super::{codes, devices, store};
 use crate::email::Mail;
 use crate::error::{Error, Result};
@@ -43,6 +44,7 @@ pub async fn ask_to_add(
     caller: Caller,
     body: Asked,
 ) -> Result<StatusCode> {
+    person.fresh(web.clock.now())?;
     send(&web, &caller, body, Some(person.account.id)).await
 }
 
@@ -126,7 +128,7 @@ pub async fn confirm(
     let mut conn = web.db.get().await?;
     let person = devices::find(&mut conn, &headers, &web.config, now).await?;
     // Refusing undoes the whole transaction, so the link can still be used.
-    let (cookie, me, return_page): (_, Me, String) = conn
+    let (cookie, me, return_page, added): (_, Me, String, _) = conn
         .transaction(async |conn| {
             let (address, adding, page): (String, Option<Uuid>, String) = diesel::update(
                 email_links::table
@@ -152,7 +154,8 @@ pub async fn confirm(
                     ));
                 }
                 store::attach(conn, adding, MethodKind::Email, &address, now).await?;
-                return Ok((None, store::me(conn, person.account).await?, page));
+                let me = store::me(conn, person.account).await?;
+                return Ok((None, me, page, Some((adding, address))));
             }
             let id = store::find_or_create(conn, MethodKind::Email, &address, now).await?;
             let cookie = devices::start(conn, id, &headers, &web.config, now).await?;
@@ -161,9 +164,13 @@ pub async fn confirm(
                 .select(store::Account::as_select())
                 .first(conn)
                 .await?;
-            Ok((Some(cookie), store::me(conn, account).await?, page))
+            Ok((Some(cookie), store::me(conn, account).await?, page, None))
         })
         .await?;
+    if let Some((account, address)) = added {
+        let what = format!("{address} was added to");
+        methods::tell_owner(&web, account, &what, Some(&address), None).await;
+    }
     let cookie = cookie.map(|cookie| [(header::SET_COOKIE, cookie)]);
     Ok((cookie, Json(LinkUsed { me, return_page })).into_response())
 }

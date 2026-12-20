@@ -27,6 +27,18 @@ pub fn kind_text(kind: MethodKind) -> &'static str {
     }
 }
 
+/// The email addresses an account signs in with.
+pub async fn addresses(conn: &mut Connection, account: Uuid) -> Result<Vec<String>> {
+    let found = sign_in_methods::table
+        .filter(sign_in_methods::account_id.eq(account))
+        .filter(sign_in_methods::kind.eq(kind_text(MethodKind::Email)))
+        .select(sign_in_methods::identifier)
+        .order(sign_in_methods::identifier)
+        .load(conn)
+        .await?;
+    Ok(found)
+}
+
 /// The opposite of `kind_text`.
 pub fn kind(text: &str) -> Option<MethodKind> {
     [MethodKind::Discord, MethodKind::Email]

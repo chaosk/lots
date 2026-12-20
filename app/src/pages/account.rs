@@ -266,6 +266,14 @@ fn Methods() -> impl IntoView {
     };
 
     let adding = Task::new();
+    let query = leptos_router::hooks::use_query_map();
+    // Back from adding Discord, or just now.
+    let stale = move || {
+        let returned = query.with(|query| query.get("problem"));
+        let returned = returned.and_then(|name| serde_json::from_value(name.into()).ok());
+        let returned = returned == Some(ErrorCode::FreshSignInNeeded);
+        returned || needs_sign_in(task) || needs_sign_in(adding)
+    };
     let field = NodeRef::new();
     let add = move |event: leptos::ev::SubmitEvent| {
         event.prevent_default();
@@ -281,6 +289,7 @@ fn Methods() -> impl IntoView {
     view! {
         <section class="card" aria-labelledby="methods-title">
             <h2 id="methods-title">"Ways to sign in"</h2>
+            <p class="note">"To change them, you need to have signed in within the last 10 minutes."</p>
             <ul class="rows">
                 <For each=methods key=|method| method.id children=row/>
             </ul>
@@ -306,6 +315,9 @@ fn Methods() -> impl IntoView {
                 </button>
                 <Trouble task=adding/>
             </form>
+            <Show when=stale>
+                <SignInAgain/>
+            </Show>
         </section>
     }
 }
@@ -393,16 +405,7 @@ fn Devices() -> impl IntoView {
 fn Delete() -> impl IntoView {
     let task = Task::new();
     let delete = move |_| task.run(api::delete_account(), |()| api::load("/goodbye"));
-    let stale = move || {
-        task.trouble.with(|problem| {
-            problem
-                .as_ref()
-                .is_some_and(|problem| problem.code == ErrorCode::FreshSignInNeeded)
-        })
-    };
-    let leaving = Task::new();
-    // This page then asks them to sign in.
-    let sign_in_again = move |_| leaving.run(api::sign_out(), |()| api::reload());
+    let stale = move || needs_sign_in(task);
     view! {
         <section class="card" aria-labelledby="delete-title">
             <h2 id="delete-title">"Delete account"</h2>
@@ -419,13 +422,32 @@ fn Delete() -> impl IntoView {
                 </button>
                 <Trouble task/>
                 <Show when=stale>
-                    <p>"Sign in again, then come back to this page."</p>
-                    <button class="quiet" disabled=move || leaving.waits() on:click=sign_in_again>
-                        "Sign in again"
-                    </button>
-                    <Trouble task=leaving/>
+                    <SignInAgain/>
                 </Show>
             </details>
         </section>
+    }
+}
+
+/// Whether it was refused for want of a recent sign-in.
+fn needs_sign_in(task: Task) -> bool {
+    task.trouble.with(|problem| {
+        problem
+            .as_ref()
+            .is_some_and(|problem| problem.code == ErrorCode::FreshSignInNeeded)
+    })
+}
+
+/// For what needs a recent sign-in. This page then asks them to sign in.
+#[component]
+fn SignInAgain() -> impl IntoView {
+    let leaving = Task::new();
+    let sign_in_again = move |_| leaving.run(api::sign_out(), |()| api::reload());
+    view! {
+        <p>"Sign in again, then come back to this page."</p>
+        <button class="quiet" disabled=move || leaving.waits() on:click=sign_in_again>
+            "Sign in again"
+        </button>
+        <Trouble task=leaving/>
     }
 }

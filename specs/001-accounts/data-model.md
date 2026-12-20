@@ -35,6 +35,8 @@ All IDs are random UUIDs and are never reused. Times are in UTC.
 - Blocking signs out the account's devices. Its sign-in methods stay attached, so they cannot be
   used to sign up again.
 - Deleting removes the account and everything it owns, after a sign-in within the last 10 minutes.
+- Adding or removing a sign-in method also needs a sign-in within the last 10 minutes. Every email
+  address of the account is told of the change, and so is an address that was removed.
 
 ## Lifetimes
 
