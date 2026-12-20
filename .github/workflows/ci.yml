@@ -50,19 +50,17 @@ jobs:
       # The workspace build sees the pages as the server does; the browser's are another build.
       - run: cargo clippy --locked -p lots-app --features hydrate -- -D warnings
 
-  browser:
-    name: Browser tests
+  # The browser tests share one build, which LOTS serves to them.
+  site:
+    name: Test build
     runs-on: ubuntu-latest
-    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
-      # The database, mail catcher and voice server of development.
-      - run: docker compose up -d --wait db mail voice
       - uses: actions/setup-node@v6
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: e2e/package-lock.json
+          cache-dependency-path: voice/package-lock.json
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ env.RUST_VERSION }}
@@ -73,6 +71,38 @@ jobs:
       - run: ci/cargo-leptos.sh
       - run: ./scripts/voice
       - run: cargo leptos build
+      # A tar keeps the server executable.
+      - run: tar -cf test-build.tar target/site target/debug/lots
+      - uses: actions/upload-artifact@v7
+        with:
+          name: test-build
+          path: test-build.tar
+          retention-days: 1
+
+  # A runner of a private repository has two cores, which Playwright gives one
+  # worker, so the tests are split over several runners.
+  browser:
+    name: Browser tests (${{ matrix.shard }}/4)
+    needs: [site]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+      # The database, mail catcher and voice server of development.
+      - run: docker compose up -d --wait db mail voice
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-build
+      - run: tar -xf test-build.tar
       - name: Test packages
         working-directory: e2e
         run: npm ci --no-audit --no-fund
@@ -93,15 +123,20 @@ jobs:
           else
             npx playwright install --with-deps chromium firefox webkit
           fi
+      # Shorter than the job, so a slow run still keeps what went wrong.
       - name: Playwright
         working-directory: e2e
-        run: npx playwright test
+        timeout-minutes: 35
+        run: npx playwright test --shard=${{ matrix.shard }}/4
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: test-results
+          name: test-results-${{ matrix.shard }}
           path: e2e/test-results
           retention-days: 7
+      # The services' own messages, for voice tests that fail.
+      - if: failure()
+        run: docker compose logs --no-color voice | tail -200
 
   binary:
     name: Release binary
