@@ -1,0 +1,231 @@
+{
+ "messages": [
+  {
+   "at": 1797768358508,
+   "blocks": [
+    {
+     "text": "Kept apart",
+     "type": "text"
+    }
+   ],
+   "deliveries": [
+    {
+     "id": "9e0f5b38-8b6c-4c83-9a40-9b8423865dd6",
+     "name": "Bo",
+     "openedAt": null,
+     "person": "01a29358-29b7-77d4-91e5-bbe2cfd65d5a",
+     "replies": [],
+     "seat": "d3da88d6-b12f-4ab9-80b7-3d0a2a6a3f9f"
+    }
+   ],
+   "id": "6bdc5095-dbe0-4aa4-8c35-1951d9e9bd25",
+   "night": 1,
+   "sender": "Ada",
+   "senderId": "01a29358-28c2-73ae-bef0-6b26efc78f3c"
+  }
+ ],
+ "state": {
+  "boardAccess": {},
+  "game": {
+   "assigned": {},
+   "before": "prepared",
+   "bluffs": [],
+   "chosen": [
+    "lampkeeper",
+    "cook",
+    "mapmaker",
+    "bellringer",
+    "ferrier",
+    "netmender",
+    "saboteur",
+    "fogsinger"
+   ],
+   "gone": {},
+   "hands": [],
+   "held": {},
+   "marked": null,
+   "mutators": [],
+   "nominations": [],
+   "phase": {
+    "number": 1,
+    "type": "night"
+   },
+   "reveal": null,
+   "seats": [
+    {
+     "alignment": "evil",
+     "character": "saboteur",
+     "dead": false,
+     "dealt": "saboteur",
+     "finalVoteSpent": false,
+     "id": "d3da88d6-b12f-4ab9-80b7-3d0a2a6a3f9f",
+     "name": "Bo",
+     "reminders": [],
+     "spentInSecret": false,
+     "traveller": false,
+     "unannounced": null
+    },
+    {
+     "alignment": "good",
+     "character": "ferrier",
+     "dead": false,
+     "dealt": "ferrier",
+     "finalVoteSpent": false,
+     "id": "e7d63300-6ae9-4c51-a751-01c6c9921740",
+     "name": "P2",
+     "reminders": [],
+     "spentInSecret": false,
+     "traveller": false,
+     "unannounced": null
+    },
+    {
+     "alignment": "good",
+     "character": "netmender",
+     "dead": false,
+     "dealt": "netmender",
+     "finalVoteSpent": false,
+     "id": "2f481c0b-0f86-4584-b053-37bdc99f5312",
+     "name": "P3",
+     "reminders": [],
+     "spentInSecret": false,
+     "traveller": false,
+     "unannounced": null
+    },
+    {
+     "alignment": "good",
+     "character": "cook",
+     "dead": false,
+     "dealt": "cook",
+     "finalVoteSpent": false,
+     "id": "2286d749-e30b-4ce9-8875-69400ed7c89a",
+     "name": "P4",
+     "reminders": [],
+     "spentInSecret": false,
+     "traveller": false,
+     "unannounced": null
+    },
+    {
+     "alignment": "good",
+     "character": "bellringer",
+     "dead": false,
+     "dealt": "bellringer",
+     "finalVoteSpent": false,
+     "id": "4f9d476e-6c2d-4f7f-854b-28fc22ecd935",
+     "name": "P5",
+     "reminders": [],
+     "spentInSecret": false,
+     "traveller": false,
+     "unannounced": null
+    },
+    {
+     "alignment": "good",
+     "character": "lampkeeper",
+     "dead": false,
+     "dealt": "lampkeeper",
+     "finalVoteSpent": false,
+     "id": "d246fe8e-df3e-4525-b63c-22687545c6fe",
+     "name": "P6",
+     "reminders": [],
+     "spentInSecret": false,
+     "traveller": false,
+     "unannounced": null
+    },
+    {
+     "alignment": "evil",
+     "character": "fogsinger",
+     "dead": false,
+     "dealt": "fogsinger",
+     "finalVoteSpent": false,
+     "id": "074475f7-681e-481b-862a-1e856336f66d",
+     "name": "P7",
+     "reminders": [],
+     "spentInSecret": false,
+     "traveller": false,
+     "unannounced": null
+    },
+    {
+     "alignment": "good",
+     "character": "mapmaker",
+     "dead": false,
+     "dealt": "mapmaker",
+     "finalVoteSpent": false,
+     "id": "6df19024-3b03-41c2-8316-6d5b43437018",
+     "name": "P8",
+     "reminders": [],
+     "spentInSecret": false,
+     "traveller": false,
+     "unannounced": null
+    }
+   ],
+   "since": 1797768358505,
+   "timer": {
+    "type": "stopped"
+   },
+   "wayBack": {
+    "marked": null,
+    "nominations": [],
+    "phase": {
+     "type": "setup"
+    },
+    "since": null,
+    "until": 1797768388505
+   }
+  },
+  "invited": [],
+  "messages": [],
+  "number": 2,
+  "owner": "01a29358-28c2-73ae-bef0-6b26efc78f3c",
+  "people": {
+   "01a29358-28c2-73ae-bef0-6b26efc78f3c": {
+    "part": {
+     "type": "storyteller"
+    },
+    "since": 1797768358274
+   },
+   "01a29358-29b7-77d4-91e5-bbe2cfd65d5a": {
+    "part": {
+     "seat": "d3da88d6-b12f-4ab9-80b7-3d0a2a6a3f9f",
+     "type": "player"
+    },
+    "since": 1797768358490
+   }
+  },
+  "reached": [
+   "d3da88d6-b12f-4ab9-80b7-3d0a2a6a3f9f"
+  ],
+  "removed": [],
+  "screens": [
+   {
+    "alignment": "evil",
+    "bluffs": [],
+    "character": "saboteur",
+    "person": "01a29358-29b7-77d4-91e5-bbe2cfd65d5a",
+    "seat": "d3da88d6-b12f-4ab9-80b7-3d0a2a6a3f9f",
+    "suspicions": {}
+   }
+  ],
+  "seenBoard": [],
+  "talks": {
+   "calledAt": null,
+   "chats": [],
+   "following": {},
+   "locations": [
+    {
+     "id": "00000000-0000-0000-0000-000000000001",
+     "name": "The mill"
+    },
+    {
+     "id": "00000000-0000-0000-0000-000000000002",
+     "name": "The orchard"
+    },
+    {
+     "id": "00000000-0000-0000-0000-000000000003",
+     "name": "The harbour"
+    }
+   ],
+   "nights": [],
+   "places": {},
+   "requests": []
+  }
+ }
+}

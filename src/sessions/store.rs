@@ -15,15 +15,13 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use super::chat;
+use super::formats::{self, FORMAT};
 use crate::error::{Error, Result};
 use crate::schema::{
     accounts, content, last_choices, library, pictures, session_members, sessions,
 };
 use crate::store::Connection;
 
-/// How sessions are written now. Raise it when an older LOTS couldn't read them.
-/// From 4, night messages are kept beside the rest, since they change least.
-const FORMAT: i32 = 4;
 /// How many packs with scripts, and packs alone, are kept read.
 const MOST_PARSED: usize = 32;
 
@@ -231,12 +229,7 @@ pub async fn load(conn: &mut Connection, id: Uuid) -> Result<Option<Saved>> {
         return Ok(None);
     };
     let unreadable = |why: String| Error::Internal(format!("session {id} can't be read: {why}"));
-    if format != FORMAT {
-        return Err(unreadable(format!("it is in format {format}")));
-    }
-    let mut session = read(&state)?;
-    session.messages = serde_json::from_str(&messages)
-        .map_err(|err| unreadable(format!("its night messages: {err}")))?;
+    let session = formats::read(format, &state, &messages).map_err(unreadable)?;
     let (content, content_name) = match pack.zip(script) {
         None => (Arc::new(Content::none()), content_name(None)),
         Some((pack, script)) => {
@@ -270,8 +263,10 @@ fn messages_written(messages: &[Message]) -> Result<String> {
     serde_json::to_string(messages).map_err(|err| Error::Internal(err.to_string()))
 }
 
-pub fn read(state: &str) -> Result<Session> {
-    serde_json::from_str(state).map_err(|err| Error::Internal(format!("a session's state: {err}")))
+/// A saved session, whatever format it was written in.
+pub fn read(id: Uuid, format: i32, state: &str, messages: &str) -> Result<Session> {
+    formats::read(format, state, messages)
+        .map_err(|why| Error::Internal(format!("session {id} can't be read: {why}")))
 }
 
 /// Notes who is in a session, where that can be searched.
@@ -450,13 +445,11 @@ pub async fn save(
 ) -> Result<bool> {
     let state = written(session)?;
     // They are most of a session by the end of a game, and change only at night.
-    let messages = before.messages != session.messages;
-    let messages = messages
-        .then(|| messages_written(&session.messages))
-        .transpose()?;
+    let changed = before.messages != session.messages;
     let session = &*session;
     conn.transaction(async |conn| {
-        let saved = diesel::update(
+        // The format it was in, since it was read.
+        let format: Option<i32> = diesel::update(
             sessions::table
                 .find(id)
                 .filter(sessions::version.eq(version)),
@@ -467,23 +460,28 @@ pub async fn save(
             sessions::state.eq(state),
             sessions::recent_commands.eq(recent),
         ))
-        .execute(conn)
-        .await?;
-        if saved > 0
-            && let Some(messages) = messages
-        {
+        .returning(sessions::format_version)
+        .get_result(conn)
+        .await
+        .optional()?;
+        let saved = format.is_some();
+        // What an older format kept elsewhere is written now, with the rest.
+        if format.is_some_and(|format| format != FORMAT) || (saved && changed) {
             diesel::update(sessions::table.find(id))
-                .set(sessions::night_messages.eq(messages))
+                .set((
+                    sessions::night_messages.eq(messages_written(&session.messages)?),
+                    sessions::format_version.eq(FORMAT),
+                ))
                 .execute(conn)
                 .await?;
         }
-        if saved > 0 && before.people != session.people {
+        if saved && before.people != session.people {
             note_members(conn, id, session).await?;
         }
-        if saved > 0 && before.number != session.number {
+        if saved && before.number != session.number {
             chat::clear(conn, id).await?;
         }
-        Ok(saved > 0)
+        Ok(saved)
     })
     .await
 }
@@ -560,12 +558,13 @@ pub async fn leave_every_session(
     let theirs = session_members::table
         .filter(session_members::account_id.eq(account))
         .select(session_members::session_id);
-    let found: Vec<(Uuid, i64, String, String, Vec<Uuid>)> = sessions::table
+    let found: Vec<(Uuid, i64, i32, String, String, Vec<Uuid>)> = sessions::table
         .filter(sessions::id.eq_any(theirs))
         .order(sessions::id)
         .select((
             sessions::id,
             sessions::version,
+            sessions::format_version,
             sessions::state,
             sessions::night_messages,
             sessions::recent_commands,
@@ -574,11 +573,9 @@ pub async fn leave_every_session(
         .load(conn)
         .await?;
     let mut changed = Vec::new();
-    for (id, version, state, messages, recent) in found {
-        let mut before = read(&state)?;
+    for (id, version, format, state, messages, recent) in found {
         // What they wrote at night goes too.
-        before.messages = serde_json::from_str(&messages)
-            .map_err(|err| Error::Internal(format!("a session's night messages: {err}")))?;
+        let before = read(id, format, &state, &messages)?;
         if let Some(mut session) = before.without(account, now.as_millisecond()) {
             save(conn, id, version, (&before, &mut session), &recent).await?;
             changed.push(id);

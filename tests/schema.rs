@@ -142,6 +142,71 @@ async fn night_messages_from_before_they_were_apart_still_open() {
     assert_eq!(board.board, before);
 }
 
+/// An older LOTS can still be running while a deploy goes on, and write its own
+/// format after the migrations. Nothing it wrote is lost.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_an_older_lots_wrote_after_the_migrations_still_opens() {
+    use diesel_async::SimpleAsyncConnection;
+    use lots_types::sessions::command::Command;
+    use lots_types::sessions::messages::Block;
+    let app = TestApp::start().await;
+    let ada = app.signed_in("Ada").await;
+    let session = ada.start_session().await;
+    let mut board = ada.open(&session).await;
+    board.seat_players(8).await;
+    let bo = app.signed_in("Bo").await;
+    let mut bo = bo.open(&session).await;
+    let seats = vec![bo.sit("P1").await];
+    let characters = [
+        "lampkeeper",
+        "cook",
+        "mapmaker",
+        "bellringer",
+        "ferrier",
+        "netmender",
+        "saboteur",
+        "fogsinger",
+    ];
+    board
+        .tell(Command::ChooseCharacters {
+            characters: characters.map(str::to_string).to_vec(),
+        })
+        .await;
+    board.tell(Command::Deal).await;
+    board.tell(Command::Advance).await;
+    let blocks = vec![Block::Text {
+        text: "Kept apart".into(),
+    }];
+    board.tell(Command::SendMessage { seats, blocks }).await;
+    let before = board.board.clone();
+    assert_eq!(before.messages.len(), 1);
+    board.leave().await;
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    let mut db = app.db().await;
+    db.batch_execute(
+        "UPDATE sessions SET format_version = 3, night_messages = '[]',
+            state = (state::jsonb || jsonb_build_object('messages', night_messages::jsonb))::text",
+    )
+    .await
+    .unwrap();
+    let mut board = ada.open(&session).await;
+    assert_eq!(board.board, before);
+    // Saved in the format of today, with the night messages beside the rest.
+    board.tell(Command::AddEmptySeat).await;
+    board.leave().await;
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    let found: Column = diesel::sql_query(
+        "SELECT format_version || ' ' || night_messages AS described FROM sessions",
+    )
+    .get_result(&mut db)
+    .await
+    .unwrap();
+    assert!(found.described.starts_with("4 ["), "{}", found.described);
+    assert!(found.described.contains("Kept apart"));
+    let board = ada.open(&session).await;
+    assert_eq!(board.board.messages, before.messages);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_newest_migrations_can_be_taken_back() {
     use diesel_async::SimpleAsyncConnection;
