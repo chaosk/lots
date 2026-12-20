@@ -8,9 +8,9 @@ use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use chrono::{DateTime, Utc};
 use diesel::prelude::*;
 use diesel_async::RunQueryDsl;
+use jiff::Timestamp;
 use lots_types::ErrorCode;
 use uuid::Uuid;
 
@@ -40,7 +40,7 @@ pub async fn show(
     _person: SignedIn,
     Path(id): Path<Uuid>,
 ) -> Result<Response> {
-    let found: Option<(String, Vec<u8>, DateTime<Utc>)> = pictures::table
+    let found: Option<(String, Vec<u8>, Timestamp)> = pictures::table
         .find(id)
         .select((pictures::kind, pictures::bytes, pictures::changed_at))
         .first(&mut web.db.get().await?)

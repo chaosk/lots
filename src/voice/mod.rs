@@ -7,7 +7,7 @@ mod recorder;
 
 use std::sync::Arc;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use lots_core::talk::Sends;
 use uuid::Uuid;
 
@@ -71,7 +71,7 @@ impl Voice {
     }
 
     /// Lets one person into one conversation, soon, and only to listen.
-    pub fn pass(&self, conversation: &str, who: Uuid, shown: bool, now: DateTime<Utc>) -> String {
+    pub fn pass(&self, conversation: &str, who: Uuid, shown: bool, now: Timestamp) -> String {
         match self {
             Self::LiveKit(livekit) => livekit.pass(conversation, who, shown, now),
             Self::Recorder(recorder) => recorder.pass(conversation, who, shown),
@@ -94,7 +94,7 @@ impl Voice {
         conversation: &str,
         who: Uuid,
         removal: Removal,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<()> {
         match self {
             Self::LiveKit(livekit) => livekit.remove(conversation, who, removal, now).await,

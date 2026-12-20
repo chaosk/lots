@@ -4,9 +4,9 @@
 
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, TimeDelta, Utc};
 use diesel::prelude::*;
 use diesel_async::RunQueryDsl;
+use jiff::{SignedDuration, Timestamp};
 use lots_types::sessions::part::Part;
 use lots_types::sessions::session::Session;
 use lots_types::sessions::{ChatMessage, ONLY_BESIDE, Talk};
@@ -17,12 +17,12 @@ use crate::schema::{accounts, messages};
 use crate::store::Connection;
 
 /// How far back everyone but storytellers sees.
-const SHOWN_FOR: TimeDelta = TimeDelta::minutes(5);
+const SHOWN_FOR: SignedDuration = SignedDuration::from_mins(5);
 /// How far back storytellers see.
 const MOST_SHOWN: i64 = 500;
 /// How much one person can write, and in how long.
 const MOST_AT_ONCE: i64 = 8;
-const AT_ONCE: TimeDelta = TimeDelta::seconds(15);
+const AT_ONCE: SignedDuration = SignedDuration::from_secs(15);
 
 const EVERYONE: &str = "everyone";
 const SPECTATORS: &str = "spectators";
@@ -128,7 +128,7 @@ pub struct Note {
     pub channel: Channel,
     pub from: Uuid,
     pub text: String,
-    pub at: DateTime<Utc>,
+    pub at: Timestamp,
 }
 
 impl Note {
@@ -154,7 +154,7 @@ impl Note {
                 _ => None,
             },
             text: self.text.clone(),
-            at: self.at.timestamp_millis(),
+            at: self.at.as_millisecond(),
         })
     }
 }
@@ -165,7 +165,7 @@ pub async fn history(
     session: Uuid,
     who: Uuid,
     reader: Reader,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<Vec<ChatMessage>> {
     let mut query = messages::table
         .filter(messages::session_id.eq(session))
@@ -196,7 +196,7 @@ pub async fn history(
                     .and(messages::account_id.eq(who))),
         ),
     };
-    type Row = (Uuid, Uuid, String, Option<Uuid>, String, DateTime<Utc>);
+    type Row = (Uuid, Uuid, String, Option<Uuid>, String, Timestamp);
     let rows: Vec<Row> = query.load(conn).await?;
     let notes: Vec<Note> = rows
         .into_iter()
@@ -240,7 +240,7 @@ pub async fn too_fast(
     conn: &mut Connection,
     session: Uuid,
     from: Uuid,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<bool> {
     let count: i64 = messages::table
         .filter(messages::session_id.eq(session))

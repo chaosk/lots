@@ -2,7 +2,7 @@
 
 mod support;
 
-use chrono::Duration;
+use jiff::SignedDuration;
 use lots_types::ErrorCode;
 use lots_types::sessions::command::Command;
 use lots_types::sessions::part::Part;
@@ -167,7 +167,7 @@ async fn codes_cannot_be_guessed_for_long() {
     );
     // It doesn't keep anyone from their own session.
     bo.open(&code).await;
-    app.advance(Duration::hours(1));
+    app.advance(SignedDuration::from_hours(1));
     assert_eq!(bo.enter("guess-31").await.status(), 404);
 }
 

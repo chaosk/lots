@@ -9,8 +9,8 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use axum::Router;
-use chrono::Duration;
 use diesel_async::SimpleAsyncConnection;
+use jiff::SignedDuration;
 use lots::accounts::codes;
 use lots::clock::Clock;
 use lots::config::Config;
@@ -219,7 +219,7 @@ impl TestApp {
         response.json().await.unwrap()
     }
 
-    pub fn advance(&self, by: Duration) {
+    pub fn advance(&self, by: SignedDuration) {
         self.clock.advance(by);
     }
 
@@ -247,7 +247,7 @@ impl TestApp {
             .iter()
             .map(|b| format!("{b:02x}"))
             .collect();
-        let now = self.clock.now().to_rfc3339();
+        let now = self.clock.now().to_string();
         self.db()
             .await
             .batch_execute(&format!(

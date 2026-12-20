@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use base64::Engine;
 use base64::prelude::BASE64_URL_SAFE_NO_PAD;
-use chrono::{DateTime, Utc};
 use hmac::{Hmac, KeyInit, Mac};
+use jiff::Timestamp;
 use lots_core::talk::Sends;
 use reqwest::redirect::Policy;
 use reqwest::{Client, StatusCode};
@@ -92,11 +92,11 @@ impl LiveKit {
         conversation: &str,
         who: Uuid,
         removal: Removal,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<()> {
         // Whole seconds. A pass from this very second still works, so that someone
         // can turn around at once.
-        let before = now.timestamp() + i64::from(removal == Removal::ForGood);
+        let before = now.as_second() + i64::from(removal == Removal::ForGood);
         let request =
             json!({ "room": conversation, "identity": who, "revoke_token_ts": before.to_string() });
         self.ask("RemoveParticipant", conversation, request).await?;
@@ -113,7 +113,7 @@ impl LiveKit {
         Some(counted(&text))
     }
 
-    pub fn pass(&self, conversation: &str, who: Uuid, shown: bool, now: DateTime<Utc>) -> String {
+    pub fn pass(&self, conversation: &str, who: Uuid, shown: bool, now: Timestamp) -> String {
         let grants = json!({
             "roomJoin": true,
             "room": conversation,
@@ -131,7 +131,7 @@ impl LiveKit {
         let mut address = self.server.api.clone();
         address.set_path(&format!("twirp/livekit.RoomService/{what}"));
         let grants = json!({ "roomCreate": true, "roomAdmin": true, "room": conversation });
-        let pass = self.sign(None, grants, Utc::now());
+        let pass = self.sign(None, grants, Timestamp::now());
         let sent = self.client.post(address).bearer_auth(pass).json(&request);
         // The error could have the address in it, which is nobody's business.
         let answer = sent.send().await;
@@ -150,8 +150,8 @@ impl LiveKit {
     }
 
     /// A JSON web token, signed with the secret that LiveKit knows too.
-    fn sign(&self, who: Option<Uuid>, grants: Value, now: DateTime<Utc>) -> String {
-        let now = now.timestamp();
+    fn sign(&self, who: Option<Uuid>, grants: Value, now: Timestamp) -> String {
+        let now = now.as_second();
         // Without "nbf", which LiveKit would refuse while its clock is behind, such as
         // after a computer slept. It goes by "iat" to refuse passes from before a removal.
         let mut claims = json!({

@@ -3,9 +3,9 @@
 
 use axum::extract::State;
 use axum::response::Response;
-use chrono::TimeDelta;
 use diesel::prelude::*;
 use diesel_async::{AsyncConnection, RunQueryDsl};
+use jiff::SignedDuration;
 use lots_types::ErrorCode;
 
 use super::admin;
@@ -17,7 +17,7 @@ use crate::sessions;
 
 /// How recently they must have signed in, so that a device left unlocked isn't
 /// enough.
-const FRESH: TimeDelta = TimeDelta::minutes(10);
+const FRESH: SignedDuration = SignedDuration::from_mins(10);
 
 pub async fn delete(State(web): State<Web>, person: SignedIn) -> Result<Response> {
     if web.clock.now() - person.signed_in_at >= FRESH {

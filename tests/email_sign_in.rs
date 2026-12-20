@@ -2,7 +2,7 @@
 
 mod support;
 
-use chrono::Duration;
+use jiff::SignedDuration;
 use lots_types::{ErrorCode, LinkUsed, Me};
 use serde_json::json;
 use support::{TestApp, error, refused};
@@ -76,7 +76,7 @@ async fn old_replaced_and_invented_links_do_not_work() {
             error(browser.confirm(code).await).await,
         );
     }
-    app.advance(Duration::minutes(15));
+    app.advance(SignedDuration::from_mins(15));
     refused(
         410,
         ErrorCode::LinkExpired,
@@ -152,7 +152,7 @@ async fn one_address_gets_five_emails_an_hour() {
     assert_eq!(app.outbox.mail().len(), 5);
     assert_eq!(browser.ask_for_link("bo@example.com").await.status(), 202);
 
-    app.advance(Duration::seconds(wait as i64 + 1));
+    app.advance(SignedDuration::from_secs(wait as i64 + 1));
     assert_eq!(browser.ask_for_link("ada@example.com").await.status(), 202);
 }
 

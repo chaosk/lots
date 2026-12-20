@@ -3,7 +3,7 @@
 
 mod support;
 
-use chrono::Duration;
+use jiff::SignedDuration;
 use lots_types::ErrorCode;
 use lots_types::sessions::command::Command;
 use lots_types::sessions::content::{Content, Side};
@@ -67,7 +67,7 @@ async fn sessions_are_listed_and_deleted() {
     let first = ada.start_session().await;
     let mut board = ada.open(&first).await;
     board.seat_players(3).await;
-    app.advance(Duration::seconds(1));
+    app.advance(SignedDuration::from_secs(1));
     ada.create("second").await;
     let listed = sessions(&ada).await;
     let codes: Vec<_> = listed.iter().map(|session| session.code.as_str()).collect();
@@ -175,7 +175,7 @@ async fn codes_cannot_be_tried_out_freely() {
     assert!(refusal.retry_after_seconds.is_some());
     // The limit is each person's own, and ends.
     assert_eq!(ada.create("sunday").await.status(), 200);
-    app.advance(Duration::hours(1));
+    app.advance(SignedDuration::from_hours(1));
     assert_eq!(bo.create("free-one").await.status(), 200);
 }
 

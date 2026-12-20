@@ -2,7 +2,7 @@
 
 mod support;
 
-use chrono::Duration;
+use jiff::SignedDuration;
 use lots_types::{Device, ErrorCode, Me, MethodKind};
 use serde_json::json;
 use support::discord::FakeDiscord;
@@ -165,7 +165,7 @@ async fn devices_are_listed_and_signed_out_one_at_a_time() {
     let app = TestApp::start().await;
     let (laptop, _) = app.member("Ada", "ada@example.com").await;
     let (bo, _) = app.member("Bo", "bo@example.com").await;
-    app.advance(Duration::hours(2));
+    app.advance(SignedDuration::from_hours(2));
     let phone = app.browser();
     app.email_sign_in(&phone, "ada@example.com").await;
 

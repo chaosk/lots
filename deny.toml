@@ -6,13 +6,7 @@ all-features = true
 [advisories]
 # Every advisory in the RustSec database fails the check, including
 # unmaintained and unsound crates. Ignore one only with a reason.
-#
-# chrono is marked unmaintained, with no fixed release. It carries no known
-# vulnerability, and the server's times and diesel both use it, so moving to
-# jiff or time is a project of its own.
-ignore = [
-  { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained, no known vulnerability; used by the server and by diesel" },
-]
+ignore = []
 
 [licenses]
 # The licenses the dependency tree uses today. A crate under anything else

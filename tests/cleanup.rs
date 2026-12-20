@@ -2,10 +2,10 @@
 
 mod support;
 
-use chrono::Duration;
 use diesel::QueryableByName;
 use diesel::sql_types::BigInt;
 use diesel_async::RunQueryDsl;
+use jiff::SignedDuration;
 use lots::accounts::cleanup::remove_expired;
 use support::discord::FakeDiscord;
 use support::{TestApp, sent_to};
@@ -54,11 +54,11 @@ async fn only_expired_items_are_removed() {
     assert_eq!((devices, links, attempts), (1, 1, 1));
     assert!(requests > 0);
 
-    app.advance(Duration::hours(2));
+    app.advance(SignedDuration::from_hours(2));
     assert_eq!(clean(&app).await, [1, 0, 0, 0]);
     assert_eq!(ada.me().await.id, id);
 
-    app.advance(Duration::days(30));
+    app.advance(SignedDuration::from_hours(24 * 30));
     assert_eq!(clean(&app).await, [0, 0, 0, 0]);
     let back = app.email_sign_in(&app.browser(), "ada@example.com").await;
     assert_eq!(back.id, id, "the account itself stays");

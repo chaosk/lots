@@ -5,7 +5,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use lots_core::command::{Refusal, Rejection};
 use lots_core::game::Given;
 use lots_core::part::Part;
@@ -46,7 +46,7 @@ const WAITING: usize = 64;
 pub struct Sessions(Arc<Inner>);
 
 struct Inner {
-    started_at: DateTime<Utc>,
+    started_at: Timestamp,
     running: Mutex<HashMap<Uuid, mpsc::UnboundedSender<Request>>>,
     /// Devices that were just signed out.
     ended: broadcast::Sender<Uuid>,
@@ -148,7 +148,7 @@ impl Drop for Connection {
 }
 
 impl Sessions {
-    pub fn new(started_at: DateTime<Utc>) -> Self {
+    pub fn new(started_at: Timestamp) -> Self {
         Self(Arc::new(Inner {
             started_at,
             running: Mutex::default(),
@@ -156,7 +156,7 @@ impl Sessions {
         }))
     }
 
-    pub fn started_at(&self) -> DateTime<Utc> {
+    pub fn started_at(&self) -> Timestamp {
         self.0.started_at
     }
 
@@ -398,7 +398,7 @@ impl Live<'_> {
     }
 
     fn now(&self) -> i64 {
-        self.web.clock.now().timestamp_millis()
+        self.web.clock.now().as_millisecond()
     }
 
     /// Waits until a choice in a vote locks, or forever.
@@ -457,7 +457,7 @@ impl Live<'_> {
                 self.around.away.remove(person);
             } else {
                 let away = self.around.away.entry(*person);
-                away.or_insert(now.timestamp_millis());
+                away.or_insert(now.as_millisecond());
             }
         }
         let session = &self.saved.session;
@@ -479,14 +479,14 @@ impl Live<'_> {
                 Err(err) => tracing::warn!("a session's countdown could not change: {err}"),
             }
         }
-        if !running && let Some(session) = self.saved.session.hold(now.timestamp_millis()) {
+        if !running && let Some(session) = self.saved.session.hold(now.as_millisecond()) {
             self.keep(session).await?;
         }
         let ends = self
             .saved
             .gone_since
             .map(|gone| sweep::deleted_at(self.web, gone));
-        self.around.ends_at = ends.map(|ends| ends.timestamp_millis());
+        self.around.ends_at = ends.map(|ends| ends.as_millisecond());
         self.show();
         self.show_chat().await;
         if let Some(voices) = &mut self.voices {
@@ -912,7 +912,7 @@ impl Live<'_> {
             &asked.command,
             &asked.acknowledged,
             &mut Given {
-                now: now.timestamp_millis(),
+                now: now.as_millisecond(),
                 random: &mut rand::random,
                 around: &self.around,
             },

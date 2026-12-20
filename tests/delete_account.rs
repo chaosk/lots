@@ -2,10 +2,10 @@
 
 mod support;
 
-use chrono::Duration;
 use diesel::QueryableByName;
 use diesel::sql_types::Text;
 use diesel_async::RunQueryDsl;
+use jiff::SignedDuration;
 use lots_types::ErrorCode;
 use serde_json::json;
 use support::discord::FakeDiscord;
@@ -86,7 +86,7 @@ async fn a_deleted_account_leaves_nothing_behind() {
 async fn deleting_needs_a_sign_in_within_ten_minutes() {
     let app = TestApp::start().await;
     let (ada, _) = app.member("Ada", "ada@example.com").await;
-    app.advance(Duration::minutes(10));
+    app.advance(SignedDuration::from_mins(10));
     refused(
         401,
         ErrorCode::FreshSignInNeeded,

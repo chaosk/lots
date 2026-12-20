@@ -8,8 +8,8 @@ use axum::extract::rejection::{JsonRejection, QueryRejection};
 use axum::extract::{FromRequestParts, Path, Query, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
-use chrono::{DateTime, TimeDelta, Utc};
 use diesel::dsl::{count, count_star, max};
+use jiff::{SignedDuration, Timestamp};
 
 use diesel::prelude::*;
 use diesel_async::{AsyncConnection, RunQueryDsl};
@@ -54,7 +54,7 @@ struct Row {
     display_name: Option<String>,
     status: String,
     admin: bool,
-    created_at: DateTime<Utc>,
+    created_at: Timestamp,
 }
 
 impl From<Row> for Member {
@@ -64,7 +64,7 @@ impl From<Row> for Member {
             display_name: row.display_name,
             blocked: row.status == "blocked",
             admin: row.admin,
-            joined_at: row.created_at.to_rfc3339(),
+            joined_at: row.created_at.to_string(),
         }
     }
 }
@@ -142,7 +142,7 @@ pub async fn details(
         .select(sign_in_methods::kind)
         .load(&mut conn)
         .await?;
-    let (devices, last_seen): (i64, Option<DateTime<Utc>>) = devices_table::table
+    let (devices, last_seen): (i64, Option<Timestamp>) = devices_table::table
         .filter(devices_table::account_id.eq(id))
         .filter(devices_table::last_used_at.gt(web.clock.now() - devices::LIFETIME))
         .select((count_star(), max(devices_table::last_used_at)))
@@ -152,7 +152,7 @@ pub async fn details(
         methods: kinds.iter().filter_map(|kind| store::kind(kind)).collect(),
         member: row.into(),
         devices,
-        last_seen_at: last_seen.map(|at| at.to_rfc3339()),
+        last_seen_at: last_seen.map(|at| at.to_string()),
     }))
 }
 
@@ -187,7 +187,7 @@ pub async fn voice_traffic(_: Admin, State(web): State<Web>) -> Result<Json<Opti
 
 pub async fn overview(_: Admin, State(web): State<Web>) -> Result<Json<Overview>> {
     let mut conn = web.db.get().await?;
-    let week_ago = web.clock.now() - TimeDelta::days(7);
+    let week_ago = web.clock.now() - SignedDuration::from_hours(24 * 7);
     let (members, joined_this_week, admins, blocked) = accounts::table
         .select((
             count_star(),

@@ -2,9 +2,9 @@
 
 use std::time::Duration;
 
-use chrono::{DateTime, TimeDelta, Utc};
 use diesel::prelude::*;
 use diesel_async::RunQueryDsl;
+use jiff::{SignedDuration, Timestamp};
 use lots_types::sessions::closed;
 use lots_types::sessions::session::ALONE_MS;
 use uuid::Uuid;
@@ -14,9 +14,9 @@ use crate::error::Result;
 use crate::schema::sessions;
 use crate::serve::Web;
 
-pub const KEPT_FOR: TimeDelta = TimeDelta::milliseconds(ALONE_MS);
+pub const KEPT_FOR: SignedDuration = SignedDuration::from_millis(ALONE_MS);
 /// After starting, how long the server waits for storytellers to return.
-const GRACE: TimeDelta = TimeDelta::minutes(1);
+const GRACE: SignedDuration = SignedDuration::from_mins(1);
 const LOOK_EVERY: Duration = Duration::from_secs(10);
 
 /// Whoever was connected until the server stopped is gone now. Countdowns that
@@ -40,7 +40,7 @@ pub async fn forever(web: Web) {
 }
 
 /// When a session will be deleted, if its storyteller stays away.
-pub fn deleted_at(web: &Web, gone_since: DateTime<Utc>) -> DateTime<Utc> {
+pub fn deleted_at(web: &Web, gone_since: Timestamp) -> Timestamp {
     (gone_since + KEPT_FOR).max(web.sessions.started_at() + GRACE)
 }
 

@@ -7,9 +7,9 @@ use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use chrono::{DateTime, TimeDelta, Utc};
 use diesel::prelude::*;
 use diesel_async::RunQueryDsl;
+use jiff::{SignedDuration, Timestamp};
 use lots_types::{Device, ErrorCode};
 use uuid::Uuid;
 
@@ -22,9 +22,9 @@ use crate::serve::Web;
 use crate::store::Connection;
 
 /// A device is signed out this long after its last use.
-pub const LIFETIME: TimeDelta = TimeDelta::days(30);
+pub const LIFETIME: SignedDuration = SignedDuration::from_hours(24 * 30);
 /// Use is noted at most this often.
-const NOTE_EVERY: TimeDelta = TimeDelta::hours(1);
+const NOTE_EVERY: SignedDuration = SignedDuration::from_hours(1);
 /// Browsers keep the cookie longer, because the server decides when a device is
 /// signed out. This is the longest they allow.
 const COOKIE_SECONDS: i64 = 400 * 24 * 60 * 60;
@@ -36,7 +36,7 @@ const COOKIE: &str = "device";
 pub struct SignedIn {
     pub account: Account,
     pub device: Uuid,
-    pub signed_in_at: DateTime<Utc>,
+    pub signed_in_at: Timestamp,
 }
 
 impl FromRequestParts<Web> for SignedIn {
@@ -83,12 +83,12 @@ pub async fn find(
     conn: &mut Connection,
     headers: &HeaderMap,
     config: &Config,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<Option<SignedIn>> {
     let Some(code) = cookies::read(headers, config, COOKIE) else {
         return Ok(None);
     };
-    type Found = (Account, Uuid, DateTime<Utc>, DateTime<Utc>);
+    type Found = (Account, Uuid, Timestamp, Timestamp);
     let found: Option<Found> = devices::table
         .inner_join(accounts::table)
         .filter(devices::code_hash.eq(codes::hash(code)))
@@ -124,7 +124,7 @@ pub async fn find(
 pub async fn still_good(
     conn: &mut Connection,
     asked: &[Uuid],
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<Vec<Uuid>> {
     Ok(devices::table
         .inner_join(accounts::table)
@@ -142,7 +142,7 @@ pub async fn start(
     account: Uuid,
     headers: &HeaderMap,
     config: &Config,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<HeaderValue> {
     end(conn, headers, config).await?;
     let code = codes::new_code();
@@ -186,7 +186,7 @@ pub fn signed_out(config: &Config) -> Response {
 
 /// Where this person is signed in, the latest used first.
 pub async fn list(State(web): State<Web>, person: SignedIn) -> Result<Json<Vec<Device>>> {
-    let rows: Vec<(Uuid, String, DateTime<Utc>)> = devices::table
+    let rows: Vec<(Uuid, String, Timestamp)> = devices::table
         .filter(devices::account_id.eq(person.account.id))
         .filter(devices::last_used_at.gt(web.clock.now() - LIFETIME))
         .order((devices::last_used_at.desc(), devices::id.desc()))
@@ -196,7 +196,7 @@ pub async fn list(State(web): State<Web>, person: SignedIn) -> Result<Json<Vec<D
     let list = rows.into_iter().map(|(id, name, last_used_at)| Device {
         id,
         name,
-        last_used_at: last_used_at.to_rfc3339(),
+        last_used_at: last_used_at.to_string(),
         current: id == person.device,
     });
     Ok(Json(list.collect()))
@@ -235,7 +235,7 @@ pub async fn end_every(conn: &mut Connection, account: Uuid) -> Result<()> {
     Ok(())
 }
 
-pub async fn remove_expired(conn: &mut Connection, now: DateTime<Utc>) -> Result<()> {
+pub async fn remove_expired(conn: &mut Connection, now: Timestamp) -> Result<()> {
     diesel::delete(devices::table.filter(devices::last_used_at.le(now - LIFETIME)))
         .execute(conn)
         .await?;

@@ -2,7 +2,7 @@
 
 mod support;
 
-use chrono::Duration;
+use jiff::SignedDuration;
 use lots::sessions::sweep;
 use lots_types::sessions::command::{Command, Says};
 use lots_types::sessions::{SessionSummary, Told};
@@ -71,18 +71,18 @@ async fn a_game_goes_fifteen_minutes_after_its_storyteller() {
     let ada = app.signed_in("Ada").await;
     let session = ada.start_session().await;
     let board = ada.open(&session).await;
-    app.advance(Duration::hours(5));
+    app.advance(SignedDuration::from_hours(5));
     assert!(kept(&app, &ada, &session).await, "someone is there");
     board.leave().await;
     gone(&app, &ada).await;
-    app.advance(Duration::minutes(14));
+    app.advance(SignedDuration::from_mins(14));
     assert!(kept(&app, &ada, &session).await);
     // Coming back in time keeps it, and leaving again starts afresh.
     ada.open(&session).await.leave().await;
     gone(&app, &ada).await;
-    app.advance(Duration::minutes(14));
+    app.advance(SignedDuration::from_mins(14));
     assert!(kept(&app, &ada, &session).await);
-    app.advance(Duration::minutes(2));
+    app.advance(SignedDuration::from_mins(2));
     assert!(!kept(&app, &ada, &session).await);
     assert_eq!(ada.enter(&session).await.status(), 404);
     // The library stays.
@@ -98,7 +98,7 @@ async fn one_open_board_is_enough() {
     let (first, mut second) = (ada.open(&session).await, ada.open(&session).await);
     first.leave().await;
     second.seat_players(1).await;
-    app.advance(Duration::minutes(20));
+    app.advance(SignedDuration::from_mins(20));
     assert!(kept(&app, &ada, &session).await);
 }
 
@@ -107,7 +107,7 @@ async fn a_game_never_opened_goes_too() {
     let app = TestApp::start().await;
     let ada = app.signed_in("Ada").await;
     let session = ada.start_session().await;
-    app.advance(Duration::minutes(16));
+    app.advance(SignedDuration::from_mins(16));
     assert!(!kept(&app, &ada, &session).await);
 }
 
@@ -118,12 +118,12 @@ async fn a_restart_keeps_a_countdown_that_is_running() {
     let session = ada.start_session().await;
     ada.open(&session).await.leave().await;
     gone(&app, &ada).await;
-    app.advance(Duration::minutes(10));
+    app.advance(SignedDuration::from_mins(10));
     app.crash();
     app.start_again().await;
-    app.advance(Duration::minutes(4));
+    app.advance(SignedDuration::from_mins(4));
     assert!(kept(&app, &ada, &session).await);
-    app.advance(Duration::minutes(2));
+    app.advance(SignedDuration::from_mins(2));
     assert!(!kept(&app, &ada, &session).await);
 }
 
@@ -133,12 +133,12 @@ async fn a_restart_starts_the_countdown_for_open_boards() {
     let ada = app.signed_in("Ada").await;
     let session = ada.start_session().await;
     let _board = ada.open(&session).await;
-    app.advance(Duration::hours(2));
+    app.advance(SignedDuration::from_hours(2));
     app.crash();
     app.start_again().await;
-    app.advance(Duration::minutes(14));
+    app.advance(SignedDuration::from_mins(14));
     assert!(kept(&app, &ada, &session).await);
-    app.advance(Duration::minutes(2));
+    app.advance(SignedDuration::from_mins(2));
     assert!(!kept(&app, &ada, &session).await);
 }
 
@@ -148,10 +148,10 @@ async fn nothing_goes_in_the_first_minute_after_a_restart() {
     let ada = app.signed_in("Ada").await;
     let session = ada.start_session().await;
     app.crash();
-    app.advance(Duration::hours(3));
+    app.advance(SignedDuration::from_hours(3));
     app.start_again().await;
-    app.advance(Duration::seconds(50));
+    app.advance(SignedDuration::from_secs(50));
     assert!(kept(&app, &ada, &session).await);
-    app.advance(Duration::seconds(20));
+    app.advance(SignedDuration::from_secs(20));
     assert!(!kept(&app, &ada, &session).await);
 }

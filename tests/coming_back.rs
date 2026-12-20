@@ -3,7 +3,7 @@
 
 mod support;
 
-use chrono::Duration;
+use jiff::SignedDuration;
 use lots::sessions::sweep;
 use lots_types::sessions::closed;
 use lots_types::sessions::command::Command;
@@ -46,7 +46,7 @@ async fn a_player_comes_back_to_their_seat_and_screen() {
     let own = there.player().own.clone();
     let mut watching = cy.open(&code).await;
 
-    let left = app.clock.now().timestamp_millis();
+    let left = app.clock.now().as_millisecond();
     there.leave().await;
     watching
         .sees(|view| matches!(first_sitter(view), Some(Sitter::Away { .. })))
@@ -71,7 +71,7 @@ async fn a_player_comes_back_to_their_seat_and_screen() {
         .await;
     let reason = watching.rejected(Command::Sit { seat }).await;
     assert_eq!(reason, "Someone else sits there.");
-    app.advance(Duration::minutes(3));
+    app.advance(SignedDuration::from_mins(3));
     watching.tell(Command::Sit { seat }).await;
     assert_eq!(watching.player().own.character, None);
     assert!(bo.open(&code).await.spectator().public.seats[0].sitter == Sitter::Here);
@@ -85,7 +85,7 @@ async fn the_others_see_how_long_the_session_is_kept() {
     let board = ada.open(&code).await;
     let mut there = bo.open(&code).await;
     assert_eq!(ends_at(&there), None);
-    let left = app.clock.now().timestamp_millis();
+    let left = app.clock.now().as_millisecond();
     board.leave().await;
     there
         .sees(|view| matches!(view, View::Spectator(view) if view.public.ends_at.is_some()))
@@ -102,7 +102,7 @@ async fn the_others_see_how_long_the_session_is_kept() {
         .sees(|view| matches!(view, View::Spectator(view) if view.public.ends_at.is_some()))
         .await;
     // Whoever else is there doesn't keep it.
-    app.advance(Duration::minutes(16));
+    app.advance(SignedDuration::from_mins(16));
     sweep::remove_abandoned(app.web()).await.unwrap();
     assert_eq!(there.closes().await, closed::STORYTELLER_GONE);
     assert_eq!(bo.enter(&code).await.status(), 404);
@@ -216,7 +216,7 @@ async fn a_session_passes_on_when_its_owner_is_gone() {
             .await;
         there.tell(Command::AnswerInvitation { accept: true }).await;
         assert_eq!(there.board.seats.len(), 1);
-        app.advance(Duration::seconds(1));
+        app.advance(SignedDuration::from_secs(1));
     }
     let mut there = cy.open(&code).await;
     let path = format!("/api/admin/accounts/{ada_id}");

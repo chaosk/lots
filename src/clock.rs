@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 
-use chrono::{DateTime, Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 
 #[derive(Clone, Default)]
 pub struct Clock {
@@ -11,12 +11,12 @@ pub struct Clock {
 }
 
 impl Clock {
-    pub fn now(&self) -> DateTime<Utc> {
-        Utc::now() + Duration::seconds(self.seconds_ahead.load(Ordering::Relaxed))
+    pub fn now(&self) -> Timestamp {
+        Timestamp::now() + SignedDuration::from_secs(self.seconds_ahead.load(Ordering::Relaxed))
     }
 
-    pub fn advance(&self, by: Duration) {
+    pub fn advance(&self, by: SignedDuration) {
         self.seconds_ahead
-            .fetch_add(by.num_seconds(), Ordering::Relaxed);
+            .fetch_add(by.as_secs(), Ordering::Relaxed);
     }
 }

@@ -2,7 +2,7 @@
 
 mod support;
 
-use chrono::Duration;
+use jiff::SignedDuration;
 use lots_types::{ErrorCode, Me};
 use support::{TestApp, error, refused};
 
@@ -36,10 +36,10 @@ async fn a_device_is_signed_out_thirty_days_after_its_last_use() {
     let app = TestApp::start().await;
     let ada = app.signed_in("Ada").await;
     for _ in 0..3 {
-        app.advance(Duration::days(29));
+        app.advance(SignedDuration::from_hours(24 * 29));
         assert_eq!(ada.get("/api/me").await.status(), 200);
     }
-    app.advance(Duration::days(30));
+    app.advance(SignedDuration::from_hours(24 * 30));
     refused(
         401,
         ErrorCode::SignedOut,

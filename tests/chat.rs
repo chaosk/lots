@@ -3,7 +3,7 @@
 
 mod support;
 
-use chrono::Duration;
+use jiff::SignedDuration;
 use lots_types::ErrorCode;
 use lots_types::sessions::command::{Command, Warning};
 use lots_types::sessions::view::View;
@@ -74,9 +74,9 @@ async fn spectators_and_storytellers_talk_and_players_hear_nothing() {
     assert_eq!(player.heard.len(), silent + 1, "only the refusal");
 
     // Whoever comes later reads the last five minutes, storytellers everything.
-    app.advance(Duration::minutes(4));
+    app.advance(SignedDuration::from_mins(4));
     say(&mut spectator, "Still here").await;
-    app.advance(Duration::minutes(2));
+    app.advance(SignedDuration::from_mins(2));
     let mut late = dee.open(&code).await;
     assert_eq!(late.hears().await, (true, texts(&["Still here"])));
     let mut tablet = ada.open(&code).await;
@@ -222,7 +222,7 @@ async fn players_write_to_everyone_to_storytellers_and_to_each_other() {
     refused(say_to(&mut bo, with(cy_id), "Are you there?").await);
 
     // After five minutes only storytellers still have theirs.
-    app.advance(Duration::minutes(6));
+    app.advance(SignedDuration::from_mins(6));
     let mut again = ada.open(&code).await;
     while !again.hears_nothing().await {}
     assert_eq!(all_said(&again), asked);
@@ -338,7 +338,7 @@ async fn messages_are_limited_and_end_with_the_game() {
     }
     let answer = say(&mut there, "Hm").await;
     assert!(matches!(answer, Told::Rejected { reason, .. } if reason.contains("Wait")));
-    app.advance(Duration::seconds(16));
+    app.advance(SignedDuration::from_secs(16));
     assert!(matches!(say(&mut there, "Hm").await, Told::Accepted { .. }));
 
     board
