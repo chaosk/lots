@@ -5,6 +5,8 @@ mod board;
 mod public;
 mod talking;
 
+use std::cell::OnceCell;
+
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -50,17 +52,55 @@ pub struct SpectatorView {
 impl Session {
     /// What `who` may see. Nothing, if they aren't in this session.
     pub fn view(&self, content: &Content, who: Uuid, around: &Around) -> Option<View> {
-        let mut view = self.view_of_the_game(content, who, around)?;
+        self.views(content, around).of(who)
+    }
+
+    /// Everyone's views at this moment. What is the same for all of them is
+    /// worked out once.
+    pub fn views<'a>(&'a self, content: &'a Content, around: &'a Around) -> Views<'a> {
+        Views {
+            session: self,
+            content,
+            around,
+            public: OnceCell::new(),
+        }
+    }
+}
+
+pub struct Views<'a> {
+    session: &'a Session,
+    content: &'a Content,
+    around: &'a Around,
+    public: OnceCell<Public>,
+}
+
+impl Views<'_> {
+    /// What `who` may see. Nothing, if they aren't in this session.
+    pub fn of(&self, who: Uuid) -> Option<View> {
+        let (session, content, around) = (self.session, self.content, self.around);
+        let public = || {
+            let public = self.public.get_or_init(|| session.public(content, around));
+            public.clone()
+        };
+        let mut view = session.view_of_the_game(content, who, around, public)?;
         let talking = match &mut view {
             View::Storyteller(board) => &mut board.talking,
             View::Player(view) => &mut view.public.talking,
             View::Spectator(view) => &mut view.public.talking,
         };
-        *talking = self.talking(who, around);
+        *talking = session.talking(who, around);
         Some(view)
     }
+}
 
-    fn view_of_the_game(&self, content: &Content, who: Uuid, around: &Around) -> Option<View> {
+impl Session {
+    fn view_of_the_game(
+        &self,
+        content: &Content,
+        who: Uuid,
+        around: &Around,
+        public: impl Fn() -> Public,
+    ) -> Option<View> {
         let invited = self.invited.contains(&who);
         Some(match self.part_of(who)? {
             Part::Storyteller => {
@@ -68,7 +108,7 @@ impl Session {
                 View::Storyteller(Box::new(self.board(content, around, managing)))
             }
             Part::Player { seat } => View::Player(Box::new(PlayerView {
-                public: self.public_for(seat, content, around),
+                public: self.public_for(seat, public()),
                 own: self.screen(who)?.clone(),
                 fellows: self.fellows(who),
                 messages: self.received(who),
@@ -82,7 +122,7 @@ impl Session {
                     return Some(View::Storyteller(Box::new(board)));
                 }
                 View::Spectator(Box::new(SpectatorView {
-                    public: self.public(content, around),
+                    public: public(),
                     invited,
                     asking: access == Some(&Access::Asked),
                 }))

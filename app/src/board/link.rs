@@ -361,12 +361,16 @@ impl Link {
                 line.failures
             })
             .unwrap_or_default();
-        let wait = Duration::from_millis(match failures {
+        let wait: u64 = match failures {
             0 | 1 => 200,
             2 => 1000,
             3 => 2000,
             _ => 4000,
-        });
+        };
+        // Up to twice as long, so that everyone the server let go of at once
+        // doesn't come back at once.
+        let wait = wait + (js_sys::Math::random() * wait as f64) as u64;
+        let wait = Duration::from_millis(wait);
         set_timeout(
             move || {
                 let here = self.state.try_get_untracked();

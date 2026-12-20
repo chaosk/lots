@@ -31,6 +31,9 @@ use lots_types::sessions::talk::chat::{Channel, Reader};
 /// How often everyone's access is checked, in case a notice was missed.
 /// People lose access within five seconds.
 const CHECK_EVERY: Duration = Duration::from_secs(3);
+/// How long someone who comes or goes waits for others to be shown with them,
+/// so that a crowd coming back at once isn't shown everything once each.
+const GATHER: Duration = Duration::from_millis(50);
 /// Every this many checks, names and pictures are read again, in case a notice
 /// was missed, and the session is held for longer.
 const NOW_AND_THEN: u32 = 20;
@@ -285,6 +288,7 @@ async fn run(
                 windows: HashMap::new(),
                 next: 0,
                 settled: false,
+                gathering: None,
                 checks: 0,
             };
             live.serve(&mut requests, ended).await;
@@ -328,6 +332,8 @@ struct Live<'a> {
     next: u64,
     /// Whether everyone was just shown everything, so that it needn't be again.
     settled: bool,
+    /// When to show who came and went, if nothing else shows it first.
+    gathering: Option<tokio::time::Instant>,
     /// Checks since names were last read.
     checks: u32,
 }
@@ -400,7 +406,8 @@ impl Live<'_> {
             going = self.learn_names().await;
         }
         loop {
-            if going.is_ok() && !std::mem::take(&mut self.settled) {
+            let unsettled = !std::mem::take(&mut self.settled);
+            if going.is_ok() && unsettled && self.gathering.is_none() {
                 going = self.settle().await;
             }
             if let Err(Stopped(code)) = going {
@@ -410,7 +417,12 @@ impl Live<'_> {
                 return;
             }
             let wait = self.until_due();
+            let gathered = gathered(self.gathering);
             going = tokio::select! {
+                () = gathered => {
+                    self.gathering = None;
+                    Ok(())
+                }
                 request = requests.recv() => match request {
                     Some(request) => self.answer(request).await,
                     None => break,
@@ -428,7 +440,11 @@ impl Live<'_> {
                 _ = check.tick() => self.check().await,
             };
             // Dropping a window closes its connection, once what it has is sent.
+            let before = self.windows.len();
             self.windows.retain(|_, window| !window.is_behind());
+            if self.windows.len() != before {
+                self.gather();
+            }
             if self.windows.is_empty() {
                 break;
             }
@@ -492,6 +508,7 @@ impl Live<'_> {
 
     /// Follows whoever came and went, and shows everyone what changed.
     async fn settle(&mut self) -> Going {
+        self.gathering = None;
         let now = self.web.clock.now();
         let here: BTreeSet<Uuid> = self.windows.values().map(|w| w.viewer.account).collect();
         for person in self.saved.session.people.keys() {
@@ -702,10 +719,12 @@ impl Live<'_> {
         match request {
             Request::Join { viewer, joined } => {
                 let _ = joined.send(self.join(viewer));
+                self.gather();
                 Ok(())
             }
             Request::Leave(connection) => {
                 self.windows.remove(&connection);
+                self.gather();
                 Ok(())
             }
             Request::Enter { account, entered } => {
@@ -865,13 +884,12 @@ impl Live<'_> {
             ..
         } = self;
         // Someone's windows all see the same.
+        let everyone = saved.session.views(&saved.content, around);
         let mut views: HashMap<Uuid, Option<View>> = HashMap::new();
         windows.retain(|_, window| {
             let account = window.viewer.account;
-            let view = views
-                .entry(account)
-                .or_insert_with(|| saved.session.view(&saved.content, account, around));
-            let Some(view) = view.clone() else {
+            let view = views.entry(account).or_insert_with(|| everyone.of(account));
+            let Some(view) = view.as_ref() else {
                 let removed = saved.session.removed.contains(&account);
                 window.close(if removed {
                     closed::REMOVED
@@ -880,19 +898,19 @@ impl Live<'_> {
                 });
                 return false;
             };
-            let shown = (view, saved.code.clone());
-            if window.last.as_ref() == Some(&shown) {
+            let same = |(last, code): &(View, String)| last == view && *code == saved.code;
+            if window.last.as_ref().is_some_and(same) {
                 return true;
             }
             window.sent += 1;
             let told = Told::View {
                 number: window.sent,
                 now,
-                code: shown.1.clone(),
+                code: saved.code.clone(),
                 content: saved.content_name.clone(),
-                view: shown.0.clone(),
+                view: view.clone(),
             };
-            window.last = Some(shown);
+            window.last = Some((view.clone(), saved.code.clone()));
             window.tell(&told)
         });
     }
@@ -907,8 +925,26 @@ impl Live<'_> {
         });
     }
 
+    /// Shows who came and went soon, together with whoever else does.
+    fn gather(&mut self) {
+        let soon = tokio::time::Instant::now() + GATHER;
+        self.gathering.get_or_insert(soon);
+    }
+
     /// Looks whether everyone here still may be, and whether the session does.
     async fn check(&mut self) -> Going {
+        let before = (self.windows.len(), self.saved.code.clone());
+        let going = self.look_around().await;
+        // Most looks change nothing, and then nobody needs to be shown anything.
+        // Reading names again may change what people are called.
+        let quiet = self.windows.len() == before.0 && self.saved.code == before.1;
+        if going.is_ok() && quiet && self.checks != 0 {
+            self.settled = true;
+        }
+        going
+    }
+
+    async fn look_around(&mut self) -> Going {
         let looked = async {
             let mut conn = self.web.db.get().await?;
             let asked: Vec<Uuid> = self.windows.values().map(|w| w.viewer.device).collect();
@@ -1039,6 +1075,14 @@ impl Live<'_> {
             voices.close_nights().await;
         }
         Ok(Some(Answer::Accepted))
+    }
+}
+
+/// Waits until it is time to show who came and went, or forever.
+async fn gathered(until: Option<tokio::time::Instant>) {
+    match until {
+        Some(until) => tokio::time::sleep_until(until).await,
+        None => std::future::pending().await,
     }
 }
 
