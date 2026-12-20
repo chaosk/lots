@@ -1,0 +1,43 @@
+version: 2
+updates:
+  # Minor and patch crate bumps share one pull request. Each one compiles
+  # LOTS, and a separate request per crate would queue the runners.
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Warsaw
+    open-pull-requests-limit: 5
+    groups:
+      cargo-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+
+  # The voice script for browsers, and the browser tests.
+  - package-ecosystem: npm
+    directories: [/voice, /e2e]
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Warsaw
+    groups:
+      npm-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Warsaw
+    # dtolnay/rust-toolchain's ref is the Rust release CI installs, kept with
+    # rust-toolchain.toml and the Dockerfile's rust image.
+    ignore:
+      - dependency-name: dtolnay/rust-toolchain

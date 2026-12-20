@@ -1,0 +1,25 @@
+# Packages the static program and site that CI already built. Email and
+# Discord trust the system's certificates, which come from Debian's bundle.
+FROM debian:trixie-slim AS certs
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+FROM scratch
+ARG LOTS_VERSION
+LABEL org.opencontainers.image.version="${LOTS_VERSION}" \
+      org.opencontainers.image.source="https://github.com/chaosk/lots"
+COPY --from=certs /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+WORKDIR /lots
+# Leptos reads the hashed file names from beside the program.
+COPY lots hash.txt ./
+COPY site ./site
+USER 65532:65532
+ENV LOTS_LISTEN=0.0.0.0:4000 \
+    SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt \
+    LEPTOS_OUTPUT_NAME=lots \
+    LEPTOS_SITE_ROOT=/lots/site \
+    LEPTOS_SITE_PKG_DIR=pkg \
+    LEPTOS_HASH_FILES=true
+EXPOSE 4000
+ENTRYPOINT ["/lots/lots"]

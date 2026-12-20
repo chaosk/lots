@@ -1,0 +1,217 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["*"]
+  # Pull requests aren't a trigger: a branch here is tested by its push run.
+  # The tag workflow starts this for the tag it creates, because a tag pushed
+  # with the workflow token doesn't start a push run.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# The toolchain is the one rust-toolchain.toml names. Keep the two, and the
+# Dockerfile's rust image, in step.
+env:
+  RUST_VERSION: 1.100.1
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # The database and the mail catcher of development, as the tests expect them.
+      - run: docker compose up -d --wait db mail
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked --workspace
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          targets: wasm32-unknown-unknown
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: lint
+      - run: cargo fmt --all --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      # The workspace build sees the pages as the server does; the browser's are another build.
+      - run: cargo clippy --locked -p lots-app --features hydrate -- -D warnings
+
+  browser:
+    name: Browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      # The database, mail catcher and voice server of development.
+      - run: docker compose up -d --wait db mail voice
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: browser
+      - run: ci/cargo-leptos.sh
+      - run: ./scripts/voice
+      - run: cargo leptos build
+      - name: Playwright
+        working-directory: e2e
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium firefox webkit
+          npx playwright test
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: test-results
+          path: e2e/test-results
+          retention-days: 7
+
+  binary:
+    name: Release binary
+    needs: [test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      # The @ref is the toolchain this action installs. It has to match
+      # rust-toolchain.toml, or the musl target lands on a compiler cargo does not use.
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          targets: wasm32-unknown-unknown,x86_64-unknown-linux-musl
+      - name: musl linker
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends musl-tools file
+          sudo install -m 755 ci/musl-cc /usr/local/bin/musl-cc
+      - uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: musl-release
+      - run: ci/cargo-leptos.sh
+      - run: ./scripts/voice
+      - name: Build static binary
+        env:
+          CC_x86_64_unknown_linux_musl: /usr/local/bin/musl-cc
+          # cargo-leptos takes the server's target from here; it has no flag for it.
+          LEPTOS_BIN_TARGET_TRIPLE: x86_64-unknown-linux-musl
+          # Hashed file names, which browsers may keep for good.
+          LEPTOS_HASH_FILES: "true"
+        # The wasm and the server build in separate target directories, so they
+        # run side by side instead of one after the other.
+        run: |
+          cargo leptos build --release --precompress --frontend-only &
+          front=$!
+          cargo leptos build --release --server-only &
+          server=$!
+          wait "$front"
+          wait "$server"
+          cp target/x86_64-unknown-linux-musl/release/lots lots
+          # The wasm build writes the hashed file names beside the program.
+          cp target/x86_64-unknown-linux-musl/release/hash.txt hash.txt
+          file lots | grep -Eq "statically linked|static-pie linked"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lots
+          path: |
+            lots
+            hash.txt
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: site
+          path: target/site
+          if-no-files-found: error
+
+  release:
+    name: Image and release
+    needs: [test, lint, browser, binary]
+    runs-on: ubuntu-latest
+    permissions:
+      # Write, so a tag can publish its GitHub release.
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: lots
+          path: .
+      - uses: actions/download-artifact@v8
+        with:
+          name: site
+          path: site
+      - name: Image name
+        id: image
+        run: |
+          chmod +x lots
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            echo "version=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+            {
+              echo "tags<<EOF"
+              echo "${image}:${GITHUB_REF_NAME}"
+              echo "${image}:latest"
+              echo "EOF"
+            } >> "$GITHUB_OUTPUT"
+          else
+            echo "version=${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+            {
+              echo "tags<<EOF"
+              echo "${image}:${GITHUB_SHA}"
+              echo "EOF"
+            } >> "$GITHUB_OUTPUT"
+          fi
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Dockerfile.image
+          platforms: linux/amd64
+          provenance: false
+          sbom: false
+          # GHCR serves this manifest as OCI. Runtimes that only ask for Docker
+          # media types get MANIFEST_UNKNOWN.
+          outputs: type=image,push=true,oci-mediatypes=false
+          build-args: LOTS_VERSION=${{ steps.image.outputs.version }}
+          tags: ${{ steps.image.outputs.tags }}
+      # The release the repository page lists, with the tag's commit description
+      # (no subject, no Co-authored-by lines) as its notes and the binary attached.
+      - name: GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          archive="lots-${version}-x86_64-linux-musl.tar.gz"
+          # The program reads the hashed file names and the site from beside it.
+          mkdir "lots-${version}"
+          cp -r lots hash.txt site "lots-${version}/"
+          tar -czf "$archive" "lots-${version}"
+          git log -1 --format=%b "$GITHUB_SHA" | grep -iv '^co-authored-by:' | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' > notes.md
+          gh release create "$GITHUB_REF_NAME" --verify-tag --latest \
+            --title "$GITHUB_REF_NAME" --notes-file notes.md "$archive"

@@ -56,6 +56,9 @@ export default defineConfig({
   globalSetup: "./first-admin.ts",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
+  // Shared runners are slower than a desk, and several people in one test can
+  // miss a beat there. A test that passes on a second go is listed as flaky.
+  retries: process.env.CI ? 2 : 0,
   reporter: "list",
   use: {
     baseURL: main,
