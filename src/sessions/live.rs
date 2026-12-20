@@ -475,13 +475,22 @@ impl Live<'_> {
 
     async fn save(
         &mut self,
+        session: Session,
+        recent: Vec<Uuid>,
+    ) -> std::result::Result<(), Unsaved> {
+        let mut conn = self.web.db.get().await.map_err(Error::from)?;
+        self.save_on(&mut conn, session, recent).await
+    }
+
+    async fn save_on(
+        &mut self,
+        conn: &mut crate::store::Connection,
         mut session: Session,
         recent: Vec<Uuid>,
     ) -> std::result::Result<(), Unsaved> {
         let saved = &mut self.saved;
-        let mut conn = self.web.db.get().await.map_err(Error::from)?;
         let states = (&saved.session, &mut session);
-        if !store::save(&mut conn, saved.id, saved.version, states, &recent).await? {
+        if !store::save(conn, saved.id, saved.version, states, &recent).await? {
             return Err(Unsaved::Overtaken);
         }
         saved.version += 1;
@@ -963,7 +972,11 @@ impl Live<'_> {
         let viewer = window.viewer;
         let command_id = asked.command_id;
         let answer = match self.try_out(viewer, asked).await {
-            Ok(answer) => answer,
+            Ok(Some(answer)) => answer,
+            Ok(None) => {
+                self.close_windows(|one| one.device == viewer.device);
+                return Ok(());
+            }
             Err(unsaved) => return Err(unsaved.stopped()),
         };
         // The change comes before its answer.
@@ -986,21 +999,28 @@ impl Live<'_> {
         Ok(())
     }
 
-    /// Does what was asked and saves it. A device that was signed out is closed
-    /// when the database says so, and the regular look catches whatever expired,
-    /// so commands don't ask again.
+    /// Does what was asked and saves it. `None` if their device was signed out,
+    /// also when nobody was told: then nothing may happen.
     async fn try_out(
         &mut self,
         viewer: Viewer,
         asked: Asked,
-    ) -> std::result::Result<Answer, Unsaved> {
+    ) -> std::result::Result<Option<Answer>, Unsaved> {
         let now = self.web.clock.now();
+        // One connection for the device and the save.
+        let mut conn = self.web.db.get().await.map_err(Error::from)?;
+        if devices::still_good(&mut conn, &[viewer.device], now)
+            .await?
+            .is_empty()
+        {
+            return Ok(None);
+        }
         let saved = &self.saved;
         if saved.session.part_of(viewer.account).is_none() {
-            return Ok(Answer::Refused(Rejection::NotAllowed.into()));
+            return Ok(Some(Answer::Refused(Rejection::NotAllowed.into())));
         }
         if saved.recent.contains(&asked.command_id) {
-            return Ok(Answer::Accepted);
+            return Ok(Some(Answer::Accepted));
         }
         let changed = saved.session.handle(
             &saved.content,
@@ -1015,20 +1035,21 @@ impl Live<'_> {
         );
         let session = match changed {
             Ok(session) => session,
-            Err(refusal) => return Ok(Answer::Refused(refusal)),
+            Err(refusal) => return Ok(Some(Answer::Refused(refusal))),
         };
         let ends_night = Voices::ends_night(&saved.session, &session);
         let mut recent = saved.recent.clone();
         recent.push(asked.command_id);
         let extra = recent.len().saturating_sub(REMEMBERED);
         recent.drain(..extra);
-        self.save(session, recent).await?;
+        self.save_on(&mut conn, session, recent).await?;
+        drop(conn);
         // Saved first, so that they don't close for a night that goes on. Nobody
         // is told before they are closed.
         if ends_night && let Some(voices) = &self.voices {
             voices.close_nights().await;
         }
-        Ok(Answer::Accepted)
+        Ok(Some(Answer::Accepted))
     }
 }
 
