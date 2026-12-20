@@ -2,6 +2,7 @@
 //! session, saves it, and tells everyone in it.
 
 use std::collections::{BTreeSet, HashMap};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -313,6 +314,8 @@ pub struct Window {
     /// Whose messages they were last sent: for whom, and of which game.
     chat: Option<(Reader, u32)>,
     pub voice: Page,
+    /// Something couldn't be sent, so it has to start again with all of it.
+    behind: AtomicBool,
 }
 
 impl Window {
@@ -321,16 +324,24 @@ impl Window {
         let _ = self.out.try_send(Out::Close(code));
     }
 
-    /// False if the browser doesn't keep up.
+    /// False if the browser doesn't keep up. Then it is let go of, and comes
+    /// back for everything, because what it missed may still matter.
     pub fn tell(&self, told: &Told) -> bool {
-        let Ok(mut text) = serde_json::to_string(told) else {
-            return false;
-        };
-        if !matches!(&self.last, Some((View::Storyteller(_), _))) {
-            let length = text.len().next_multiple_of(EVEN_LENGTH);
-            text.extend(std::iter::repeat_n(' ', length - text.len()));
+        let sent = serde_json::to_string(told).is_ok_and(|mut text| {
+            if !matches!(&self.last, Some((View::Storyteller(_), _))) {
+                let length = text.len().next_multiple_of(EVEN_LENGTH);
+                text.extend(std::iter::repeat_n(' ', length - text.len()));
+            }
+            self.out.try_send(Out::Text(text)).is_ok()
+        });
+        if !sent {
+            self.behind.store(true, Ordering::Relaxed);
         }
-        self.out.try_send(Out::Text(text)).is_ok()
+        sent
+    }
+
+    fn is_behind(&self) -> bool {
+        self.behind.load(Ordering::Relaxed)
     }
 }
 
@@ -388,6 +399,8 @@ impl Live<'_> {
                 () = another(&mut reports) => Ok(()),
                 _ = check.tick() => self.check().await,
             };
+            // Dropping a window closes its connection, once what it has is sent.
+            self.windows.retain(|_, window| !window.is_behind());
             if self.windows.is_empty() {
                 break;
             }
@@ -692,6 +705,7 @@ impl Live<'_> {
             last: None,
             chat: None,
             voice: Page::default(),
+            behind: AtomicBool::new(false),
         };
         self.windows.insert(self.next, window);
         Ok((self.next, told))
@@ -921,14 +935,17 @@ impl Live<'_> {
             Ok(session) => session,
             Err(refusal) => return Ok(Some(Answer::Refused(refusal))),
         };
-        if let Some(voices) = &self.voices {
-            voices.end_night(&saved.session, &session).await;
-        }
+        let ends_night = Voices::ends_night(&saved.session, &session);
         let mut recent = saved.recent.clone();
         recent.push(asked.command_id);
         let extra = recent.len().saturating_sub(REMEMBERED);
         recent.drain(..extra);
         self.save(session, recent).await?;
+        // Saved first, so that they don't close for a night that goes on. Nobody
+        // is told before they are closed.
+        if ends_night && let Some(voices) = &self.voices {
+            voices.close_nights().await;
+        }
         Ok(Some(Answer::Accepted))
     }
 }
@@ -969,5 +986,36 @@ impl Unsaved {
 impl From<Error> for Unsaved {
     fn from(err: Error) -> Self {
         Self::Failed(err)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_window_that_cant_keep_up_is_let_go_of() {
+        let (out, mut told) = mpsc::channel(1);
+        let window = Window {
+            viewer: Viewer {
+                account: Uuid::nil(),
+                device: Uuid::nil(),
+            },
+            out,
+            sent: 0,
+            last: None,
+            chat: None,
+            voice: Page::default(),
+            behind: AtomicBool::new(false),
+        };
+        let pong = Told::Pong { ping: 1, now: 2 };
+        assert!(window.tell(&pong));
+        assert!(!window.is_behind());
+        assert!(!window.tell(&pong));
+        assert!(window.is_behind());
+        // Even once there is room again, it has missed something.
+        told.try_recv().unwrap();
+        assert!(window.tell(&pong));
+        assert!(window.is_behind());
     }
 }

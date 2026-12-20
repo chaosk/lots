@@ -40,6 +40,8 @@ pub use live::Sessions;
 
 /// Sessions go when their storyteller does, so nobody needs many at once.
 const MOST_SESSIONS: i64 = 3;
+/// How often choosing files tries again while others change the session.
+const CHOOSING_TRIES: u32 = 10;
 /// How many times an hour someone can try to create a session. Trying a code
 /// tells whether a session has it, so this stops people from looking for
 /// sessions.
@@ -100,7 +102,10 @@ pub async fn start(web: &Web, url: &str, schema: Option<&str>) -> Result<()> {
         url.into(),
         schema.map(str::to_string),
     ));
-    tokio::spawn(sweep::forever(web.clone()));
+    let sweeping = web.clone();
+    crate::tasks::keep_running("the sweep of old sessions", move || {
+        sweep::forever(sweeping.clone())
+    });
     Ok(())
 }
 
@@ -347,6 +352,7 @@ async fn choose_files(
     let Json(asked) = body.map_err(|_| ErrorCode::InvalidRequest)?;
     let owner = person.account.id;
     let files = library::to_play_with(&mut conn, owner, asked.files).await?;
+    let mut tries = 0;
     loop {
         let saved = store::load(&mut conn, id)
             .await?
@@ -359,6 +365,10 @@ async fn choose_files(
         // Someone may be changing the circle at this moment.
         if store::replace(&mut conn, id, saved.version, &files, &session).await? {
             break;
+        }
+        tries += 1;
+        if tries == CHOOSING_TRIES {
+            return Err(Error::Internal(format!("session {id} kept changing")));
         }
     }
     web.sessions.stop(id, closed::RECONNECT);

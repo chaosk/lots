@@ -10,4 +10,5 @@ mod schema;
 pub mod serve;
 pub mod sessions;
 pub mod store;
+pub mod tasks;
 pub mod voice;

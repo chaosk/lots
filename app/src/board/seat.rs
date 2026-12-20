@@ -3,6 +3,7 @@
 
 use leptos::html::{Input, Section};
 use leptos::prelude::*;
+use leptos::web_sys::MediaQueryList;
 use lots_types::sessions::command::Command;
 use lots_types::sessions::content::Side;
 use uuid::Uuid;
@@ -28,6 +29,7 @@ pub struct Phone(ReadSignal<bool>);
 impl Phone {
     pub fn watch() -> Self {
         let (narrow, set) = signal(false);
+        let held = StoredValue::new_local(None::<(MediaQueryList, Closure<dyn FnMut()>)>);
         Effect::new(move |_| {
             let Ok(Some(query)) = window().match_media("(max-width: 40rem)") else {
                 return;
@@ -36,7 +38,13 @@ impl Phone {
             let changed = query.clone();
             let follow = Closure::<dyn FnMut()>::new(move || set.set(changed.matches()));
             query.set_onchange(Some(follow.as_ref().unchecked_ref()));
-            follow.forget();
+            held.set_value(Some((query, follow)));
+        });
+        // Each board watches afresh.
+        on_cleanup(move || {
+            if let Some((query, _)) = held.try_update_value(Option::take).flatten() {
+                query.set_onchange(None);
+            }
         });
         Self(narrow)
     }

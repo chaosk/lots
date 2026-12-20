@@ -95,6 +95,7 @@ pub async fn run(pages: impl FnOnce(Web) -> Router) -> anyhow::Result<()> {
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
         )
         .init();
+    crate::tasks::log_panics();
     let config = Config::from_env()?;
     let clock = Clock::default();
     let web = Web {
@@ -109,7 +110,10 @@ pub async fn run(pages: impl FnOnce(Web) -> Router) -> anyhow::Result<()> {
     let listener = TcpListener::bind(web.config.listen).await?;
     tracing::info!("LOTS is at {}", web.config.public_url);
     sessions::start(&web, &web.config.database_url, None).await?;
-    tokio::spawn(accounts::cleanup::daily(web.clone()));
+    let cleaning = web.clone();
+    crate::tasks::keep_running("the daily cleanup", move || {
+        accounts::cleanup::daily(cleaning.clone())
+    });
     let app = router(web.clone(), pages(web));
     axum::serve(
         listener,
