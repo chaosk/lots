@@ -19,11 +19,23 @@ pub const KEPT_FOR: SignedDuration = SignedDuration::from_millis(ALONE_MS);
 const GRACE: SignedDuration = SignedDuration::from_mins(1);
 const LOOK_EVERY: Duration = Duration::from_secs(10);
 
-/// Whoever was connected until the server stopped is gone now. Countdowns that
-/// were already running go on.
+/// Whoever was connected to a server that stopped is gone now: sessions that no
+/// server holds have their countdowns started. Countdowns that were already
+/// running go on, and sessions that another server runs stay as they are.
 pub async fn start_countdowns(web: &Web) -> Result<()> {
-    diesel::update(sessions::table.filter(sessions::storyteller_gone_since.is_null()))
-        .set(sessions::storyteller_gone_since.eq(web.clock.now()))
+    let now = web.clock.now();
+    let unheld = sessions::table
+        .filter(sessions::storyteller_gone_since.is_null())
+        .filter(
+            sessions::held_until
+                .is_null()
+                .or(sessions::held_until.lt(now)),
+        );
+    diesel::update(unheld)
+        .set((
+            sessions::storyteller_gone_since.eq(now),
+            sessions::held_until.eq(None::<Timestamp>),
+        ))
         .execute(&mut web.db.get().await?)
         .await?;
     Ok(())
@@ -33,6 +45,10 @@ pub async fn forever(web: Web) {
     let mut look = tokio::time::interval(LOOK_EVERY);
     loop {
         look.tick().await;
+        // A server that stopped without letting go may not come back.
+        if let Err(err) = start_countdowns(&web).await {
+            tracing::warn!("sessions no server holds were not counted down: {err}");
+        }
         if let Err(err) = remove_abandoned(&web).await {
             tracing::warn!("abandoned sessions were not removed: {err}");
         }

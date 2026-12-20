@@ -527,6 +527,15 @@ pub async fn storyteller_here(conn: &mut Connection, id: Uuid) -> Result<()> {
     Ok(())
 }
 
+/// Holds a session for this server until then, or lets go of it.
+pub async fn hold(conn: &mut Connection, id: Uuid, until: Option<Timestamp>) -> Result<()> {
+    diesel::update(sessions::table.find(id))
+        .set(sessions::held_until.eq(until))
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 /// Starts the countdown, unless it is running.
 pub async fn storyteller_gone(conn: &mut Connection, id: Uuid, now: Timestamp) -> Result<()> {
     diesel::update(

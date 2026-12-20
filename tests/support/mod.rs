@@ -37,6 +37,8 @@ pub struct TestApp {
     /// Stands in for the voice server, if there is one.
     pub voice: Option<Recorder>,
     server: Option<(tokio::runtime::Runtime, Web)>,
+    /// Another's database, which it keeps.
+    beside: bool,
 }
 
 pub fn database_url() -> String {
@@ -101,9 +103,29 @@ impl TestApp {
                 .collect(),
             voice,
             server: None,
+            beside: false,
         };
         app.launch(listener).await;
         app
+    }
+
+    /// Another server beside this one, as behind a load balancer: the same
+    /// database, address for people, clock, mail and voice server.
+    pub async fn beside(&self) -> Self {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let mut other = Self {
+            url: self.url.clone(),
+            clock: self.clock.clone(),
+            outbox: self.outbox.clone(),
+            schema: self.schema.clone(),
+            address: listener.local_addr().unwrap(),
+            settings: self.settings.clone(),
+            voice: self.voice.clone(),
+            server: None,
+            beside: true,
+        };
+        other.launch(listener).await;
+        other
     }
 
     /// Runs the server on threads of its own, so that stopping it is as sudden
@@ -296,6 +318,9 @@ impl TestApp {
 impl Drop for TestApp {
     fn drop(&mut self) {
         self.crash();
+        if self.beside {
+            return;
+        }
         let schema = self.schema.clone();
         let _ = std::thread::spawn(move || {
             tokio::runtime::Builder::new_current_thread()
@@ -328,6 +353,14 @@ pub struct Browser {
 }
 
 impl Browser {
+    /// The same browser, sent to that server by the load balancer.
+    pub fn through(&self, server: &TestApp) -> Self {
+        Self {
+            url: format!("http://{}", server.address),
+            ..self.clone()
+        }
+    }
+
     pub fn request(&self, method: Method, path: &str) -> RequestBuilder {
         let mut request = self.client.request(method, format!("{}{path}", self.url));
         if let Some(origin) = &self.origin {

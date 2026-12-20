@@ -1,5 +1,6 @@
-//! Hears from the database when a device is signed out, on whichever server that
-//! happened, and closes its boards. See the `device_signed_out` trigger.
+//! Hears from the database what happened on whichever server: a device signed
+//! out (the `device_signed_out` trigger), someone renamed (`account_renamed` and
+//! `picture_changed`), and chat written (`chat::tell_servers`).
 
 use std::pin::pin;
 use std::time::Duration;
@@ -18,8 +19,34 @@ pub async fn connect(url: &str, schema: Option<&str>) -> Result<Connection> {
     let mut conn = store::connect(url, schema)
         .await
         .map_err(|err| Error::Internal(format!("could not listen to the database: {err}")))?;
-    conn.batch_execute("LISTEN lots_device_signed_out").await?;
+    conn.batch_execute("LISTEN lots_device_signed_out; LISTEN lots_renamed; LISTEN lots_chat")
+        .await?;
     Ok(conn)
+}
+
+fn heard(sessions: &Sessions, channel: &str, payload: &str) {
+    match channel {
+        "lots_device_signed_out" => {
+            if let Ok(device) = payload.parse() {
+                sessions.device_signed_out(device);
+            }
+        }
+        "lots_renamed" => {
+            if let Ok(account) = payload.parse() {
+                sessions.renamed(account);
+            }
+        }
+        "lots_chat" => {
+            let mut ids = payload.split(' ').map(str::parse::<uuid::Uuid>);
+            if let (Some(Ok(server)), Some(Ok(session)), Some(Ok(message))) =
+                (ids.next(), ids.next(), ids.next())
+                && server != sessions.server()
+            {
+                sessions.written(session, message);
+            }
+        }
+        _ => {}
+    }
 }
 
 /// Listens, and connects again whenever the line breaks. Meanwhile the checks
@@ -30,11 +57,7 @@ pub async fn listen(mut conn: Connection, sessions: Sessions, url: String, schem
             let mut notices = pin!(conn.notifications_stream());
             loop {
                 match tokio::time::timeout(QUIET, notices.next()).await {
-                    Ok(Some(Ok(notice))) => {
-                        if let Ok(device) = notice.payload.parse() {
-                            sessions.device_signed_out(device);
-                        }
-                    }
+                    Ok(Some(Ok(notice))) => heard(&sessions, &notice.channel, &notice.payload),
                     Err(_) => break true,
                     Ok(_) => break false,
                 }

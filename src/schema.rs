@@ -106,6 +106,7 @@ diesel::table! {
         night_messages -> Text,
         recent_commands -> Array<Uuid>,
         storyteller_gone_since -> Nullable<Timestamptz>,
+        held_until -> Nullable<Timestamptz>,
     }
 }
 

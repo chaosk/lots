@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 use lots_core::command::{Refusal, Rejection};
 use lots_core::game::Given;
 use lots_core::part::Part;
@@ -30,8 +30,12 @@ use crate::voice::Report;
 /// How often everyone's access is checked, in case a notice was missed.
 /// People lose access within five seconds.
 const CHECK_EVERY: Duration = Duration::from_secs(3);
-/// Names and pictures changed on another server are read every this many checks.
-const NAMES_EVERY: u32 = 20;
+/// Every this many checks, names and pictures are read again, in case a notice
+/// was missed, and the session is held for longer.
+const NOW_AND_THEN: u32 = 20;
+/// How long a server holds a session without saying so again. A server that
+/// stops without letting go is taken to have gone this long after.
+const HELD_FOR: SignedDuration = SignedDuration::from_mins(2);
 /// Commands remembered, so that one sent again has no second effect.
 const REMEMBERED: usize = 200;
 /// The most people in a session who aren't in a seat and don't run it.
@@ -49,6 +53,8 @@ const WAITING: usize = 64;
 pub struct Sessions(Arc<Inner>);
 
 struct Inner {
+    /// Tells this server's notices from those of others.
+    server: Uuid,
     started_at: Timestamp,
     running: Mutex<HashMap<Uuid, mpsc::UnboundedSender<Request>>>,
     /// Devices that were just signed out.
@@ -93,6 +99,8 @@ enum Request {
     Look,
     /// Someone has another name or other pronouns.
     Renamed(Uuid),
+    /// A chat message was written on another server.
+    Written(Uuid),
     Do {
         connection: u64,
         asked: Asked,
@@ -153,6 +161,7 @@ impl Drop for Connection {
 impl Sessions {
     pub fn new(started_at: Timestamp) -> Self {
         Self(Arc::new(Inner {
+            server: Uuid::new_v4(),
             started_at,
             running: Mutex::default(),
             ended: broadcast::Sender::new(1024),
@@ -185,6 +194,16 @@ impl Sessions {
         for running in self.running().values() {
             let _ = running.send(Request::Renamed(account));
         }
+    }
+
+    /// Which server this is, among those that share the database.
+    pub fn server(&self) -> Uuid {
+        self.0.server
+    }
+
+    /// Passes on a chat message that another server kept.
+    pub fn written(&self, session: Uuid, message: Uuid) {
+        self.send(session, Request::Written(message));
     }
 
     /// Makes a session notice its new code.
@@ -261,7 +280,7 @@ async fn run(
                     voice: web.voice.is_some(),
                     ..Around::default()
                 },
-                voices: Voices::new(&web),
+                voices: Voices::new(&web, id),
                 windows: HashMap::new(),
                 next: 0,
                 settled: false,
@@ -371,6 +390,7 @@ impl Live<'_> {
         check.set_missed_tick_behavior(MissedTickBehavior::Delay);
         check.reset();
         let mut reports = self.voices.as_ref().map(Voices::reports);
+        self.hold(true).await;
         let mut going = match self.saved.session.reopen() {
             Some(session) => self.keep(session).await,
             None => Ok(()),
@@ -415,6 +435,7 @@ impl Live<'_> {
         // The next task to open this session reads what this one wrote, so this
         // has to happen first.
         let _ = self.settle().await;
+        self.hold(false).await;
     }
 
     fn now(&self) -> i64 {
@@ -621,17 +642,28 @@ impl Live<'_> {
         if !chat::keep(&mut conn, self.saved.id, &note).await? {
             return Ok(None);
         }
+        let server = self.web.sessions.server();
+        // Others hear of it later, or not at all, if this fails.
+        if let Err(err) = chat::tell_servers(&mut conn, server, self.saved.id, note.id).await {
+            tracing::warn!("other servers weren't told of a message: {err}");
+        }
+        self.pass_on(&note);
+        Ok(None)
+    }
+
+    /// Shows a message to whoever may read it here.
+    fn pass_on(&self, note: &Note) {
         // Everyone sees that one was passed, but not what it says.
         let seat = |person| match self.saved.session.part_of(person) {
             Some(Part::Player { seat }) => Some(seat),
             _ => None,
         };
-        let between = channel.between_players();
-        let between = between.and_then(|to| Some((seat(from)?, seat(to)?)));
+        let between = note.channel.between_players();
+        let between = between.and_then(|to| Some((seat(note.from)?, seat(to)?)));
         let passed = between.map(|(from, to)| Told::Passed {
             from,
             to,
-            length: length as u32,
+            length: note.text.chars().count() as u32,
         });
         for window in self.windows.values() {
             let who = window.viewer.account;
@@ -647,7 +679,22 @@ impl Live<'_> {
                 window.tell(passed);
             }
         }
-        Ok(None)
+    }
+
+    /// A message another server kept, for those here.
+    async fn written(&mut self, message: Uuid) -> Going {
+        let found = async {
+            let mut conn = self.web.db.get().await?;
+            chat::note(&mut conn, self.saved.id, message).await
+        };
+        match found.await {
+            Ok(Some(note)) => self.pass_on(&note),
+            // Cleared with its game already.
+            Ok(None) => {}
+            Err(err) => tracing::warn!("a message from another server could not be read: {err}"),
+        }
+        self.settled = true;
+        Ok(())
     }
 
     async fn answer(&mut self, request: Request) -> Going {
@@ -692,6 +739,7 @@ impl Live<'_> {
                 self.follow_voices()
             }
             Request::Look => self.check().await,
+            Request::Written(message) => self.written(message).await,
             Request::Renamed(account) if self.saved.session.people.contains_key(&account) => {
                 self.learn_names().await
             }
@@ -762,6 +810,18 @@ impl Live<'_> {
     }
 
     /// What everyone is called now. Their seats follow.
+    /// Says that this server runs the session, for a while, or no longer.
+    async fn hold(&self, holds: bool) {
+        let until = holds.then(|| self.web.clock.now() + HELD_FOR);
+        let held = async {
+            let mut conn = self.web.db.get().await?;
+            store::hold(&mut conn, self.saved.id, until).await
+        };
+        if let Err(err) = held.await {
+            tracing::warn!("a session could not be held: {err}");
+        }
+    }
+
     async fn learn_names(&mut self) -> Going {
         let session = &self.saved.session;
         let people: Vec<Uuid> = session
@@ -877,12 +937,13 @@ impl Live<'_> {
                     }
                     Some(found) => {
                         self.saved.code = found.code;
-                        // Names changed on this server are heard of at once.
+                        // Changed names are heard of at once, from every server.
                         self.checks += 1;
-                        if self.checks < NAMES_EVERY {
+                        if self.checks < NOW_AND_THEN {
                             return Ok(());
                         }
                         self.checks = 0;
+                        self.hold(true).await;
                         self.learn_names().await
                     }
                 }
