@@ -14,10 +14,12 @@ pub type Db = diesel_async::pooled_connection::deadpool::Pool<Connection>;
 const MIGRATIONS: EmbeddedMigrations = embed_migrations!("migrations");
 /// Held while migrating, so servers starting together take turns: "lots" and 1.
 const MIGRATION_LOCK: i64 = 0x6c6f_7473_0000_0001;
-const POOL_SIZE: usize = 10;
+/// Enough for tests, each of which has its own.
+pub const TEST_CONNECTIONS: usize = 10;
 
-/// Migrates the database and opens a pool. `schema` keeps each test apart.
-pub async fn pool(url: &str, schema: Option<&str>) -> Result<Db> {
+/// Migrates the database and opens a pool of up to `size` connections. `schema`
+/// keeps each test apart.
+pub async fn pool(url: &str, schema: Option<&str>, size: usize) -> Result<Db> {
     let schema = schema.map(str::to_string);
     migrate(connect(url, schema.as_deref()).await.map_err(unopened)?).await?;
 
@@ -28,7 +30,7 @@ pub async fn pool(url: &str, schema: Option<&str>) -> Result<Db> {
     });
     let wait = Some(Duration::from_secs(5));
     Db::builder(AsyncDieselConnectionManager::new_with_config(url, config))
-        .max_size(POOL_SIZE)
+        .max_size(size)
         .wait_timeout(wait)
         .create_timeout(wait)
         .recycle_timeout(wait)

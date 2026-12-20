@@ -381,7 +381,7 @@ impl Link {
     fn look_for_the_session(self) {
         spawn_local(async move {
             // Someone signed out is sent to sign in.
-            let found = api::session_content(self.id()).await;
+            let found = api::session_here(self.id()).await;
             let gone = matches!(found, Err(problem) if problem.code == ErrorCode::NotFound);
             if gone && self.state.try_get_untracked().is_some() {
                 self.out(Why::NoSession);

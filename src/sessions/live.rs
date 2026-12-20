@@ -30,6 +30,8 @@ use crate::voice::Report;
 /// How often everyone's access is checked, in case a notice was missed.
 /// People lose access within five seconds.
 const CHECK_EVERY: Duration = Duration::from_secs(3);
+/// Names and pictures changed on another server are read every this many checks.
+const NAMES_EVERY: u32 = 20;
 /// Commands remembered, so that one sent again has no second effect.
 const REMEMBERED: usize = 200;
 /// The most people in a session who aren't in a seat and don't run it.
@@ -262,6 +264,8 @@ async fn run(
                 voices: Voices::new(&web),
                 windows: HashMap::new(),
                 next: 0,
+                settled: false,
+                checks: 0,
             };
             live.serve(&mut requests, ended).await;
             None
@@ -302,6 +306,10 @@ struct Live<'a> {
     voices: Option<Voices>,
     windows: HashMap<u64, Window>,
     next: u64,
+    /// Whether everyone was just shown everything, so that it needn't be again.
+    settled: bool,
+    /// Checks since names were last read.
+    checks: u32,
 }
 
 /// One connection. The same person can have several.
@@ -371,7 +379,7 @@ impl Live<'_> {
             going = self.learn_names().await;
         }
         loop {
-            if going.is_ok() {
+            if going.is_ok() && !std::mem::take(&mut self.settled) {
                 going = self.settle().await;
             }
             if let Err(Stopped(code)) = going {
@@ -395,8 +403,7 @@ impl Live<'_> {
                     Err(_) => self.check().await,
                 },
                 () = wait => self.catch_up().await,
-                // Settling tells everyone.
-                () = another(&mut reports) => Ok(()),
+                () = another(&mut reports) => self.follow_voices(),
                 _ = check.tick() => self.check().await,
             };
             // Dropping a window closes its connection, once what it has is sent.
@@ -446,12 +453,12 @@ impl Live<'_> {
 
     async fn save(
         &mut self,
-        session: Session,
+        mut session: Session,
         recent: Vec<Uuid>,
     ) -> std::result::Result<(), Unsaved> {
         let saved = &mut self.saved;
         let mut conn = self.web.db.get().await.map_err(Error::from)?;
-        let states = (&saved.session, &session);
+        let states = (&saved.session, &mut session);
         if !store::save(&mut conn, saved.id, saved.version, states, &recent).await? {
             return Err(Unsaved::Overtaken);
         }
@@ -505,6 +512,16 @@ impl Live<'_> {
         if let Some(voices) = &mut self.voices {
             voices.follow(&self.saved.session, &mut self.windows);
         }
+        Ok(())
+    }
+
+    /// Only where people talk changed: the voice server and their pages follow,
+    /// and nothing else needs to be shown again.
+    fn follow_voices(&mut self) -> Going {
+        if let Some(voices) = &mut self.voices {
+            voices.follow(&self.saved.session, &mut self.windows);
+        }
+        self.settled = true;
         Ok(())
     }
 
@@ -672,7 +689,7 @@ impl Live<'_> {
                 {
                     voices.hear(&mut window.voice, said);
                 }
-                Ok(())
+                self.follow_voices()
             }
             Request::Look => self.check().await,
             Request::Renamed(account) if self.saved.session.people.contains_key(&account) => {
@@ -786,9 +803,14 @@ impl Live<'_> {
             around,
             ..
         } = self;
+        // Someone's windows all see the same.
+        let mut views: HashMap<Uuid, Option<View>> = HashMap::new();
         windows.retain(|_, window| {
             let account = window.viewer.account;
-            let Some(view) = saved.session.view(&saved.content, account, around) else {
+            let view = views
+                .entry(account)
+                .or_insert_with(|| saved.session.view(&saved.content, account, around));
+            let Some(view) = view.clone() else {
                 let removed = saved.session.removed.contains(&account);
                 window.close(if removed {
                     closed::REMOVED
@@ -830,11 +852,12 @@ impl Live<'_> {
             let mut conn = self.web.db.get().await?;
             let asked: Vec<Uuid> = self.windows.values().map(|w| w.viewer.device).collect();
             let good = devices::still_good(&mut conn, &asked, self.web.clock.now()).await?;
-            if self.saved.gone_since.is_none() {
+            let found = store::look(&mut conn, self.saved.id).await?;
+            let counting = found.as_ref().is_some_and(|found| found.counting);
+            if self.saved.gone_since.is_none() && counting {
                 // Another server that starts thinks nobody is here.
                 store::storyteller_here(&mut conn, self.saved.id).await?;
             }
-            let found = store::look(&mut conn, self.saved.id).await?;
             Ok::<_, Error>((good, found))
         };
         match looked.await {
@@ -849,11 +872,17 @@ impl Live<'_> {
                             closed::GONE
                         }))
                     }
-                    Some((version, _)) if version != self.saved.version => {
+                    Some(found) if found.version != self.saved.version => {
                         Err(Stopped(closed::RECONNECT))
                     }
-                    Some((_, code)) => {
-                        self.saved.code = code;
+                    Some(found) => {
+                        self.saved.code = found.code;
+                        // Names changed on this server are heard of at once.
+                        self.checks += 1;
+                        if self.checks < NAMES_EVERY {
+                            return Ok(());
+                        }
+                        self.checks = 0;
                         self.learn_names().await
                     }
                 }
@@ -881,6 +910,7 @@ impl Live<'_> {
         };
         // The change comes before its answer.
         self.settle().await?;
+        self.settled = true;
         let told = match answer {
             Answer::Accepted => Told::Accepted { command_id },
             Answer::Refused(Refusal::Warned(warnings)) => Told::Warning {

@@ -65,18 +65,81 @@ async fn sessions_from_before_there_were_people_still_open() {
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     let mut db = app.db().await;
     for step in [
+        include_str!("../migrations/20261227090000_night_messages/down.sql"),
         include_str!("../migrations/20261222090000_texts/down.sql"),
         include_str!("../migrations/20261221090000_sessions/down.sql"),
         include_str!("../migrations/20261220090000_people/down.sql"),
         include_str!("../migrations/20261220090000_people/up.sql"),
         include_str!("../migrations/20261221090000_sessions/up.sql"),
         include_str!("../migrations/20261222090000_texts/up.sql"),
+        include_str!("../migrations/20261227090000_night_messages/up.sql"),
     ] {
         db.batch_execute(step).await.unwrap();
     }
     let board = ada.open(&session).await;
     assert_eq!(board.board, before);
     assert!(board.board.managing.as_ref().unwrap().owner);
+}
+
+/// Before format 4, night messages were in the rest of the state.
+#[tokio::test(flavor = "multi_thread")]
+async fn night_messages_from_before_they_were_apart_still_open() {
+    use diesel_async::SimpleAsyncConnection;
+    use lots_types::sessions::command::Command;
+    use lots_types::sessions::messages::Block;
+    let app = TestApp::start().await;
+    let ada = app.signed_in("Ada").await;
+    let session = ada.start_session().await;
+    let mut board = ada.open(&session).await;
+    board.seat_players(8).await;
+    let bo = app.signed_in("Bo").await;
+    let mut bo = bo.open(&session).await;
+    let seats = vec![bo.sit("P1").await];
+    let characters = [
+        "lampkeeper",
+        "cook",
+        "mapmaker",
+        "bellringer",
+        "ferrier",
+        "netmender",
+        "saboteur",
+        "fogsinger",
+    ];
+    board
+        .tell(Command::ChooseCharacters {
+            characters: characters.map(str::to_string).to_vec(),
+        })
+        .await;
+    board.tell(Command::Deal).await;
+    board.tell(Command::Advance).await;
+    let blocks = vec![Block::Text {
+        text: "Kept apart".into(),
+    }];
+    board.tell(Command::SendMessage { seats, blocks }).await;
+    let before = board.board.clone();
+    assert_eq!(before.messages.len(), 1);
+    board.leave().await;
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    let mut db = app.db().await;
+    db.batch_execute(include_str!(
+        "../migrations/20261227090000_night_messages/down.sql"
+    ))
+    .await
+    .unwrap();
+    let found: Column =
+        diesel::sql_query("SELECT format_version || ' ' || state AS described FROM sessions")
+            .get_result(&mut db)
+            .await
+            .unwrap();
+    assert!(found.described.starts_with("3 "), "{}", found.described);
+    assert!(found.described.contains("Kept apart"));
+    db.batch_execute(include_str!(
+        "../migrations/20261227090000_night_messages/up.sql"
+    ))
+    .await
+    .unwrap();
+    let board = ada.open(&session).await;
+    assert_eq!(board.board, before);
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -9,6 +9,8 @@ use url::Url;
 #[derive(Clone)]
 pub struct Config {
     pub database_url: String,
+    /// How many connections to the database are open at most.
+    pub database_connections: usize,
     pub public_url: Url,
     pub listen: SocketAddr,
     pub smtp_url: String,
@@ -83,6 +85,11 @@ impl Config {
                  this computer)"
                     .into(),
             );
+        }
+        let connections = get("LOTS_DATABASE_CONNECTIONS").unwrap_or_else(|| "10".into());
+        let database_connections = connections.parse().unwrap_or(0);
+        if !(1..=1000).contains(&database_connections) {
+            problems.push("LOTS_DATABASE_CONNECTIONS must be a number from 1 to 1000".into());
         }
         let listen = get("LOTS_LISTEN").unwrap_or_else(|| "127.0.0.1:4000".into());
         let listen = listen.parse().ok();
@@ -173,6 +180,7 @@ impl Config {
         match (public_url, listen) {
             (Some(public_url), Some(listen)) if problems.is_empty() => Ok(Self {
                 database_url,
+                database_connections,
                 public_url,
                 listen,
                 smtp_url,

@@ -99,7 +99,7 @@ pub async fn run(pages: impl FnOnce(Web) -> Router) -> anyhow::Result<()> {
     let config = Config::from_env()?;
     let clock = Clock::default();
     let web = Web {
-        db: store::pool(&config.database_url, None).await?,
+        db: store::pool(&config.database_url, None, config.database_connections).await?,
         sessions: Sessions::new(clock.now()),
         clock,
         mailer: Mailer::smtp(&config)?,

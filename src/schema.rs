@@ -103,6 +103,7 @@ diesel::table! {
         version -> Int8,
         format_version -> Int4,
         state -> Text,
+        night_messages -> Text,
         recent_commands -> Array<Uuid>,
         storyteller_gone_since -> Nullable<Timestamptz>,
     }

@@ -1,12 +1,13 @@
 //! Files and sessions in the database.
 
-use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use diesel::prelude::*;
 use diesel_async::{AsyncConnection, RunQueryDsl};
 use jiff::Timestamp;
 use lots_core::content::{Content, Pack, Problem, Sides};
+use lots_core::messages::Message;
 use lots_core::part::Part;
 use lots_core::session::Session;
 use lots_types::sessions::Files;
@@ -21,7 +22,41 @@ use crate::schema::{
 use crate::store::Connection;
 
 /// How sessions are written now. Raise it when an older LOTS couldn't read them.
-const FORMAT: i32 = 3;
+/// From 4, night messages are kept beside the rest, since they change least.
+const FORMAT: i32 = 4;
+/// How many packs with scripts, and packs alone, are kept read.
+const MOST_PARSED: usize = 32;
+
+/// Texts never change once they are kept, so what was read from them stays true.
+#[derive(Default)]
+struct Parsed {
+    contents: HashMap<(Vec<u8>, Vec<u8>), Arc<Content>>,
+    sides: HashMap<Vec<u8>, Sides>,
+}
+
+static PARSED: LazyLock<Mutex<Parsed>> = LazyLock::new(Mutex::default);
+
+fn parsed() -> std::sync::MutexGuard<'static, Parsed> {
+    PARSED.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Makes room for one more, by forgetting any one.
+fn room_in<K: Clone + Eq + std::hash::Hash, V>(map: &mut HashMap<K, V>) {
+    if map.len() >= MOST_PARSED
+        && let Some(any) = map.keys().next().cloned()
+    {
+        map.remove(&any);
+    }
+}
+
+/// Reading a large file takes a while, so it doesn't hold up other requests.
+async fn off_the_runtime<T: Send + 'static>(
+    read: impl FnOnce() -> T + Send + 'static,
+) -> Result<T> {
+    tokio::task::spawn_blocking(read)
+        .await
+        .map_err(|err| Error::Internal(format!("a file could not be read: {err}")))
+}
 
 /// Keeps a file's text, unless the same one is there already.
 pub async fn keep_text(conn: &mut Connection, kind: &str, text: &str) -> Result<Vec<u8>> {
@@ -73,14 +108,27 @@ pub async fn text(conn: &mut Connection, hash: &[u8]) -> Result<String> {
         .await?)
 }
 
-/// A pack and a script together.
+/// A pack and a script together, read once for everyone who uses them.
 pub async fn resolve(
     conn: &mut Connection,
     pack: &[u8],
     script: &[u8],
-) -> Result<std::result::Result<Content, Vec<Problem>>> {
+) -> Result<std::result::Result<Arc<Content>, Vec<Problem>>> {
+    let key = (pack.to_vec(), script.to_vec());
+    if let Some(found) = parsed().contents.get(&key) {
+        return Ok(Ok(found.clone()));
+    }
     let (pack, script) = (text(conn, pack).await?, text(conn, script).await?);
-    Ok(Pack::read(&pack).and_then(|pack| Content::read(&pack, &script)))
+    let read =
+        off_the_runtime(move || Pack::read(&pack).and_then(|pack| Content::read(&pack, &script)));
+    let content = match read.await? {
+        Ok(content) => Arc::new(content),
+        Err(problems) => return Ok(Err(problems)),
+    };
+    let mut parsed = parsed();
+    room_in(&mut parsed.contents);
+    parsed.contents.insert(key, content.clone());
+    Ok(Ok(content))
 }
 
 /// What a pack calls the two sides.
@@ -88,8 +136,49 @@ pub async fn sides(conn: &mut Connection, pack: Option<&[u8]>) -> Result<Sides> 
     let Some(pack) = pack else {
         return Ok(Sides::default());
     };
-    let pack = Pack::read(&text(conn, pack).await?);
-    Ok(pack.map(|pack| pack.sides().clone()).unwrap_or_default())
+    if let Some(found) = parsed().sides.get(pack) {
+        return Ok(found.clone());
+    }
+    let text = text(conn, pack).await?;
+    let read = off_the_runtime(move || Pack::read(&text).map(|pack| pack.sides().clone()));
+    let sides = read.await?.unwrap_or_default();
+    let mut parsed = parsed();
+    room_in(&mut parsed.sides);
+    parsed.sides.insert(pack.to_vec(), sides.clone());
+    Ok(sides)
+}
+
+/// What names a pack and script together, so that browsers know when they change.
+fn content_name(files: Option<(&[u8], &[u8])>) -> String {
+    let Some((pack, script)) = files else {
+        return "none".into();
+    };
+    let name = Sha256::digest([pack, script].concat());
+    name[..8].iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// A session's files, without the rest of it.
+pub async fn files_of(conn: &mut Connection, id: Uuid) -> Result<Option<Arc<Content>>> {
+    type Hash = Option<Vec<u8>>;
+    let row: Option<(Hash, Hash)> = sessions::table
+        .find(id)
+        .select((sessions::pack_hash, sessions::script_hash))
+        .first(conn)
+        .await
+        .optional()?;
+    let Some((pack, script)) = row else {
+        return Ok(None);
+    };
+    let Some((pack, script)) = pack.zip(script) else {
+        return Ok(Some(Arc::new(Content::none())));
+    };
+    let content = resolve(conn, &pack, &script).await?;
+    let content = content.map_err(|_| {
+        Error::Internal(format!(
+            "session {id} has files that are no longer accepted"
+        ))
+    })?;
+    Ok(Some(content))
 }
 
 /// A session as the server that runs it keeps it.
@@ -110,7 +199,17 @@ pub struct Saved {
 pub async fn load(conn: &mut Connection, id: Uuid) -> Result<Option<Saved>> {
     type Hash = Option<Vec<u8>>;
     type Gone = Option<Timestamp>;
-    type Row = (String, i64, i32, String, Vec<Uuid>, Hash, Hash, Gone);
+    type Row = (
+        String,
+        i64,
+        i32,
+        String,
+        String,
+        Vec<Uuid>,
+        Hash,
+        Hash,
+        Gone,
+    );
     let row: Option<Row> = sessions::table
         .find(id)
         .select((
@@ -118,6 +217,7 @@ pub async fn load(conn: &mut Connection, id: Uuid) -> Result<Option<Saved>> {
             sessions::version,
             sessions::format_version,
             sessions::state,
+            sessions::night_messages,
             sessions::recent_commands,
             sessions::pack_hash,
             sessions::script_hash,
@@ -126,23 +226,24 @@ pub async fn load(conn: &mut Connection, id: Uuid) -> Result<Option<Saved>> {
         .first(conn)
         .await
         .optional()?;
-    let Some((code, version, format, state, recent, pack, script, gone_since)) = row else {
+    let Some((code, version, format, state, messages, recent, pack, script, gone_since)) = row
+    else {
         return Ok(None);
     };
     let unreadable = |why: String| Error::Internal(format!("session {id} can't be read: {why}"));
     if format != FORMAT {
         return Err(unreadable(format!("it is in format {format}")));
     }
-    let session = read(&state)?;
+    let mut session = read(&state)?;
+    session.messages = serde_json::from_str(&messages)
+        .map_err(|err| unreadable(format!("its night messages: {err}")))?;
     let (content, content_name) = match pack.zip(script) {
-        None => (Content::none(), "none".into()),
+        None => (Arc::new(Content::none()), content_name(None)),
         Some((pack, script)) => {
             let content = resolve(conn, &pack, &script)
                 .await?
                 .map_err(|_| unreadable("its files are no longer accepted".into()))?;
-            let name = Sha256::digest([pack, script].concat());
-            let name = name[..8].iter().map(|byte| format!("{byte:02x}"));
-            (content, name.collect())
+            (content, content_name(Some((&pack, &script))))
         }
     };
     Ok(Some(Saved {
@@ -151,14 +252,22 @@ pub async fn load(conn: &mut Connection, id: Uuid) -> Result<Option<Saved>> {
         version,
         session,
         recent,
-        content: Arc::new(content),
+        content,
         content_name,
         gone_since,
     }))
 }
 
-fn written(session: &Session) -> Result<String> {
-    serde_json::to_string(session).map_err(|err| Error::Internal(err.to_string()))
+/// The state, without the night messages, which are written on their own.
+fn written(session: &mut Session) -> Result<String> {
+    let messages = std::mem::take(&mut session.messages);
+    let written = serde_json::to_string(session);
+    session.messages = messages;
+    written.map_err(|err| Error::Internal(err.to_string()))
+}
+
+fn messages_written(messages: &[Message]) -> Result<String> {
+    serde_json::to_string(messages).map_err(|err| Error::Internal(err.to_string()))
 }
 
 pub fn read(state: &str) -> Result<Session> {
@@ -256,7 +365,8 @@ pub async fn create(
             sessions::created_at.eq(now),
             sessions::version.eq(1),
             sessions::format_version.eq(FORMAT),
-            sessions::state.eq(written(&session)?),
+            sessions::state.eq(written(&mut session)?),
+            sessions::night_messages.eq(messages_written(&session.messages)?),
             sessions::recent_commands.eq(Vec::<Uuid>::new()),
             sessions::storyteller_gone_since.eq(now),
         ))
@@ -277,7 +387,7 @@ pub async fn replace(
     id: Uuid,
     version: i64,
     files: &Played,
-    session: &Session,
+    session: &mut Session,
 ) -> Result<bool> {
     let replaced = diesel::update(
         sessions::table
@@ -291,6 +401,7 @@ pub async fn replace(
         sessions::version.eq(version + 1),
         sessions::format_version.eq(FORMAT),
         sessions::state.eq(written(session)?),
+        sessions::night_messages.eq(messages_written(&session.messages)?),
         sessions::recent_commands.eq(Vec::<Uuid>::new()),
     ))
     .execute(conn)
@@ -334,10 +445,16 @@ pub async fn save(
     conn: &mut Connection,
     id: Uuid,
     version: i64,
-    (before, session): (&Session, &Session),
+    (before, session): (&Session, &mut Session),
     recent: &[Uuid],
 ) -> Result<bool> {
     let state = written(session)?;
+    // They are most of a session by the end of a game, and change only at night.
+    let messages = before.messages != session.messages;
+    let messages = messages
+        .then(|| messages_written(&session.messages))
+        .transpose()?;
+    let session = &*session;
     conn.transaction(async |conn| {
         let saved = diesel::update(
             sessions::table
@@ -352,6 +469,14 @@ pub async fn save(
         ))
         .execute(conn)
         .await?;
+        if saved > 0
+            && let Some(messages) = messages
+        {
+            diesel::update(sessions::table.find(id))
+                .set(sessions::night_messages.eq(messages))
+                .execute(conn)
+                .await?;
+        }
         if saved > 0 && before.people != session.people {
             note_members(conn, id, session).await?;
         }
@@ -363,14 +488,30 @@ pub async fn save(
     .await
 }
 
-/// The version and code a session has now. `None` if it is gone.
-pub async fn look(conn: &mut Connection, id: Uuid) -> Result<Option<(i64, String)>> {
-    Ok(sessions::table
+/// What a session's row says now. `None` if it is gone.
+pub struct Looked {
+    pub version: i64,
+    pub code: String,
+    /// Whether its countdown runs.
+    pub counting: bool,
+}
+
+pub async fn look(conn: &mut Connection, id: Uuid) -> Result<Option<Looked>> {
+    let found: Option<(i64, String, bool)> = sessions::table
         .find(id)
-        .select((sessions::version, sessions::code))
+        .select((
+            sessions::version,
+            sessions::code,
+            sessions::storyteller_gone_since.is_not_null(),
+        ))
         .first(conn)
         .await
-        .optional()?)
+        .optional()?;
+    Ok(found.map(|(version, code, counting)| Looked {
+        version,
+        code,
+        counting,
+    }))
 }
 
 /// Notes that a storyteller is here.
@@ -410,23 +551,27 @@ pub async fn leave_every_session(
     let theirs = session_members::table
         .filter(session_members::account_id.eq(account))
         .select(session_members::session_id);
-    let found: Vec<(Uuid, i64, String, Vec<Uuid>)> = sessions::table
+    let found: Vec<(Uuid, i64, String, String, Vec<Uuid>)> = sessions::table
         .filter(sessions::id.eq_any(theirs))
         .order(sessions::id)
         .select((
             sessions::id,
             sessions::version,
             sessions::state,
+            sessions::night_messages,
             sessions::recent_commands,
         ))
         .for_update()
         .load(conn)
         .await?;
     let mut changed = Vec::new();
-    for (id, version, state, recent) in found {
-        let before = read(&state)?;
-        if let Some(session) = before.without(account, now.as_millisecond()) {
-            save(conn, id, version, (&before, &session), &recent).await?;
+    for (id, version, state, messages, recent) in found {
+        let mut before = read(&state)?;
+        // What they wrote at night goes too.
+        before.messages = serde_json::from_str(&messages)
+            .map_err(|err| Error::Internal(format!("a session's night messages: {err}")))?;
+        if let Some(mut session) = before.without(account, now.as_millisecond()) {
+            save(conn, id, version, (&before, &mut session), &recent).await?;
             changed.push(id);
         }
     }
