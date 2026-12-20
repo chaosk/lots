@@ -558,14 +558,19 @@ impl Live<'_> {
         for (id, window) in &self.windows {
             let chat = self.reader(window.viewer.account).map(|one| (one, game));
             if window.chat != chat {
-                new.push((*id, window.viewer.account, chat));
+                // Saving a new game removed all text, so there is nothing to read.
+                let cleared = window.chat.is_some_and(|(_, was)| was != game);
+                new.push((*id, window.viewer.account, chat, cleared));
             }
         }
-        for (id, account, chat) in new {
+        for (id, account, chat, cleared) in new {
             let history = async {
                 let Some((reader, _)) = chat else {
                     return Ok(None);
                 };
+                if cleared {
+                    return Ok(Some(Vec::new()));
+                }
                 let mut conn = self.web.db.get().await?;
                 let now = self.web.clock.now();
                 let messages =
