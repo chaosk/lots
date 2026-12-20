@@ -39,6 +39,21 @@ pub struct SignedIn {
     pub signed_in_at: Timestamp,
 }
 
+/// How recently someone must have signed in for what a device left unlocked, or a
+/// stolen cookie, mustn't be enough for: deleting the account, and changing how
+/// to sign in to it.
+const FRESH: SignedDuration = SignedDuration::from_mins(10);
+
+impl SignedIn {
+    /// Refused unless they signed in within [`FRESH`].
+    pub fn fresh(&self, now: Timestamp) -> Result<()> {
+        if now - self.signed_in_at >= FRESH {
+            return Err(ErrorCode::FreshSignInNeeded.into());
+        }
+        Ok(())
+    }
+}
+
 impl FromRequestParts<Web> for SignedIn {
     type Rejection = crate::error::Error;
 

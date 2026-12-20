@@ -48,7 +48,7 @@ method, but not email addresses or Discord names.
 |---|---|---|
 | 400 | `discord_cancelled`, `discord_expired` | Only as a `problem` after returning from Discord |
 | 401 | `signed_out` | Not signed in |
-| 401 | `fresh_sign_in_needed` | Deleting an account without a recent sign-in |
+| 401 | `fresh_sign_in_needed` | Deleting an account, or adding or removing a sign-in method, without a recent sign-in. Adding Discord goes back to `/account?problem=fresh_sign_in_needed` instead |
 | 403 | `blocked`, `not_admin`, `name_needed`, `sign_ups_paused` | As named |
 | 403 | `wrong_origin` | A change was asked for from another site |
 | 404 | `not_found` | No such address |

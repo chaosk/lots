@@ -204,3 +204,66 @@ async fn signing_out_everywhere_covers_every_device_of_this_account_only() {
     }
     assert_eq!(bo.get("/api/me").await.status(), 200);
 }
+
+/// Who has someone's cookie, but didn't sign in lately, can't change how the
+/// account is signed in to.
+#[tokio::test(flavor = "multi_thread")]
+async fn changing_how_to_sign_in_needs_a_recent_sign_in() {
+    let discord = FakeDiscord::start().await;
+    let app = TestApp::start_with(&discord.settings()).await;
+    let (ada, _) = app.member("Ada", "ada@example.com").await;
+    add_email(&ada, "ada@work.example").await;
+    ada.confirm(&app.code_sent_to("ada@work.example")).await;
+    app.advance(SignedDuration::from_mins(11));
+
+    let stale = |got| refused(401, ErrorCode::FreshSignInNeeded, got);
+    stale(error(add_email(&ada, "someone@example.com").await).await);
+    let first = ada.me().await.methods[0].id;
+    stale(error(ada.delete(&format!("/api/me/methods/{first}")).await).await);
+    // It doesn't go to Discord at all.
+    let back = ada.get("/auth/discord/link").await;
+    assert_eq!(sent_to(&back), "/account?problem=fresh_sign_in_needed");
+    assert_eq!(ada.me().await.methods.len(), 2);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn every_address_hears_how_sign_in_changed() {
+    let discord = FakeDiscord::start().await;
+    let app = TestApp::start_with(&discord.settings()).await;
+    let (ada, _) = app.member("Ada", "ada@example.com").await;
+    let told = |to: &str| -> Vec<String> {
+        let mail = app.outbox.mail().into_iter();
+        let changes =
+            mail.filter(|one| one.to == to && one.subject == "How you sign in to LOTS changed");
+        changes
+            .map(|one| one.body.lines().next().unwrap().to_string())
+            .collect()
+    };
+
+    add_email(&ada, "ada@work.example").await;
+    ada.confirm(&app.code_sent_to("ada@work.example")).await;
+    discord.visit(&ada, "/auth/discord/link", ADA).await;
+    let old = ada.me().await.methods;
+    let old = old
+        .iter()
+        .find(|one| one.address.as_deref() == Some("ada@example.com"));
+    ada.delete(&format!("/api/me/methods/{}", old.unwrap().id))
+        .await;
+
+    assert_eq!(
+        told("ada@example.com"),
+        [
+            "ada@work.example was added to your LOTS account.",
+            "Discord was added to your LOTS account.",
+            // Taken off, it still hears of it.
+            "ada@example.com was removed from your LOTS account.",
+        ]
+    );
+    assert_eq!(
+        told("ada@work.example"),
+        [
+            "Discord was added to your LOTS account.",
+            "ada@example.com was removed from your LOTS account.",
+        ]
+    );
+}
