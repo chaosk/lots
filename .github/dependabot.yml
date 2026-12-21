@@ -2,8 +2,11 @@ version: 2
 updates:
   # Minor and patch crate bumps share one pull request. Each one compiles
   # LOTS, and a separate request per crate would queue the runners.
+  # A list rather than `directory: /`: with the single form, the grouped
+  # update looks for Cargo.toml under "/" after reading it from "/.", and
+  # fails with "No Cargo.toml!".
   - package-ecosystem: cargo
-    directory: /
+    directories: [/]
     schedule:
       interval: weekly
       day: monday
