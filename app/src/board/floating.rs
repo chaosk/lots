@@ -18,7 +18,14 @@ const DRAG: f64 = 6.0;
 /// The smallest a window gets, one token wide for a column of bluffs, and how
 /// much of it stays on the screen. See `.floating` in the styles.
 const SMALLEST: (f64, f64) = (108.0, 90.0);
+/// What people write and where they talk need room for a line to type in and
+/// its button, also when they are taken out shut: the smallest they get, and
+/// their size then.
+const ROOMY: (f64, f64) = (240.0, 220.0);
+const ROOMY_FIRST: (f64, f64) = (300.0, 240.0);
 const KEPT_IN: f64 = 60.0;
+/// Its size when it is taken out shut: one column, two tokens high.
+const SHUT: (f64, f64) = (SMALLEST.0, SMALLEST.1 * 2.0);
 /// Below this, as in the styles, there is one column and nothing floats.
 const NARROW: &str = "(max-width: 62rem)";
 
@@ -32,11 +39,12 @@ pub struct Place {
 }
 
 impl Place {
-    /// Inside the screen, enough to take hold of again.
-    fn kept_in(self) -> Self {
+    /// Inside the screen, enough to take hold of again, and no smaller than
+    /// `smallest`.
+    fn kept_in(self, smallest: (f64, f64)) -> Self {
         let (wide, high) = screen();
-        let width = self.width.clamp(SMALLEST.0, wide.max(SMALLEST.0));
-        let height = self.height.clamp(SMALLEST.1, high.max(SMALLEST.1));
+        let width = self.width.clamp(smallest.0, wide.max(smallest.0));
+        let height = self.height.clamp(smallest.1, high.max(smallest.1));
         Self {
             x: self.x.clamp(KEPT_IN - width, (wide - KEPT_IN).max(0.0)),
             y: self.y.clamp(0.0, (high - KEPT_IN).max(0.0)),
@@ -64,12 +72,15 @@ pub struct Float {
     place: RwSignal<Option<Place>>,
     narrow: RwSignal<bool>,
     key: &'static str,
+    smallest: (f64, f64),
+    /// Its size when it is taken out shut.
+    first: (f64, f64),
     /// Whether the last press was a drag, so that its click does nothing.
     dragged: StoredValue<bool>,
 }
 
 impl Float {
-    pub fn new(key: &'static str) -> Self {
+    pub fn new(key: &'static str, smallest: (f64, f64), first: (f64, f64)) -> Self {
         let storage = window().local_storage().ok().flatten();
         let stored = storage.and_then(|storage| storage.get_item(&stored(key)).ok().flatten());
         let place = stored.and_then(|text| serde_json::from_str::<Place>(&text).ok());
@@ -79,9 +90,11 @@ impl Float {
         });
         on_cleanup(move || listening.remove());
         Self {
-            place: RwSignal::new(place.map(Place::kept_in)),
+            place: RwSignal::new(place.map(|place| place.kept_in(smallest))),
             narrow: narrow_now,
             key,
+            smallest,
+            first,
             dragged: StoredValue::new(false),
         }
     }
@@ -126,8 +139,8 @@ impl Float {
             Some(Place {
                 x: rect.left(),
                 y: rect.top(),
-                width: rect.width().max(SMALLEST.0),
-                height: rect.height().max(SMALLEST.1 * 2.0),
+                width: rect.width().max(self.first.0),
+                height: rect.height().max(self.first.1),
             })
         });
         let Some(start) = start else {
@@ -152,7 +165,7 @@ impl Float {
                 y: start.y + dy,
                 ..start
             };
-            self.place.set(Some(place.kept_in()));
+            self.place.set(Some(place.kept_in(self.smallest)));
         });
     }
 
@@ -172,7 +185,7 @@ impl Float {
                 height: start.height + dy,
                 ..start
             };
-            self.place.set(Some(place.kept_in()));
+            self.place.set(Some(place.kept_in(self.smallest)));
         });
     }
 }
@@ -339,11 +352,11 @@ pub struct Floats {
 impl Floats {
     pub fn new() -> Self {
         Self {
-            bluffs: Float::new("bluffs"),
-            mutators: Float::new("mutators"),
-            voices: Float::new("rooms"),
-            texts: Float::new("text"),
-            gallery: Float::new("cameras"),
+            bluffs: Float::new("bluffs", SMALLEST, SHUT),
+            mutators: Float::new("mutators", SMALLEST, SHUT),
+            voices: Float::new("rooms", ROOMY, ROOMY_FIRST),
+            texts: Float::new("text", ROOMY, ROOMY_FIRST),
+            gallery: Float::new("cameras", SMALLEST, SHUT),
         }
     }
 
