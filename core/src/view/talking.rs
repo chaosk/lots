@@ -67,15 +67,27 @@ impl Session {
             return None;
         }
         let talks = &self.talks;
+        // Someone who lost the connection keeps their place for a moment, but
+        // others see them in the main circle until they are back.
+        let here = |id: &Uuid| *id == who || !around.away.contains_key(id);
+        let at = |id: &Uuid| talks.places.get(id).copied().filter(|_| here(id));
         let mut watched = BTreeSet::new();
-        for (who, place) in &talks.places {
-            if self.part_of(*who) == Some(Part::Spectator) {
+        let mut used = BTreeSet::new();
+        for (id, place) in talks.places.iter().filter(|(id, _)| here(id)) {
+            let listens = self.part_of(*id) == Some(Part::Spectator);
+            if listens {
                 watched.insert(*place);
+            }
+            // A chat goes with the last who speaks there, and stays for whoever
+            // looks.
+            if !listens || *id == who {
+                used.insert(*place);
             }
         }
         let locations = talks.locations.iter();
         let locations = locations.map(|one| (one.id, Some(one.name.clone())));
-        let chats = talks.chats.iter().map(|chat| (*chat, None));
+        let chats = talks.chats.iter().filter(|chat| used.contains(*chat));
+        let chats = chats.map(|chat| (*chat, None));
         let places = locations.chain(chats).map(|(id, name)| Place {
             id,
             name,
@@ -86,7 +98,7 @@ impl Session {
             id,
             name: around.names.get(&id).cloned().unwrap_or_default(),
             seat,
-            at: talks.places.get(&id).copied(),
+            at: at(&id),
             picture: around.pictures.get(&id).copied(),
         };
         let tellers = self.people.iter();
@@ -115,7 +127,14 @@ impl Session {
                     .collect(),
                 nights: nights
                     .filter(|chat| is_teller || chat.player == who)
-                    .cloned()
+                    .filter_map(|chat| {
+                        let mut chat = chat.clone();
+                        chat.tellers.retain(here);
+                        // It is the player's: without them it isn't shown, and
+                        // they still see it while no storyteller is there.
+                        let tellers = !chat.tellers.is_empty() || chat.player == who;
+                        (here(&chat.player) && tellers).then_some(chat)
+                    })
                     .collect(),
             },
         })

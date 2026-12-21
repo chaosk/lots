@@ -8,6 +8,7 @@ use super::{Access, Around, BRIEFLY_MS, Fellow, Outcome, Person, SEAT_KEPT_MS, S
 use crate::command::{Command, Rejection};
 use crate::game::{Game, Given};
 use crate::part::Part;
+use crate::talk::PLACE_KEPT_MS;
 
 impl Session {
     /// Who isn't connected, since when, and until when they keep their place:
@@ -24,25 +25,37 @@ impl Session {
         })
     }
 
-    /// When the next one who isn't connected has been away too long to keep their
-    /// place.
-    pub fn makes_way_at(&self, around: &Around) -> Option<i64> {
-        self.missing(around).map(|(_, until)| until).min()
+    /// Who isn't connected and was away from the main circle, and until when
+    /// they keep that place.
+    fn strayed<'a>(&'a self, around: &'a Around) -> impl Iterator<Item = (Uuid, i64)> + 'a {
+        around.away.iter().filter_map(|(id, since)| {
+            let there = self.people.contains_key(id) && self.talks.elsewhere(*id);
+            there.then_some((*id, since + PLACE_KEPT_MS))
+        })
     }
 
-    /// Whoever has been away too long gives up their place: a player their seat
-    /// and a storyteller the game, to watch, and a spectator the session. Coming
-    /// back, a spectator is new. `None` if nobody has.
+    /// When the next one who isn't connected has been away too long to keep their
+    /// place, in a conversation or in the session.
+    pub fn makes_way_at(&self, around: &Around) -> Option<i64> {
+        let kept = self.missing(around).chain(self.strayed(around));
+        kept.map(|(_, until)| until).min()
+    }
+
+    /// Whoever has been away too long gives up their place: someone in a
+    /// conversation goes back to the main circle, a player gives up their seat and
+    /// a storyteller the game, to watch, and a spectator the session. Coming back,
+    /// a spectator is new. `None` if nobody has.
     pub fn make_way(&self, now: i64, around: &Around) -> Option<Self> {
-        let gone: Vec<Uuid> = self
-            .missing(around)
-            .filter(|(_, until)| now >= *until)
-            .map(|(id, _)| id)
-            .collect();
-        if gone.is_empty() {
+        let due = |kept: (Uuid, i64)| (now >= kept.1).then_some(kept.0);
+        let strayed: Vec<Uuid> = self.strayed(around).filter_map(due).collect();
+        let gone: Vec<Uuid> = self.missing(around).filter_map(due).collect();
+        if gone.is_empty() && strayed.is_empty() {
             return None;
         }
         let mut session = self.clone();
+        for who in strayed {
+            session.talks.back(who);
+        }
         for who in gone {
             if session.part_of(who) == Some(Part::Spectator) {
                 session = session.forget(who, now);
@@ -51,6 +64,7 @@ impl Session {
                 session.put(who, Part::Spectator, now);
             }
         }
+        session.keep_company(self, now);
         Some(session)
     }
 

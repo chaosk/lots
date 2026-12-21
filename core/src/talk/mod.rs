@@ -23,6 +23,9 @@ pub const ANSWER_WITHIN_MS: i64 = 30_000;
 pub const OUTCOME_SHOWN_MS: i64 = 8_000;
 pub const MOST_LOCATIONS: usize = 12;
 pub const LOCATION_LONGEST: usize = 40;
+/// How long someone who lost the connection keeps their place away from the main
+/// circle, to come back to it. Nobody else sees them there meanwhile.
+pub const PLACE_KEPT_MS: i64 = 10_000;
 
 /// Where everyone is. Whoever isn't named here is in the main circle. The
 /// locations come from the rules pack: see [`Session::use_locations`].
@@ -121,6 +124,17 @@ impl Talks {
     fn chat_of(&self, who: Uuid) -> Option<Uuid> {
         let place = self.places.get(&who).copied();
         place.filter(|place| self.chats.contains(place))
+    }
+
+    /// Whether someone is anywhere but the main circle.
+    pub(crate) fn elsewhere(&self, who: Uuid) -> bool {
+        self.places.contains_key(&who) || self.night_chat_of(who).is_some()
+    }
+
+    /// Takes someone back to the main circle, from wherever they were.
+    pub(crate) fn back(&mut self, who: Uuid) {
+        self.go(who, None);
+        self.leave_night_chat(who);
     }
 
     pub(crate) fn night_chat_of(&self, who: Uuid) -> Option<&NightChat> {

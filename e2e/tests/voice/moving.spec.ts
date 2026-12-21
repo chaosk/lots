@@ -2,7 +2,7 @@
 // specs/005-voice-and-video.
 import { nominate, startDay } from "../board";
 import { expect, tabTo, test } from "../support";
-import { ask, back, button, gather, go, hears, hearsNothingOf, openVoice, personIn, say, turn, watch } from "./voices";
+import { ask, back, button, gather, go, hears, hearsNothingOf, openVoice, personIn, ready, say, turn, watch } from "./voices";
 
 test("a location and a private chat at once, and nobody hears the other", async ({ page, address, guest }) => {
   const { players } = await gather(page, address, guest, ["Ann", "Ben", "Cleo", "Dan"]);
@@ -129,4 +129,39 @@ test("voice works with a keyboard alone", async ({ page, address, guest }) => {
   await expect(button(ann, "Camera")).toBeDisabled();
   await ann.keyboard.press(",");
   await expect(button(ann, "Camera")).toHaveAttribute("aria-pressed", "false");
+});
+
+test("someone who loses the connection in a chat shows in the circle, and only a quick return brings them back", async ({
+  page,
+  address,
+  guest,
+}) => {
+  const { players } = await gather(page, address, guest, ["Ann", "Ben"]);
+  const [ann, ben] = players;
+  await startDay(page);
+  await ask(ann, "Ben");
+  await ben.getByRole("button", { name: "Talk", exact: true }).click();
+  const chat = (await openVoice(page)).locator(".places li", { hasText: "Private chat" });
+  await expect(chat).toContainText("Ann and Ben");
+  const icon = { name: "Back to the circle", exact: true };
+
+  // A reload is quick enough to come back to the chat.
+  await ann.reload();
+  await expect(button(ann, "Microphone")).toBeEnabled();
+  await expect((await openVoice(ann)).getByRole("button", icon)).toBeVisible();
+  await expect(chat).toContainText("Ann and Ben");
+
+  // Gone, Ann shows in the circle at once. Away for longer, she stays there.
+  const where = ann.url();
+  const context = ann.context();
+  await ann.close();
+  await expect(chat).not.toContainText("Ann");
+  await expect(chat).toContainText("Ben");
+  await page.waitForTimeout(11_000);
+  const again = await context.newPage();
+  await again.goto(where);
+  await ready(again);
+  await expect((await openVoice(again)).locator(".places li", { hasText: "Private chat" })).toBeVisible();
+  await expect((await openVoice(again)).getByRole("button", icon)).toHaveCount(0);
+  await expect(chat).not.toContainText("Ann");
 });
