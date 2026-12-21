@@ -12,7 +12,7 @@ pub fn SignIn() -> impl IntoView {
     let sent_to = RwSignal::new(None::<String>);
     let address = RwSignal::new(String::new());
     view! {
-        <Title text="Sign in · LOTS"/>
+        <Title text=crate::titled("Sign in")/>
         <section class="card">
             {move || match sent_to.get() {
                 None => view! { <Choose address sent_to/> }.into_any(),

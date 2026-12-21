@@ -99,10 +99,10 @@ pub async fn tell_owner(
     };
     addresses.extend(also.map(str::to_string));
     let body = format!(
-        "{what} your LOTS account.\n\n\
+        "{what} your {} account.\n\n\
          If that wasn't you, sign in at {}account, remove what you don't know, and \
          sign out of every device.\n",
-        web.config.public_url
+        web.config.name, web.config.public_url
     );
     for to in addresses
         .into_iter()
@@ -110,7 +110,7 @@ pub async fn tell_owner(
     {
         let mail = Mail {
             to,
-            subject: "How you sign in to LOTS changed".into(),
+            subject: format!("How you sign in to {} changed", web.config.name),
             body: body.clone(),
         };
         if let Err(err) = web.mailer.send(mail).await {

@@ -20,8 +20,22 @@ use super::voice::SoundSettings;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pane {
     Game,
+    Display,
+    Storyteller,
     Sound,
     Shortcuts,
+}
+
+impl Pane {
+    fn name(self) -> &'static str {
+        match self {
+            Pane::Game => "Game",
+            Pane::Display => "Display",
+            Pane::Storyteller => "Storyteller",
+            Pane::Sound => "Audio/Video",
+            Pane::Shortcuts => "Hotkeys",
+        }
+    }
 }
 
 thread_local! {
@@ -63,6 +77,7 @@ pub fn remembered() -> Preferences {
         duplicate_reminders: false,
         show_bluffs: bluffs.as_deref() == Some("on"),
         hotkeys: hotkeys.as_deref() != Some("off"),
+        key_hints: true,
         keys: keys
             .and_then(|text| serde_json::from_str::<BTreeMap<_, _>>(&text).ok())
             .unwrap_or_default(),
@@ -103,6 +118,7 @@ fn gathered(desk: Desk) -> Option<Preferences> {
         duplicate_reminders: desk.duplicate_reminders.try_get_untracked()?,
         show_bluffs: desk.show_bluffs.try_get_untracked()?,
         hotkeys: desk.shortcuts.try_get_untracked()?,
+        key_hints: desk.key_hints.try_get_untracked()?,
         keys: desk.keys.try_with_untracked(|chosen| chosen.0.clone())?,
     })
 }
@@ -112,6 +128,7 @@ fn apply(desk: Desk, chosen: Preferences) {
     desk.duplicate_reminders.try_set(chosen.duplicate_reminders);
     desk.show_bluffs.try_set(chosen.show_bluffs);
     desk.shortcuts.try_set(chosen.hotkeys);
+    desk.key_hints.try_set(chosen.key_hints);
     desk.keys.try_set(super::keys::Chosen(chosen.keys));
 }
 
@@ -167,7 +184,123 @@ pub fn save(desk: Desk) {
     });
 }
 
-/// How the game looks: for storytellers the board, for players their notes.
+/// How a storyteller runs the game: votes and the board.
+#[component]
+fn StorytellerSettings() -> impl IntoView {
+    let desk: Desk = expect_context();
+    let turn = move |event| {
+        desk.night_numbers.set(event_target_checked(&event));
+        save(desk);
+    };
+    let circle = desk.terms().circle().to_string();
+    view! {
+        <super::rules::Pace/>
+        <h3 class="heading">{format!("The {}", super::desk::in_sentence(&circle))}</h3>
+        <div class="group">
+            <label class="setting">
+                <span>"Night order beside each token"</span>
+                <input type="checkbox" prop:checked=desk.night_numbers on:change=turn/>
+            </label>
+        </div>
+        <p class="note">
+            "When each character in play wakes: on the left for the first night, on the right for the others."
+        </p>
+    }
+}
+
+/// How large the parts of the board are on this screen, and in which colours.
+#[component]
+fn DisplaySettings() -> impl IntoView {
+    use super::look::{Colors, LARGEST, Look, SMALLEST};
+    let desk: Desk = expect_context();
+    let change = move |how: &dyn Fn(&mut Look)| {
+        desk.look.update(|look| how(look));
+        desk.look.with_untracked(Look::write);
+    };
+    let size = move |name: &'static str, of: fn(&mut Look) -> &mut u32| {
+        let now = move || desk.look.with(|look| *of(&mut look.clone()));
+        let percent = move || format!("{}%", now());
+        view! {
+            <label class="setting speed">
+                <span>{name}</span>
+                <input
+                    type="range"
+                    min=SMALLEST.to_string()
+                    max=LARGEST.to_string()
+                    step="5"
+                    aria-valuetext=percent
+                    prop:value=move || now().to_string()
+                    on:input=move |event| {
+                        if let Ok(chosen) = event_target_value(&event).parse::<u32>() {
+                            change(&|look| *of(look) = chosen.clamp(SMALLEST, LARGEST));
+                        }
+                    }
+                />
+                <output>{percent}</output>
+            </label>
+        }
+    };
+    let usual = move || {
+        desk.look.with(|look| {
+            *look
+                == Look {
+                    colors: look.colors,
+                    ..Look::default()
+                }
+        })
+    };
+    let colors = move |event| {
+        let chosen = event_target_value(&event);
+        if let Some(chosen) = Colors::ALL.into_iter().find(|one| one.id() == chosen) {
+            change(&|look| look.colors = chosen);
+        }
+    };
+    view! {
+        <h3 class="heading">"Sizes"</h3>
+        <div class="group">
+            {size("Tokens in the circle", |look| &mut look.tokens)}
+            {size("Pictures behind them", |look| &mut look.pictures)}
+            {size("Reminder tokens", |look| &mut look.reminders)}
+        </div>
+        <div class="footer-row">
+            <button
+                type="button"
+                disabled=usual
+                on:click=move |_| change(&|look| *look = Look { colors: look.colors, ..Look::default() })
+            >
+                "Usual sizes"
+            </button>
+        </div>
+        <h3 class="heading">"Colours"</h3>
+        <div class="group">
+            <label class="setting">
+                <span>"Teams and sides"</span>
+                <select on:change=colors>
+                    {Colors::ALL
+                        .into_iter()
+                        .map(|one| {
+                            view! {
+                                <option
+                                    value=one.id()
+                                    selected=move || desk.look.with(|look| look.colors == one)
+                                >
+                                    {one.name()}
+                                </option>
+                            }
+                        })
+                        .collect_view()}
+                </select>
+            </label>
+        </div>
+        <p class="note">
+            "Teams, good and evil take colours that are easier to tell apart for those who \
+             see red and green, or blue and yellow, less well. Each team keeps one of its own."
+        </p>
+        <p class="note">"These stay with this browser."</p>
+    }
+}
+
+/// How the game looks for everyone: reminder tokens, and a player's notes.
 #[component]
 fn GameSettings() -> impl IntoView {
     let desk: Desk = expect_context();
@@ -175,37 +308,25 @@ fn GameSettings() -> impl IntoView {
         desk.show_bluffs.set(event_target_checked(&event));
         save(desk);
     };
-    let turn = move |event| {
-        desk.night_numbers.set(event_target_checked(&event));
-        save(desk);
-    };
     let duplicates = move |event| {
         desk.duplicate_reminders.set(event_target_checked(&event));
         save(desk);
     };
-    let circle = desk.terms().circle().to_string();
-    let grimoire = move || {
-        let circle = circle.clone();
-        view! {
-            <super::rules::Pace/>
-            <h3>{format!("The {} as a storyteller", super::desk::in_sentence(&circle))}</h3>
-            <label class="check">
-                    <input type="checkbox" prop:checked=desk.night_numbers on:change=turn/>
-                    <span>"Night order beside each token"</span>
-                </label>
-            <p class="note">
-                "When each character in play wakes: on the left for the first night, on the right for the others."
-            </p>
-        }
-    };
     // Storytellers and players place them the same way.
     let tokens = move || {
         view! {
-            <h3>"Reminder tokens"</h3>
-            <label class="check">
-                <input type="checkbox" prop:checked=desk.duplicate_reminders on:change=duplicates/>
-                <span>"The same reminder token in several places"</span>
-            </label>
+            <h3 class="heading">"Reminder tokens"</h3>
+            <div class="group">
+                <label class="setting">
+                    <span>"The same reminder token in several places"</span>
+                    <input
+                        type="checkbox"
+
+                        prop:checked=desk.duplicate_reminders
+                        on:change=duplicates
+                    />
+                </label>
+            </div>
             <p class="note">
                 "Otherwise placing a character's token again moves it, unless the pack lists it more than once."
             </p>
@@ -213,16 +334,17 @@ fn GameSettings() -> impl IntoView {
     };
     let notes = move || {
         view! {
-            <h3>"Your notes as a player"</h3>
-            <label class="check">
-                <input type="checkbox" prop:checked=desk.show_bluffs on:change=bluffs/>
-                <span>"Show the bluffs tray"</span>
-            </label>
+            <h3 class="heading">"Your notes as a player"</h3>
+            <div class="group">
+                <label class="setting">
+                    <span>"Show the bluffs tray"</span>
+                    <input type="checkbox" prop:checked=desk.show_bluffs on:change=bluffs/>
+                </label>
+            </div>
             <p class="note">"A place to note bluffs you are told, in any game."</p>
         }
     };
     view! {
-        {grimoire}
         {tokens}
         {notes}
     }
@@ -237,7 +359,7 @@ pub fn Settings() -> impl IntoView {
             LAST.set(pane);
         }
     });
-    let tab = move |pane: Pane, name: &'static str| {
+    let tab = move |pane: Pane| {
         view! {
             <button
                 type="button"
@@ -245,7 +367,7 @@ pub fn Settings() -> impl IntoView {
                 aria-selected=move || (open.get() == Some(pane)).to_string()
                 on:click=move |_| open.set(Some(pane))
             >
-                {name}
+                {pane.name()}
             </button>
         }
     };
@@ -257,17 +379,30 @@ pub fn Settings() -> impl IntoView {
             plain=true
         >
             <div class="settings">
-                <h2>"Settings"</h2>
-                <div class="tabs" role="tablist" aria-label="Settings">
-                    {tab(Pane::Game, "Game")}
-                    {tab(Pane::Sound, "Audio/Video")}
-                    {tab(Pane::Shortcuts, "Hotkeys")}
-                </div>
-                <div role="tabpanel">
+                <nav>
+                    <h2>"Settings"</h2>
+                    <div class="tabs" role="tablist" aria-label="Settings">
+                        {tab(Pane::Game)}
+                        {tab(Pane::Display)}
+                        {tab(Pane::Storyteller)}
+                        {tab(Pane::Sound)}
+                        {tab(Pane::Shortcuts)}
+                    </div>
+                </nav>
+                <div role="tabpanel" class="settings-pane">
+                    <h3 class="pane-title">{move || open.get().map(Pane::name)}</h3>
                     {move || match open.get() {
                         Some(Pane::Shortcuts) => view! { <Shortcuts/> }.into_any(),
-                        Some(Pane::Sound) => view! { <SoundSettings/> }.into_any(),
+                        Some(Pane::Sound) => {
+                            view! {
+                                <SoundSettings/>
+                                <super::sounds::EffectSettings/>
+                            }
+                                .into_any()
+                        }
                         Some(Pane::Game) => view! { <GameSettings/> }.into_any(),
+                        Some(Pane::Display) => view! { <DisplaySettings/> }.into_any(),
+                        Some(Pane::Storyteller) => view! { <StorytellerSettings/> }.into_any(),
                         None => ().into_any(),
                     }}
                 </div>
@@ -315,7 +450,7 @@ fn Shortcuts() -> impl IntoView {
             event.stop_propagation();
         };
         view! {
-            <li>
+            <li class="setting">
                 <span class="what">{what.clone()}</span>
                 <button
                     type="button"
@@ -376,24 +511,41 @@ fn Shortcuts() -> impl IntoView {
             .collect();
         (!rows.is_empty()).then(|| {
             view! {
-                <h3>{group.name()}</h3>
-                <ul class="keys">{rows}</ul>
+                <h3 class="heading">{group.name()}</h3>
+                <ul class="keys group">{rows}</ul>
             }
         })
     });
     view! {
-        <label class="check">
-            <input
-                type="checkbox"
-                prop:checked=wanted
-                on:change=move |event| keys::want(desk, event_target_checked(&event))
-            />
-            <span>"Use hotkeys"</span>
-        </label>
+        <div class="group">
+            <label class="setting">
+                <span>"Use hotkeys"</span>
+                <input
+                    type="checkbox"
+
+                    prop:checked=wanted
+                    on:change=move |event| keys::want(desk, event_target_checked(&event))
+                />
+            </label>
+            <label class="setting">
+                <span>"Show keys on buttons"</span>
+                <input
+                    type="checkbox"
+                    prop:checked=desk.key_hints
+                    disabled=move || !wanted.get()
+                    on:change=move |event| {
+                        desk.key_hints.set(event_target_checked(&event));
+                        save(desk);
+                    }
+                />
+            </label>
+        </div>
         <p class="note">"Press a key to change it, Escape to cancel."</p>
         {groups.collect_view()}
-        <button type="button" class="quiet" on:click=move |_| keys::reset(desk)>
-            "Every key back to default"
-        </button>
+        <div class="footer-row">
+            <button type="button" class="quiet" on:click=move |_| keys::reset(desk)>
+                "Every key back to default"
+            </button>
+        </div>
     }
 }

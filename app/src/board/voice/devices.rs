@@ -39,10 +39,10 @@ pub fn Check() -> impl IntoView {
         <Ask open close label="Microphone and camera">
             <div class="devices">
                 <Show when=move || voice.checking.get().is_some_and(|on| on.microphone)>
-                    <Microphone voice/>
+                    <Microphone voice switch=false/>
                 </Show>
                 <Show when=move || voice.checking.get().is_some_and(|on| on.camera)>
-                    <Camera voice/>
+                    <Camera voice switch=false/>
                 </Show>
                 <p class="trouble" role="alert">
                     {move || voice.refusal.get().map(|(camera, refusal)| explain(camera, refusal))}
@@ -138,9 +138,9 @@ pub fn Devices() -> impl IntoView {
     });
     view! {
         <div class="devices inline">
-            <Microphone voice/>
+            <Microphone voice switch=true/>
             <Show when=move || voice.kept.with(|kept| kept.pictures)>
-                <Camera voice/>
+                <Camera voice switch=true/>
             </Show>
             <p class="trouble" role="alert">
                 {move || voice.refusal.get().map(|(camera, refusal)| explain(camera, refusal))}
@@ -149,8 +149,33 @@ pub fn Devices() -> impl IntoView {
     }
 }
 
+/// Whether this browser may use the microphone or the camera at all.
+fn allowed(voice: Voice, camera: bool) -> bool {
+    voice.kept.with(|kept| {
+        if camera {
+            kept.use_camera
+        } else {
+            kept.use_microphone
+        }
+    })
+}
+
+/// The switch that lets this browser use the microphone or the camera at all.
+fn switch(voice: Voice, camera: bool) -> impl IntoView {
+    view! {
+        <label class="setting">
+            <span>{if camera { "Use my camera" } else { "Use my microphone" }}</span>
+            <input
+                type="checkbox"
+                prop:checked=move || allowed(voice, camera)
+                on:change=move |event| voice.allow(camera, event_target_checked(&event))
+            />
+        </label>
+    }
+}
+
 #[component]
-fn Microphone(voice: Voice) -> impl IntoView {
+fn Microphone(voice: Voice, switch: bool) -> impl IntoView {
     let part = move || {
         let level = decibels(voice.level.get());
         let part = (level - SILENT) / (LOUD - SILENT);
@@ -158,29 +183,55 @@ fn Microphone(voice: Voice) -> impl IntoView {
     };
     view! {
         <section>
-            <h2>"Microphone"</h2>
-            <Choose voice camera=false/>
-            <Show when=move || !voice.is_on().microphone>
-                <p class="note">"Your microphone is off: nobody hears you."</p>
-            </Show>
-            <div class="loud" aria-hidden="true">
-                <span style:--part=part></span>
+            <h2 class="heading">"Microphone"</h2>
+            <div class="group">
+                {switch.then(|| self::switch(voice, false))}
+                <Show when=move || !switch || allowed(voice, false)>
+                    <Choose voice camera=false/>
+                    <div class="setting">
+                        <span>"Level"</span>
+                        <div class="loud" aria-hidden="true">
+                            <span style:--part=part></span>
+                        </div>
+                    </div>
+                </Show>
             </div>
+            <Show
+                when=move || !switch || allowed(voice, false)
+                fallback=|| view! { <p class="note">"Nobody hears you, and the button for it is off."</p> }
+            >
+                <Show when=move || !voice.is_on().microphone>
+                    <p class="note">"Your microphone is off: nobody hears you."</p>
+                </Show>
+            </Show>
         </section>
     }
 }
 
 #[component]
-fn Camera(voice: Voice) -> impl IntoView {
+fn Camera(voice: Voice, switch: bool) -> impl IntoView {
     view! {
         <section>
-            <h2>"Camera"</h2>
-            <Choose voice camera=true/>
-            <Quality voice/>
-            <Show when=move || !voice.is_on().camera>
-                <p class="note">"Your camera is off: nobody sees you."</p>
+            <h2 class="heading">"Camera"</h2>
+            <div class="group">
+                {switch.then(|| self::switch(voice, true))}
+                <Show when=move || !switch || allowed(voice, true)>
+                    <div class="preview">
+                        <OwnPicture/>
+                    </div>
+                    <Choose voice camera=true/>
+                    <Quality voice/>
+                </Show>
+            </div>
+            <Show
+                when=move || !switch || allowed(voice, true)
+                fallback=|| view! { <p class="note">"Nobody sees you, and the button for it is off."</p> }
+            >
+                <Show when=move || !voice.is_on().camera>
+                    <p class="note">"Your camera is off: nobody sees you."</p>
+                </Show>
+                <p class="note">"If your camera can't do it, it does what is nearest."</p>
             </Show>
-            <OwnPicture/>
         </section>
     }
 }
@@ -237,6 +288,8 @@ fn Choose(voice: Voice, camera: bool) -> impl IntoView {
     let label = if camera { "Camera" } else { "Microphone" };
     view! {
         <Show when=move || !devices().is_empty()>
+            <label class="setting">
+            <span>"Device"</span>
             <select aria-label=label on:change=change prop:value=chosen>
                 <option value="">"As your browser chooses"</option>
                 {move || {
@@ -249,6 +302,7 @@ fn Choose(voice: Voice, camera: bool) -> impl IntoView {
                         .collect_view()
                 }}
             </select>
+            </label>
         </Show>
     }
 }
@@ -265,17 +319,44 @@ fn Quality(voice: Voice) -> impl IntoView {
         let chosen = voice.kept.with_untracked(|kept| kept.chosen(true));
         voice.choose(true, chosen);
     };
-    let sizes = super::kept::HEIGHTS.map(|(lines, name)| {
-        view! { <option value=lines.to_string() selected=move || height() == lines>{name}</option> }
-    });
-    let rates = super::kept::RATES.map(|one| {
-        view! { <option value=one.to_string() selected=move || rate() == one>{format!("{one} fps")}</option> }
-    });
+    // Only what the camera can do, where the browser says, and the nearest of
+    // those for what was chosen.
+    let most = move || voice.can.get().unwrap_or((u32::MAX, u32::MAX));
+    let heights = move || within(&super::kept::HEIGHTS.map(|(lines, _)| lines), most().0);
+    let rates_here = move || within(&super::kept::RATES, most().1);
+    let shown_height = move || nearest(&heights(), height());
+    let shown_rate = move || nearest(&rates_here(), rate());
+    let sizes = move || {
+        super::kept::HEIGHTS
+            .into_iter()
+            .filter(|(lines, _)| heights().contains(lines))
+            .map(|(lines, name)| {
+                view! {
+                    <option value=lines.to_string() selected=move || shown_height() == lines>
+                        {name}
+                    </option>
+                }
+            })
+            .collect_view()
+    };
+    let rates = move || {
+        rates_here()
+            .into_iter()
+            .map(|one| {
+                view! {
+                    <option value=one.to_string() selected=move || shown_rate() == one>
+                        {format!("{one} fps")}
+                    </option>
+                }
+            })
+            .collect_view()
+    };
     view! {
-        <div class="quality">
+        <label class="setting">
+            <span>"Resolution"</span>
             <select
-                aria-label="Picture size"
-                prop:value=move || height().to_string()
+                aria-label="Resolution"
+                prop:value=move || shown_height().to_string()
                 on:change=move |event| {
                     if let Ok(lines) = event_target_value(&event).parse() {
                         change(&|kept| kept.height = lines);
@@ -284,9 +365,12 @@ fn Quality(voice: Voice) -> impl IntoView {
             >
                 {sizes}
             </select>
+        </label>
+        <label class="setting">
+            <span>"Framerate"</span>
             <select
-                aria-label="Pictures a second"
-                prop:value=move || rate().to_string()
+                aria-label="Framerate"
+                prop:value=move || shown_rate().to_string()
                 on:change=move |event| {
                     if let Ok(one) = event_target_value(&event).parse() {
                         change(&|kept| kept.rate = one);
@@ -295,11 +379,26 @@ fn Quality(voice: Voice) -> impl IntoView {
             >
                 {rates}
             </select>
-        </div>
-        <p class="note">
-            "If your camera can't do it, it does what is nearest. Others get a smaller copy where your picture is small."
-        </p>
+        </label>
     }
+}
+
+/// Those up to the most, or the least of them if none is.
+fn within(all: &[u32], most: u32) -> Vec<u32> {
+    let some: Vec<u32> = all.iter().copied().filter(|one| *one <= most).collect();
+    if some.is_empty() {
+        all.iter().copied().min().into_iter().collect()
+    } else {
+        some
+    }
+}
+
+/// The largest of them up to the one wanted, or the least.
+fn nearest(some: &[u32], wanted: u32) -> u32 {
+    let below = some.iter().copied().filter(|one| *one <= wanted).max();
+    below
+        .or_else(|| some.iter().copied().min())
+        .unwrap_or(wanted)
 }
 
 impl Voice {

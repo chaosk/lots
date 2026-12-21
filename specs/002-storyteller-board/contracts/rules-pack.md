@@ -17,6 +17,7 @@ A JSON object describing a game. See the [schema](rules-pack.schema.json) and a 
 | `terms` | no | What some parts of the board are called. See [below](#terms) |
 | `nightSteps` | no | Night steps that are not characters |
 | `deathReminders` | no | Reminder labels offered after marking a death, such as `["Lost"]` |
+| `reminders` | no | Reminder tokens of no character, offered for any seat whatever is in play. Up to 20, each a text of 1-60 characters, or an object with that `text`, an optional `image` (one link that starts with `https://`) and an optional `side` (`"good"` or `"evil"`, which colours the token), such as `["Lost", { "text": "Good", "side": "good" }]`. Each text once. Nobody can change their words |
 | `locations` | no | Where people can go to talk by day, such as `["The mill", "The harbour"]`. At most 12, each 1-40 characters and different. A session starts with these, and with another pack it takes that pack's. Nobody changes them during a session |
 | `footnote` | no | One line under the list of characters, up to 200 characters, that says what a mark in their text means, such as `"* Not the first night"` |
 | `messages` | no | Night messages to start from. See [below](#night-messages) |

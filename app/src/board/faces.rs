@@ -96,6 +96,7 @@ pub fn Seats() -> impl IntoView {
             ("over", vote.is_some()),
             ("turned", desk.town.get()),
             ("aimed", aimed(desk, id)),
+            ("idle", idle(desk, id)),
             ("pointed", pointed.get() == Some(id)),
             ("dead", seat.dead),
             ("traveller", seat.traveller),
@@ -194,13 +195,13 @@ pub fn Tellers() -> impl IntoView {
             <ul
                 class="tellers"
                 aria-label="Storytellers"
-                style:--token=move || format!("{:.1}px", desk.token.get())
+                style:--token=move || format!("{:.1}px", desk.teller_size())
             >
                 <For each=each key=Clone::clone let:((id, name))>
                     <li class:apart=move || apart.with(|apart| apart.contains(&id))>
                         <TellerCamera teller=id/>
                         <Holding teller=id/>
-                        <span class="player">
+                        <span class="player" class:away=move || away(id)>
                             <span>{name.clone()}</span>
                             <TellerPlateMarks teller=id/>
                         </span>
@@ -284,7 +285,7 @@ fn Holding(teller: Uuid) -> impl IntoView {
                     }
                 }
             >
-                <span class="disc" style:--team=move || character.get().map(|(_, color)| color)>
+                <span class="disc" style:--team=super::look::tint_with(move || character.get().map(|(_, color)| color))>
                     <Design character title/>
                 </span>
             </button>
@@ -359,10 +360,36 @@ pub fn pick(desk: Desk, id: Uuid) {
             }
             _ => {
                 let chosen = desk.chosen;
+                // A popover with nothing in it doesn't open.
+                let open = untrack(|| chosen.get() == Some(id) || desk.arranges());
+                if !open
+                    && !desk
+                        .offering
+                        .with_untracked(|offering| offering.contains(&id))
+                {
+                    return;
+                }
                 chosen.update(|chosen| *chosen = (*chosen != Some(id)).then_some(id));
             }
         },
     }
+}
+
+/// Whether pressing a seat's token would do nothing, so that it doesn't look as if
+/// it would. Only where that is certain.
+fn idle(desk: Desk, id: Uuid) -> bool {
+    let board = desk.board();
+    let free = desk.kind() == Kind::Spectator && desk.is_free(id);
+    desk.letters.writing.naming.get().is_none()
+        && reveal::shown(&board, id).is_none()
+        && !desk.town.get()
+        && board.pointing.is_none()
+        && !super::desk::voting(&board)
+        && !free
+        && desk.nominates().is_none()
+        && !desk.arranges()
+        && desk.chosen.get() != Some(id)
+        && !desk.offering.with(|offering| offering.contains(&id))
 }
 
 fn aimed(desk: Desk, id: Uuid) -> bool {
@@ -856,7 +883,7 @@ fn Face(id: Uuid) -> impl IntoView {
         </Show>
         <span class="flip" class:arrives=move || arrives.get()>
             <span class="front">
-                <span class="disc" style:--team=color>
+                <span class="disc" style:--team=super::look::tint_with(color)>
                     <Design character title=Signal::derive(title)/>
                 </span>
                 <Shroud seat=id announced=Signal::derive(move || shown.get().is_some())/>
@@ -1008,6 +1035,7 @@ pub fn TokenOf(seat: Uuid) -> impl IntoView {
             <div
                 class="seat beside"
                 class:chosen=chosen
+                class:idle=move || idle(desk, id)
                 class:dead=dead
                 class:traveller=traveller
             >
@@ -1020,7 +1048,7 @@ pub fn TokenOf(seat: Uuid) -> impl IntoView {
                 >
                     <span class="flip">
                         <span class="front">
-                            <span class="disc" style:--team=move || character.get().map(|(_, color)| color)>
+                            <span class="disc" style:--team=super::look::tint_with(move || character.get().map(|(_, color)| color))>
                                 <Design character title=Signal::derive(title)/>
                             </span>
                             <Shroud seat=id announced=Signal::derive(move || shown.get().is_some())/>
@@ -1139,9 +1167,12 @@ pub fn Plate(
     #[prop(optional)] seat: Option<Uuid>,
     #[prop(optional)] children: Option<Children>,
 ) -> impl IntoView {
+    let desk: Desk = expect_context();
+    let away = move || seat.is_some_and(|seat| desk.is_away(seat));
+    let empty = move || seat.is_some_and(|seat| presence(desk, seat) == Some(EMPTY));
     view! {
         <span class="plate">
-            <span class="player">
+            <span class="player" class:away=away class:empty=empty>
                 <span>{name}</span>
                 {move || pronouns.get().map(|theirs| view! { <small>{theirs}</small> })}
                 {seat.map(|seat| view! { <PlateMarks seat/> })}
@@ -1187,11 +1218,38 @@ pub fn Picture(#[prop(into)] character: Signal<Option<(Character, String)>>) -> 
         })?;
         (failed.get().as_ref() != Some(&link)).then_some(link)
     });
+    // Which side the picture shows, so that other colours can be put on it.
+    let side = Memo::new(move |_| {
+        let desk = desk?;
+        character.with(|character| {
+            let (character, _) = character.as_ref()?;
+            let content = desk.content();
+            let image = character.image.as_ref()?;
+            let at = character.images.iter().position(|one| one == image);
+            let traveller = content
+                .team_of(&character.id)
+                .is_some_and(|team| team.kind == TeamKind::Traveller);
+            let usual = content.side_of(&character.id);
+            let other = |side: Side| match side {
+                Side::Good => Side::Evil,
+                Side::Evil => Side::Good,
+            };
+            match (traveller, at.unwrap_or_default()) {
+                (true, 1) => Some(Side::Good),
+                (true, 2) => Some(Side::Evil),
+                (true, _) => None,
+                (false, 0) => usual,
+                (false, _) => usual.map(other),
+            }
+        })
+    });
     move || {
         link.get().map(|link| {
             let this = link.clone();
             view! {
                 <img
+                    class:good=move || side.get() == Some(Side::Good)
+                    class:evil=move || side.get() == Some(Side::Evil)
                     // First, because some browsers ask as soon as there is a source.
                     referrerpolicy="no-referrer"
                     src=link
@@ -1315,7 +1373,7 @@ pub fn Standing() -> impl IntoView {
             let count = usual.get(&team.id).copied().unwrap_or_default();
             view! {
                 {(at > 0).then_some(" / ")}
-                <strong class="pill" style:--team=team.color.clone()>
+                <strong class="pill" style:--team=super::look::tint(team.color.clone())>
                     {count}
                     <span class="unseen">{format!(" {}", team.name)}</span>
                 </strong>

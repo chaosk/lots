@@ -68,9 +68,16 @@ pub fn Circle(
 ) -> impl IntoView {
     let ring = NodeRef::<Div>::new();
     let size = size_of(ring);
+    let desk = use_context::<super::desk::Desk>();
     let layout = Memo::new(move |_| {
         let (width, height) = size.get();
-        geometry::lay_out(seats.with(Vec::len), width, height, pictures.get())
+        let scale = desk.map_or((1.0, 1.0), |desk| {
+            desk.look.with(|look| {
+                let scale = super::look::Look::scale;
+                (scale(look.tokens), scale(look.pictures))
+            })
+        });
+        geometry::lay_out_scaled(seats.with(Vec::len), width, height, pictures.get(), scale)
     });
     if let Some(measured) = measured {
         let token = Memo::new(move |_| layout.with(|layout| layout.token));
@@ -446,6 +453,9 @@ pub fn Circle(
             class:pictured=move || layout.with(|layout| layout.pictures)
             node_ref=ring
             style:--token=move || format!("{:.1}px", layout.with(|layout| layout.token))
+            style:--picture=move || {
+                layout.with(|layout| layout.pictures.then(|| format!("{:.1}px", layout.picture)))
+            }
         >
             <Show when=move || parties.with(Option::is_some)>
                 <span

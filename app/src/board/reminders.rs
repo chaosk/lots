@@ -59,6 +59,38 @@ pub fn words(says: &Says) -> &str {
     match says {
         Says::Character { label, .. } => label,
         Says::Custom { text } => text,
+        Says::Pack { reminder } => reminder,
+    }
+}
+
+/// One of the rules pack's own tokens, in the colour of its side if it has one.
+#[component]
+fn PackToken(text: String) -> impl IntoView {
+    let desk: Desk = expect_context();
+    let content = desk.content();
+    let found = content
+        .reminders
+        .iter()
+        .find(|one| one.text == text)
+        .cloned();
+    let side = found.as_ref().and_then(|one| one.side);
+    let color = side.and_then(|side| {
+        let teams = content.teams.iter();
+        let mut teams = teams.filter(|team| team.side == Some(side));
+        teams.next().map(|team| team.color.clone())
+    });
+    let image = found.and_then(|one| one.image);
+    view! {
+        <span class="reminder" style:--team=super::look::tint(color)>
+            {image
+                .map(|link| {
+                    view! {
+                        <img referrerpolicy="no-referrer" src=link alt="" draggable="false"/>
+                    }
+                })}
+            <Curved text=text.clone() largest=16.0 steady=true/>
+            <span class="unseen">{text}</span>
+        </span>
     }
 }
 
@@ -73,6 +105,9 @@ fn whose(desk: Desk, says: &Says) -> Option<Character> {
 #[component]
 pub fn Reminder(says: Says) -> impl IntoView {
     let desk: Desk = expect_context();
+    if let Says::Pack { reminder } = &says {
+        return view! { <PackToken text=reminder.clone()/> }.into_any();
+    }
     let character = whose(desk, &says);
     let color = character.as_ref().and_then(|character| {
         let content = desk.content();
@@ -91,9 +126,9 @@ pub fn Reminder(says: Says) -> impl IntoView {
     }
     // The words follow the edge, below the picture.
     view! {
-        <span class="reminder" style:--team=color>
+        <span class="reminder" style:--team=super::look::tint(color)>
             <Picture character=picture/>
-            <Curved text=text.clone() largest=16.0/>
+            <Curved text=text.clone() largest=16.0 steady=true/>
             <span class="unseen">{text}</span>
         </span>
     }
@@ -389,8 +424,22 @@ fn Chooser(seat: Uuid) -> impl IntoView {
                     text.contains(&wanted)
                 }
             });
-            all.map(|(_, name, says)| (name.clone(), says.clone()))
-                .collect::<Vec<_>>()
+            let mut found: Vec<(String, Says)> = all
+                .map(|(_, name, says)| (name.clone(), says.clone()))
+                .collect();
+            // The pack's own are about any seat, so they are under either.
+            let content = desk.content();
+            let pack = content.reminders.iter();
+            let pack = pack.filter(|one| one.text.to_lowercase().contains(&wanted));
+            found.extend(pack.map(|one| {
+                let side = one
+                    .side
+                    .map(|side| desk.side_name(side))
+                    .unwrap_or_default();
+                let reminder = one.text.clone();
+                (side, Says::Pack { reminder })
+            }));
+            found
         })
     };
     let choice = move |(name, says): (String, Says)| {

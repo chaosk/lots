@@ -90,15 +90,19 @@ async fn send(web: &Web, caller: &Caller, body: Asked, adding: Option<Uuid>) -> 
         .await?;
     }
     // After '#', the code stays in the browser and out of server logs.
+    let name = &web.config.name;
     let (subject, task, page) = match adding {
         None => (
-            "Your LOTS sign-in link",
-            "Open this link to sign in to LOTS:",
+            format!("Your {name} sign-in link"),
+            format!("Open this link to sign in to {name}:"),
             "sign-in/link",
         ),
         Some(_) => (
-            "Add this address to your LOTS account",
-            "Open this link where you're signed in to LOTS, to add this address to your account:",
+            format!("Add this address to your {name} account"),
+            format!(
+                "Open this link where you're signed in to {name}, to add this address to your \
+                 account:"
+            ),
             "account/email",
         ),
     };
@@ -106,7 +110,7 @@ async fn send(web: &Web, caller: &Caller, body: Asked, adding: Option<Uuid>) -> 
     web.mailer
         .send(Mail {
             to: address,
-            subject: subject.into(),
+            subject,
             body: format!(
                 "{task}\n\n{link}\n\n\
                  It works once, for 15 minutes. If you didn't ask for it, you can ignore this \

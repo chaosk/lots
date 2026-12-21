@@ -276,7 +276,7 @@ export async function startTimer(page: Page, length: string) {
 export async function pace(page: Page, ms: number, countdown?: boolean) {
   await page.getByRole("button", { name: "Settings" }).click();
   const settings = page.getByRole("dialog", { name: "Settings" });
-  await settings.getByRole("tab", { name: "Game" }).click();
+  await settings.getByRole("tab", { name: "Storyteller" }).click();
   await settings.getByLabel("Speed of the pointer").fill(String(ms));
   if (countdown !== undefined) await settings.getByLabel("Count down from 3 first").setChecked(countdown);
   await page.keyboard.press("Escape");

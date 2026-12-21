@@ -27,7 +27,7 @@ test("people come in by link or code, and sit down", async ({ page, address, gue
 
   // A seat that is taken says who has it, and can't be had.
   await seat(dee, "Cy").click();
-  await expect(seat(dee, "Cy")).toHaveAttribute("aria-pressed", "true");
+  await expect(seat(dee, "Cy")).toHaveAttribute("aria-pressed", "false");
   await dee.keyboard.press("Escape");
   await seat(dee, "Seat 1").click();
   await expect(seat(cy, "Dee")).toBeVisible();

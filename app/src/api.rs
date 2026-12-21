@@ -275,7 +275,12 @@ async fn send_bytes(method: &str, path: &str, bytes: Vec<u8>) -> Answer<()> {
         retry_after_seconds: None,
         errors: Vec::new(),
     };
-    let offline = |_| failed("LOTS can't be reached. Check your connection and try again.");
+    let offline = |_| {
+        failed(&format!(
+            "{} can't be reached. Check your connection and try again.",
+            crate::site_name()
+        ))
+    };
     let method = if method == "PUT" {
         Method::PUT
     } else {
@@ -329,7 +334,12 @@ async fn fetch<B: Serialize, T: DeserializeOwned>(
             errors: Vec::new(),
         }
     }
-    let offline = |_| failed("LOTS can't be reached. Check your connection and try again.");
+    let offline = |_| {
+        failed(&format!(
+            "{} can't be reached. Check your connection and try again.",
+            crate::site_name()
+        ))
+    };
     let method = match method {
         "GET" => Method::GET,
         "PATCH" => Method::PATCH,
@@ -348,7 +358,12 @@ async fn fetch<B: Serialize, T: DeserializeOwned>(
     if ok {
         // An answer with nothing in it reads as `()`.
         let text = if text.is_empty() { "null" } else { &text };
-        serde_json::from_str(text).map_err(|_| failed("LOTS gave an answer that makes no sense."))
+        serde_json::from_str(text).map_err(|_| {
+            failed(&format!(
+                "{} gave an answer that makes no sense.",
+                crate::site_name()
+            ))
+        })
     } else {
         Err(serde_json::from_str(&text).unwrap_or_else(|_| failed("Something went wrong.")))
     }

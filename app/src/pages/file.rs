@@ -49,7 +49,7 @@ fn File(kind: Kind) -> impl IntoView {
     });
     let title = move || {
         let name = shown.with(|shown| shown.as_ref().map(|shown| shown.entry.name.clone()));
-        format!("{} · LOTS", name.unwrap_or_else(|| "Library".into()))
+        crate::titled(&name.unwrap_or_else(|| "Library".into()))
     };
     view! {
         <Title text=title/>
@@ -91,13 +91,15 @@ fn Details(kind: Kind, details: FileDetails) -> impl IntoView {
         Some(content) => view! { <Inside kind content/> }.into_any(),
         None if problems.is_empty() => view! {
             <p>
-                "The rules pack for this script is no longer in your library, so LOTS can't \
-                 show what is in it. Import the script again with a rules pack, or download it."
+                "The rules pack for this script is no longer in your library, so "
+                {crate::site_name()}
+                " can't show what is in it. Import the script again with a rules pack, or \
+                 download it."
             </p>
         }
         .into_any(),
         None => view! {
-            <p>"This version of LOTS can't read this file. You can still download it."</p>
+            <p>"This version of "{crate::site_name()}" can't read this file. You can still download it."</p>
             <ProblemList problems=Signal::stored(problems)/>
         }
         .into_any(),

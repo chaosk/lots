@@ -434,6 +434,7 @@ impl Live<'_> {
                 return;
             }
             let wait = self.until_due();
+            let made_way = self.until_made_way();
             let gathered = gathered(self.gathering);
             going = tokio::select! {
                 () = gathered => {
@@ -453,6 +454,7 @@ impl Live<'_> {
                     Err(_) => self.check().await,
                 },
                 () = wait => self.catch_up().await,
+                () = made_way => self.make_way().await,
                 () = another(&mut reports) => self.follow_voices(),
                 _ = check.tick() => self.check().await,
             };
@@ -488,6 +490,32 @@ impl Live<'_> {
                 None => std::future::pending().await,
             }
         }
+    }
+
+    /// Waits until someone has been away too long to keep their place, or forever.
+    fn until_made_way(&self) -> impl Future<Output = ()> + use<> {
+        let at = self.saved.session.makes_way_at(&self.around);
+        let wait = at.map(|at| at - self.now());
+        async move {
+            match wait {
+                Some(wait) => {
+                    let wait = wait.max(0).unsigned_abs();
+                    tokio::time::sleep(Duration::from_millis(wait)).await;
+                }
+                None => std::future::pending().await,
+            }
+        }
+    }
+
+    /// Players and storytellers who have been away too long go to watch instead.
+    async fn make_way(&mut self) -> Going {
+        let Some(session) = self.saved.session.make_way(self.now(), &self.around) else {
+            return Ok(());
+        };
+        // Whoever was let go is new if they come back, not away since before.
+        let away = &mut self.around.away;
+        away.retain(|person, _| session.people.contains_key(person));
+        self.keep(session).await
     }
 
     async fn catch_up(&mut self) -> Going {
@@ -537,6 +565,11 @@ impl Live<'_> {
         self.gathering = None;
         let now = self.web.clock.now();
         let here: BTreeSet<Uuid> = self.windows.values().map(|w| w.viewer.account).collect();
+        // Someone who has gone is new when they come back, not away since before.
+        let people = &self.saved.session.people;
+        self.around
+            .away
+            .retain(|person, _| people.contains_key(person));
         for person in self.saved.session.people.keys() {
             if here.contains(person) {
                 self.around.away.remove(person);

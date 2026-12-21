@@ -90,7 +90,7 @@ impl Screen {
         let up = notes.filter(|note| !note.turned);
         let characters = up.filter_map(|note| match &note.says {
             Says::Character { character, .. } => content.character(character),
-            Says::Custom { .. } => None,
+            Says::Custom { .. } | Says::Pack { .. } => None,
         });
         characters.filter_map(|one| one.extra_hands()).max()
     }

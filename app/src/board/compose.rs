@@ -587,7 +587,7 @@ pub fn PickCharacter() -> impl IntoView {
         let none = move || !names.iter().any(|name| matches(name));
         let tiles = characters.into_iter().map(tile).collect_view();
         Some(view! {
-            <section class="team" style:--team=color hidden=none>
+            <section class="team" style:--team=super::look::tint(color) hidden=none>
                 <h3>{name}</h3>
                 <ul class="tiles">{tiles}</ul>
             </section>

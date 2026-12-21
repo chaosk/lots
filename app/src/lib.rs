@@ -39,6 +39,19 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
     }
 }
 
+/// What this site calls itself, the same for every page and person.
+static NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// What this site calls itself.
+pub fn site_name() -> &'static str {
+    NAME.get().map_or("LOTS", String::as_str)
+}
+
+/// A page's title, with the site's name after it.
+pub(crate) fn titled(page: &str) -> String {
+    format!("{page} · {}", site_name())
+}
+
 /// Who is signed in, for every page.
 #[derive(Clone, Copy)]
 pub(crate) struct Person(pub RwSignal<Option<Me>>);
@@ -51,14 +64,17 @@ pub(crate) struct DiscordSetUp(pub bool);
 pub fn App() -> impl IntoView {
     provide_meta_context();
     let state = state::read();
+    if !state.name.is_empty() {
+        let _ = NAME.set(state.name.clone());
+    }
     provide_context(Person(RwSignal::new(state.me)));
     provide_context(DiscordSetUp(state.discord));
     view! {
-        <Title text="LOTS"/>
+        <Title text=site_name()/>
         <Link rel="icon" href="/favicon.svg" type_="image/svg+xml"/>
         <Router>
             <header class="site">
-                <a class="mark" href="/">"LOTS"</a>
+                <a class="mark" href="/">{site_name()}</a>
                 <pages::home::Corner/>
             </header>
             <main>

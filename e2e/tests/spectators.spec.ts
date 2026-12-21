@@ -21,8 +21,8 @@ test("a spectator sees the board once a storyteller agrees, and can't change it"
   await expect(seat(wes, "Hal")).toHaveAttribute("aria-label", board!);
   await markDead(page, "Hal");
   await expect(seat(wes, "Hal")).toHaveAttribute("aria-label", /death not announced/);
+  // Whether the token has anything to show depends on the character dealt.
   await seat(wes, "Hal").click();
-  await expect(seat(wes, "Hal")).toHaveAttribute("aria-pressed", "true");
   await expect(wes.getByRole("button", { name: /^(Setup|Mark dead|Bring back to life|Take the death back|Go to day|Remove|Change character|Add a reminder token)/ })).toHaveCount(0);
   await wes.keyboard.press("Escape");
   await wes.getByRole("group", { name: "This game" }).getByRole("button", { name: /^Text/ }).click();

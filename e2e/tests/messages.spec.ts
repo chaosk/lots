@@ -221,14 +221,15 @@ test("a spectator with the board only reads along", async ({ page, address, gues
   // Their screen has become one that sees the board.
   await expect(wes.getByRole("button", { name: /^First night/ })).toBeVisible();
   await seat(wes, "Ada").click();
-  await expect(seat(wes, "Ada")).toHaveAttribute("aria-pressed", "true");
+  await expect(seat(wes, "Ada")).toHaveAttribute("aria-pressed", "false");
   await expect(wes.locator(".popover:visible")).toHaveCount(0);
   await wake(page, "Ada");
   await write(page, "Good night");
   await send(page).click();
   await expect(messages(ada)).toBeVisible();
   await told(wes, "Ada", SENT);
-  await wes.getByRole("button", { name: /^Night messages/ }).click();
+  // Now there is something to read, the mark on her token opens it.
+  await wes.getByRole("button", { name: "Ada: night messages" }).click();
   await expect(said(wes)).toContainText("Good night");
   await expect(draft(wes)).toHaveCount(0);
   await expect(send(wes)).toHaveCount(0);

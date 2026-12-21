@@ -1,13 +1,59 @@
 //! Who is in the session, and where they sit.
 
+use std::collections::BTreeMap;
+
 use uuid::Uuid;
 
-use super::{Access, Fellow, Outcome, Person, SEAT_KEPT_MS, Session};
+use super::{Access, Around, BRIEFLY_MS, Fellow, Outcome, Person, SEAT_KEPT_MS, Session};
 use crate::command::{Command, Rejection};
 use crate::game::{Game, Given};
 use crate::part::Part;
 
 impl Session {
+    /// Who isn't connected, since when, and until when they keep their place:
+    /// players and storytellers for a while, and spectators only for a reload. The
+    /// session's owner stays, to find it again.
+    fn missing<'a>(&'a self, around: &'a Around) -> impl Iterator<Item = (Uuid, i64)> + 'a {
+        self.people.iter().filter_map(|(id, person)| {
+            let since = *around.away.get(id)?;
+            match person.part {
+                Part::Player { .. } | Part::Storyteller => Some((*id, since + SEAT_KEPT_MS)),
+                Part::Spectator if *id != self.owner => Some((*id, since + BRIEFLY_MS)),
+                Part::Spectator => None,
+            }
+        })
+    }
+
+    /// When the next one who isn't connected has been away too long to keep their
+    /// place.
+    pub fn makes_way_at(&self, around: &Around) -> Option<i64> {
+        self.missing(around).map(|(_, until)| until).min()
+    }
+
+    /// Whoever has been away too long gives up their place: a player their seat
+    /// and a storyteller the game, to watch, and a spectator the session. Coming
+    /// back, a spectator is new. `None` if nobody has.
+    pub fn make_way(&self, now: i64, around: &Around) -> Option<Self> {
+        let gone: Vec<Uuid> = self
+            .missing(around)
+            .filter(|(_, until)| now >= *until)
+            .map(|(id, _)| id)
+            .collect();
+        if gone.is_empty() {
+            return None;
+        }
+        let mut session = self.clone();
+        for who in gone {
+            if session.part_of(who) == Some(Part::Spectator) {
+                session = session.forget(who, now);
+            } else {
+                session.get_up(who, &around.names);
+                session.put(who, Part::Spectator, now);
+            }
+        }
+        Some(session)
+    }
+
     /// Lets someone in as a spectator, if they aren't in yet. `None` if a
     /// storyteller keeps them out.
     pub fn enter(&self, who: Uuid, now: i64) -> Option<Self> {
@@ -137,9 +183,9 @@ impl Session {
 
     /// Someone gets up: the seat they leave loses their name, unless a
     /// storyteller gave it another one.
-    fn get_up(&mut self, who: Uuid, given: &Given) {
+    fn get_up(&mut self, who: Uuid, names: &BTreeMap<Uuid, String>) {
         if let Some(Part::Player { seat }) = self.part_of(who)
-            && let Some(name) = given.around.names.get(&who)
+            && let Some(name) = names.get(&who)
             && self.game.seat(seat).is_some_and(|seat| seat.name == *name)
         {
             self.game.number_seat(seat);
@@ -162,7 +208,7 @@ impl Session {
         match command {
             FreeSeat { seat } => {
                 let sitter = self.sitter(*seat).ok_or(Rejection::NotHere)?;
-                self.get_up(sitter, given);
+                self.get_up(sitter, &given.around.names);
                 self.put(sitter, Part::Spectator, now);
             }
             RemovePerson { person } => {
@@ -170,7 +216,7 @@ impl Session {
                 if *person == who {
                     return Err(Rejection::NotYou);
                 }
-                self.get_up(*person, given);
+                self.get_up(*person, &given.around.names);
                 self.take_out(*person, now);
                 self.removed.insert(*person);
             }
@@ -217,10 +263,10 @@ impl Session {
                     if away.is_none_or(|since| now - since < SEAT_KEPT_MS) {
                         return Err(Rejection::SeatTaken);
                     }
-                    self.get_up(sitter, given);
+                    self.get_up(sitter, &given.around.names);
                     self.put(sitter, Part::Spectator, now);
                 }
-                self.get_up(who, given);
+                self.get_up(who, &given.around.names);
                 self.board_access.remove(&who);
                 self.put(who, Part::Player { seat: *seat }, now);
                 if let Some(name) = given.around.names.get(&who) {
@@ -229,7 +275,7 @@ impl Session {
                 self.take_screen(who, *seat);
             }
             Command::LeaveSeat => {
-                self.get_up(who, given);
+                self.get_up(who, &given.around.names);
                 self.put(who, Part::Spectator, now);
             }
             Command::AskForBoard => {
@@ -247,7 +293,7 @@ impl Session {
                 if !self.tellers().is_empty() {
                     return Err(Rejection::HasAStoryteller);
                 }
-                self.get_up(who, given);
+                self.get_up(who, &given.around.names);
                 self.invited.remove(&who);
                 self.board_access.remove(&who);
                 self.put(who, Part::Storyteller, now);

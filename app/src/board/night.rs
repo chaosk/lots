@@ -228,7 +228,7 @@ fn may_write(desk: Desk, board: &Board, seat: Uuid) -> bool {
 }
 
 /// Whether there is anything to read, or someone to write to.
-fn has_window(desk: Desk, seat: Uuid) -> bool {
+pub fn has_window(desk: Desk, seat: Uuid) -> bool {
     let board = desk.board();
     let for_them = |message: &Message| message.deliveries.iter().any(|one| one.seat == seat);
     may_write(desk, &board, seat)

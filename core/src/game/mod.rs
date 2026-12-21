@@ -429,10 +429,15 @@ impl Game {
     /// Whether this is a time for such a command at all.
     fn check_moment(&self, command: &Command) -> Result<(), Rejection> {
         use Command::*;
-        // After a game, the next one can be set up.
+        // After a game, the next one can be set up, and the timer still runs.
         let prepares = matches!(
             command,
-            AddSeat { .. }
+            StartTimer { .. }
+                | PauseTimer
+                | ResumeTimer
+                | ExtendTimer { .. }
+                | StopTimer
+                | AddSeat { .. }
                 | AddEmptySeat
                 | RemoveSeat { .. }
                 | RenameSeat { .. }

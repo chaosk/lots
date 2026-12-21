@@ -19,7 +19,7 @@ pub fn Welcome() -> impl IntoView {
         }
     };
     view! {
-        <Title text="Welcome · LOTS"/>
+        <Title text=crate::titled("Welcome")/>
         <section class="card">
             <h1>"What should we call you?"</h1>
             <p>"Nobody here sees your email address or Discord name."</p>

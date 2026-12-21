@@ -134,7 +134,7 @@ fn part(desk: Desk, block: Block, take_out: Option<(usize, Callback<usize>)>) ->
             <button
                 type="button"
                 class=class
-                style:--look=color
+                style:--look=super::look::tint(color)
                 title="Take it out"
                 on:click=move |_| take_out.run(at)
             >
@@ -145,7 +145,7 @@ fn part(desk: Desk, block: Block, take_out: Option<(usize, Callback<usize>)>) ->
         }
         .into_any(),
         None => view! {
-            <span class=class style:--look=color>
+            <span class=class style:--look=super::look::tint(color)>
                 {picture}
                 <span>{move || text.get()}</span>
             </span>
@@ -183,7 +183,7 @@ pub fn Card(
         (None, _) => view! { <Small icon=Icon::Bubble/> }.into_any(),
     };
     view! {
-        <button type="button" class="prepared" style:--look=look.color on:click=move |_| press()>
+        <button type="button" class="prepared" style:--look=super::look::tint(look.color) on:click=move |_| press()>
             {picture}
             <span>{name}</span>
         </button>

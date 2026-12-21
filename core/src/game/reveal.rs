@@ -21,7 +21,7 @@ impl Seat {
             Says::Character { character, label } => content
                 .character(character)
                 .filter(|found| found.replaces_with() == Some(label)),
-            Says::Custom { .. } => None,
+            Says::Custom { .. } | Says::Pack { .. } => None,
         });
         let Some(real) = real.into_iter().next() else {
             return same;

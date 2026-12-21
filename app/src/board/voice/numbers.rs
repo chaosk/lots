@@ -102,7 +102,7 @@ pub fn Numbers() -> impl IntoView {
                 <Conversation voice line=voice.here title="Here"/>
                 <Conversation voice line=voice.aside title="Private chat"/>
                 <p>
-                    <strong>"LOTS server"</strong>
+                    <strong>{format!("{} server", crate::site_name())}</strong>
                     {move || {
                         let trip = voice.link.round_trip.get().map(|trip| trip as f64);
                         format!(" round trip {}", millis(trip))

@@ -180,12 +180,6 @@ pub fn Setup() -> impl IntoView {
                 }}
             </p>
         </Show>
-        <Show when=move || playing.get()>
-            <p class="note">
-                "Until then this game stays as it is. Assigning starts the next one: everyone \
-                 keeps their seat, and deaths, reminder tokens and votes go."
-            </p>
-        </Show>
         <PairsAmong characters=chosen/>
     }
 }
@@ -399,7 +393,7 @@ fn Team(
         }
     });
     view! {
-        <section class="team" style:--team=color style:--row=row.to_string()>
+        <section class="team" style:--team=super::look::tint(color) style:--row=row.to_string()>
             <h3>{team} " " <span class="note">{count}</span></h3>
             <ul class="tiles">
                 <For

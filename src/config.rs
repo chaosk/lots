@@ -18,6 +18,8 @@ pub struct Config {
     pub trusted_proxies: Vec<IpNet>,
     pub discord: Option<DiscordApp>,
     pub voice: Option<VoiceServer>,
+    /// What the site calls itself: in titles, on pages, and in emails.
+    pub name: String,
 }
 
 #[derive(Clone)]
@@ -38,6 +40,9 @@ pub struct VoiceServer {
     pub key: String,
     pub secret: String,
 }
+
+/// How long the site's name can be.
+const NAME_LONGEST: usize = 40;
 
 /// What LiveKit asks for.
 const SECRET_SHORTEST: usize = 32;
@@ -85,6 +90,12 @@ impl Config {
                  this computer)"
                     .into(),
             );
+        }
+        let name = get("LOTS_NAME").unwrap_or_else(|| "LOTS".into());
+        if name.chars().count() > NAME_LONGEST || name.chars().any(char::is_control) {
+            problems.push(format!(
+                "LOTS_NAME must be at most {NAME_LONGEST} characters, on one line"
+            ));
         }
         let connections = get("LOTS_DATABASE_CONNECTIONS").unwrap_or_else(|| "10".into());
         let database_connections = connections.parse().unwrap_or(0);
@@ -188,6 +199,7 @@ impl Config {
                 trusted_proxies,
                 discord,
                 voice,
+                name,
             }),
             _ => Err(ConfigError(problems)),
         }
@@ -241,6 +253,18 @@ mod tests {
         assert!(config.secure());
         assert_eq!(config.trusted_proxies.len(), 2);
         assert!(config.discord.is_none());
+        assert_eq!(config.name, "LOTS");
+    }
+
+    #[test]
+    fn the_site_can_have_another_name() {
+        let config = read(&[("LOTS_NAME", " Town Hall ")]).ok().unwrap();
+        assert_eq!(config.name, "Town Hall");
+        let err = read(&[("LOTS_NAME", &"x".repeat(NAME_LONGEST + 1))])
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(err.contains("LOTS_NAME"), "{err}");
     }
 
     #[test]

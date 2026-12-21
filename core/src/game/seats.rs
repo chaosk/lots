@@ -24,13 +24,17 @@ impl Says {
             Self::Custom { text } => Ok(Self::Custom {
                 text: clean_text(text)?,
             }),
+            Self::Pack { reminder } => {
+                let known = content.reminders.iter().any(|one| one.text == *reminder);
+                known.then(|| self.clone()).ok_or(Rejection::NoSuchLabel)
+            }
         }
     }
 
     /// Puts other words in place of someone's own.
     pub(crate) fn rewrite(&mut self, text: &str) -> Result<(), Rejection> {
         match self {
-            Self::Character { .. } => Err(Rejection::NotYourWords),
+            Self::Character { .. } | Self::Pack { .. } => Err(Rejection::NotYourWords),
             Self::Custom { text: before } => {
                 *before = clean_text(text)?;
                 Ok(())

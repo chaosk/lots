@@ -42,6 +42,9 @@ pub enum Picking {
 
 #[derive(Clone, Copy)]
 pub struct Desk {
+    /// The seats whose popover has something in it for this person. Pressing the
+    /// others' tokens opens nothing.
+    pub offering: RwSignal<std::collections::BTreeSet<Uuid>>,
     pub link: Link,
     pub voice: Voice,
     /// Who is looking. A storyteller or someone who sees the board gets another
@@ -68,6 +71,10 @@ pub struct Desk {
     pub changing: RwSignal<Option<Uuid>>,
     /// Whether keyboard shortcuts work, and the keys chosen instead.
     pub shortcuts: RwSignal<bool>,
+    /// Whether buttons show their keys.
+    pub key_hints: RwSignal<bool>,
+    /// How large the parts of the board are here, and in which colours.
+    pub look: RwSignal<super::look::Look>,
     pub keys: RwSignal<super::keys::Chosen>,
     /// Whether storytellers see the night order beside each token.
     pub night_numbers: RwSignal<bool>,
@@ -137,10 +144,13 @@ impl Desk {
             reminding: RwSignal::new(None),
             changing: RwSignal::new(None),
             shortcuts: RwSignal::new(chosen.hotkeys),
+            key_hints: RwSignal::new(chosen.key_hints),
+            look: RwSignal::new(super::look::Look::read()),
             keys: RwSignal::new(super::keys::Chosen(chosen.keys)),
             saving: StoredValue::new((false, false)),
             floats: super::floating::Floats::new(),
             settings: RwSignal::new(None),
+            offering: RwSignal::new(Default::default()),
             night_numbers: RwSignal::new(chosen.night_numbers),
             duplicate_reminders: RwSignal::new(chosen.duplicate_reminders),
             show_bluffs: RwSignal::new(chosen.show_bluffs),
@@ -169,6 +179,8 @@ impl Desk {
     /// The same for a copy of the board, which has nothing open and changes nothing
     /// on the real one.
     pub fn copy(self, board: Board, kind: Kind) -> Self {
+        // In a copy, every seat has its popover, as before.
+        let offering = board.seats.iter().map(|seat| seat.id).collect();
         let you = You {
             kind,
             own: None,
@@ -195,6 +207,7 @@ impl Desk {
             again: RwSignal::new(false),
             kept: false,
             token: RwSignal::new(0.0),
+            offering: RwSignal::new(offering),
             ..self
         }
     }
@@ -370,6 +383,16 @@ impl Desk {
     }
 
     /// Stays the same for as long as the board is there.
+    /// How wide a storyteller's place is: as a seat's token would be without
+    /// the size chosen for tokens, with the one for pictures.
+    pub fn teller_size(self) -> f64 {
+        let scale = super::look::Look::scale;
+        let (tokens, pictures) = self
+            .look
+            .with(|look| (scale(look.tokens), scale(look.pictures)));
+        self.token.get() / tokens * pictures
+    }
+
     pub fn content(self) -> Arc<Content> {
         self.link.content.get_untracked().expect("the game's files")
     }

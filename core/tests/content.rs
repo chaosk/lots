@@ -696,6 +696,50 @@ fn a_pack_names_where_people_talk_by_day() {
     assert_eq!(paths(&many), ["locations"]);
 }
 
+#[test]
+fn a_pack_has_reminder_tokens_of_its_own() {
+    use lots_core::content::PackReminder;
+    let mut with = pack();
+    with["reminders"] = json!([
+        "Sour",
+        { "text": " Sweet ", "side": "good", "image": "https://example.test/sweet.png" }
+    ]);
+    let content = read(&with, &json!(["beekeeper"])).unwrap();
+    let sour = PackReminder {
+        text: "Sour".into(),
+        image: None,
+        side: None,
+    };
+    let sweet = PackReminder {
+        text: "Sweet".into(),
+        image: Some("https://example.test/sweet.png".into()),
+        side: Some(Side::Good),
+    };
+    assert_eq!(content.reminders, [sour, sweet]);
+
+    let wrong = pack_problems(|pack| {
+        pack["reminders"] = json!([
+            "",
+            { "text": "Sour", "image": "http://example.test/sour.png" },
+            { "text": "Bitter", "side": "sweet" },
+            "Bitter",
+            7
+        ]);
+    });
+    assert_eq!(
+        paths(&wrong),
+        [
+            "reminders[0]",
+            "reminders[1].image",
+            "reminders[2].side",
+            "reminders[3]",
+            "reminders[4]"
+        ]
+    );
+    let many = pack_problems(|pack| pack["reminders"] = json!(vec!["Sour"; 21]));
+    assert_eq!(paths(&many), ["reminders"]);
+}
+
 /// 007: each entry with its options, and what is wrong reported, never refused.
 #[test]
 fn trait_entries_are_read_with_their_options() {

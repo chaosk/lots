@@ -333,7 +333,7 @@ fn Named(team: String, characters: Vec<Character>, wide: RwSignal<bool>) -> impl
             .team_of(&character.id)
             .map(|team| team.color.clone());
         view! {
-            <li style:--team=color>
+            <li style:--team=super::look::tint(color)>
                 <Portrait character=character.clone()/>
                 <strong>{character.name}</strong>
                 <Show when=move || wide.get()>
@@ -550,7 +550,7 @@ fn Step(line: Line) -> impl IntoView {
         Mark::Letter => own(view! { <span class="letter">{initial(&line.name)}</span> }.into_any()),
     };
     view! {
-        <li class:absent=!line.here style:--team=line.color>
+        <li class:absent=!line.here style:--team=super::look::tint(line.color)>
             {mark}
             <div class="what">
                 <strong>{line.name}</strong>

@@ -30,6 +30,8 @@ pub struct Layout {
     /// Whether each seat has a square for a picture behind it, away from the middle.
     /// Then `places` has the middles of the discs.
     pub pictures: bool,
+    /// How wide such a picture is.
+    pub picture: f64,
 }
 
 /// What letting go of a dragged seat would do.
@@ -83,18 +85,36 @@ const SMALLEST_WITH_PICTURES: f64 = 40.0;
 
 /// Spreads seats evenly around the largest circle that fits. With pictures they need
 /// more space, and go without when there isn't enough.
+#[cfg(test)]
 pub fn lay_out(count: usize, width: f64, height: f64, pictures: bool) -> Layout {
-    let pictured = pictures.then(|| with_pictures(count, width, height));
-    pictured
-        .flatten()
-        .unwrap_or_else(|| without_pictures(count, width, height))
+    lay_out_scaled(count, width, height, pictures, (1.0, 1.0))
+}
+
+/// The same, with tokens and pictures this much larger than what fits: larger
+/// ones lie over each other, and larger pictures make a smaller circle.
+pub fn lay_out_scaled(
+    count: usize,
+    width: f64,
+    height: f64,
+    pictures: bool,
+    (tokens, pictured): (f64, f64),
+) -> Layout {
+    let with = pictures.then(|| with_pictures(count, width, height, tokens, pictured));
+    with.flatten()
+        .unwrap_or_else(|| without_pictures(count, width, height, tokens))
 }
 
 fn angle(seat: usize, count: usize) -> f64 {
     seat as f64 / count as f64 * std::f64::consts::TAU
 }
 
-fn with_pictures(count: usize, width: f64, height: f64) -> Option<Layout> {
+fn with_pictures(
+    count: usize,
+    width: f64,
+    height: f64,
+    tokens: f64,
+    pictured: f64,
+) -> Option<Layout> {
     // Everything in proportion to the circle of pictures. Tokens may not touch
     // their neighbours; pictures may lie over a quarter of theirs.
     let mut picture = PICTURE_OF_RADIUS;
@@ -108,10 +128,12 @@ fn with_pictures(count: usize, width: f64, height: f64) -> Option<Layout> {
         let half = (std::f64::consts::PI / count as f64).sin();
         picture = picture.min(2.0 * half / (1.05 / PICTURE + 2.0 * OUT * half));
     }
+    let usual = picture;
+    let picture = usual * pictured;
     let across = (width / 2.0 - 4.0) / (1.0 + picture / 2.0);
     let down = (height / 2.0 - 4.0 - OVER) / (1.0 + picture / 2.0);
     let radius = across.min(down).max(0.0);
-    let token = radius * picture / PICTURE;
+    let token = radius * usual / PICTURE;
     if token < SMALLEST_WITH_PICTURES {
         return None;
     }
@@ -128,14 +150,15 @@ fn with_pictures(count: usize, width: f64, height: f64) -> Option<Layout> {
         }
     });
     Some(Layout {
-        token,
+        token: token * tokens,
         places: places.collect(),
         centre,
         pictures: true,
+        picture: radius * picture,
     })
 }
 
-fn without_pictures(count: usize, width: f64, height: f64) -> Layout {
+fn without_pictures(count: usize, width: f64, height: f64, tokens: f64) -> Layout {
     let centre = Point {
         x: width / 2.0,
         y: height / 2.0,
@@ -150,7 +173,7 @@ fn without_pictures(count: usize, width: f64, height: f64) -> Layout {
         let across = (width / 2.0 - 4.0) / (1.0 + per / 2.0);
         let down = (height / 2.0 - 4.0) / (1.0 + per * TALL / 2.0);
         (across.min(down).max(0.0) * per).max(SMALLEST)
-    };
+    } * tokens;
     let radius = radius_for(token);
     let places = (0..count)
         .map(|seat| {
@@ -166,6 +189,7 @@ fn without_pictures(count: usize, width: f64, height: f64) -> Layout {
         places,
         centre,
         pictures: false,
+        picture: token * PICTURE,
     }
 }
 

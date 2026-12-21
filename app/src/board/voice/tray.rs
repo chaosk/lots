@@ -64,14 +64,17 @@ pub fn SoundSettings() -> impl IntoView {
                         </Show>
                     }
                 })}
-            <label class="check">
-                <input type="checkbox" prop:checked=pictures on:change=turn_pictures/>
-                "Cameras at the seats"
-            </label>
-            <label class="check">
-                <input type="checkbox" prop:checked=numbers on:change=turn_numbers/>
-                {super::numbers::STATISTICS}
-            </label>
+            <h2 class="heading">"On the board"</h2>
+            <div class="group">
+                <label class="setting">
+                    <span>"Cameras at the seats"</span>
+                    <input type="checkbox" prop:checked=pictures on:change=turn_pictures/>
+                </label>
+                <label class="setting">
+                    <span>{super::numbers::STATISTICS}</span>
+                    <input type="checkbox" prop:checked=numbers on:change=turn_numbers/>
+                </label>
+            </div>
             </div>
         </Show>
     }
@@ -192,6 +195,9 @@ fn Places() -> impl IntoView {
                 children=row
             />
         </ul>
+        <Show when=move || rows.with(Vec::is_empty)>
+            <p class="note">"No rooms yet."</p>
+        </Show>
         <Show when=move || voting.get()>
             <p class="note">"A nomination calls everyone back. You may still step out."</p>
         </Show>

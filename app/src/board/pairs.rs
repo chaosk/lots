@@ -83,6 +83,13 @@ pub fn PairsAmong(#[prop(into)] characters: Signal<Vec<String>>) -> impl IntoVie
 }
 
 /// The ones for this character with another that is in play.
+/// Whether there is anything to say about a character's pairs, with these in play.
+pub fn has_pairs(desk: Desk, character: &str, here: &[String]) -> bool {
+    let content = desk.content();
+    let mut rules = content.pair_rules.iter();
+    rules.any(|rule| rule.characters.iter().any(|one| one == character) && rule.within(here))
+}
+
 #[component]
 pub fn PairsWith(#[prop(into)] character: Signal<Option<String>>) -> impl IntoView {
     let desk: Desk = expect_context();

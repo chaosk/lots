@@ -131,6 +131,11 @@ test("shortcuts are listed, and can be switched off for good", async ({ page, ad
   await expect(list.getByRole("tab", { name: "Hotkeys" })).toHaveAttribute("aria-selected", "true");
   await expect(list).toBeVisible();
   await expectAccessible(page);
+  // The key that opens the settings closes them again.
+  await page.keyboard.press("q");
+  await expect(list).toBeHidden();
+  await page.keyboard.press("q");
+  await expect(list.getByRole("tab", { name: "Hotkeys" })).toHaveAttribute("aria-selected", "true");
   await list.getByLabel("Use hotkeys").uncheck();
   await page.keyboard.press("Escape");
   await expect(list).toBeHidden();

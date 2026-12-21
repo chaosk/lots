@@ -386,8 +386,17 @@ impl Sign {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", untagged)]
 pub enum Says {
-    Character { character: String, label: String },
-    Custom { text: String },
+    Character {
+        character: String,
+        label: String,
+    },
+    Custom {
+        text: String,
+    },
+    /// One of the rules pack's own, of no character, such as a side.
+    Pack {
+        reminder: String,
+    },
 }
 
 /// A usual rule that a command breaks. Sending the command again with its

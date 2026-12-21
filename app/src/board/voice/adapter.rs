@@ -163,6 +163,8 @@ mod js {
         ) -> Result<(), JsValue>;
         #[wasm_bindgen(js_namespace = lotsVoice, js_name = closeCamera)]
         pub fn close_camera();
+        #[wasm_bindgen(js_namespace = lotsVoice, js_name = cameraCan)]
+        pub fn camera_can() -> String;
         #[wasm_bindgen(js_namespace = lotsVoice)]
         pub fn frame(who: Option<String>, element: &HtmlElement);
         #[wasm_bindgen(js_namespace = lotsVoice)]
@@ -270,6 +272,13 @@ pub async fn open_camera(device: Option<String>, height: u32, rate: u32) -> Resu
         }
         answer => answer,
     }
+}
+
+/// The most lines and pictures a second the open camera can do, where the
+/// browser says.
+pub fn camera_can() -> Option<(u32, u32)> {
+    let (lines, rate): (f64, f64) = serde_json::from_str(&js::camera_can()).ok()?;
+    Some((lines as u32, rate.round() as u32))
 }
 
 /// Shows someone's picture in a `<video>`, or without anyone this person's own.

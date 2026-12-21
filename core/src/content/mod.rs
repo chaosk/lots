@@ -53,6 +53,9 @@ pub struct Content {
     pub other_night: Vec<NightStep>,
     /// Labels that stand for a death.
     pub death_reminders: Vec<String>,
+    /// Reminder tokens of no character, from the rules pack.
+    #[serde(default)]
+    pub reminders: Vec<PackReminder>,
     /// Reminder token texts that mean a seat's character has no ability, for
     /// traits.
     #[serde(default)]
@@ -67,6 +70,19 @@ pub struct Content {
     pub messages: Vec<Preset>,
     /// What these files ask for that LOTS can't do yet.
     pub unsupported: Vec<String>,
+}
+
+/// A reminder token of the rules pack's own, of no character, such as a side.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PackReminder {
+    pub text: String,
+    /// A link to its picture.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
+    /// The side it stands for, which colours it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side: Option<Side>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

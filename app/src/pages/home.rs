@@ -31,7 +31,7 @@ fn Home() -> impl IntoView {
     });
     let none = move || sessions.with(|sessions| sessions.as_ref().is_some_and(Vec::is_empty));
     view! {
-        <Title text="Home · LOTS"/>
+        <Title text=crate::titled("Home")/>
         <div class="wide">
             <header class="head">
                 <h1>"Hello, " {own_name}</h1>
@@ -285,7 +285,7 @@ pub fn Corner() -> impl IntoView {
 #[component]
 pub fn Goodbye() -> impl IntoView {
     view! {
-        <Title text="Account deleted · LOTS"/>
+        <Title text=crate::titled("Account deleted")/>
         <section class="card">
             <h1>"Your account is deleted"</h1>
             <p>"Everything it held is gone. You're welcome to " <a href="/">"sign up again"</a> "."</p>
@@ -300,7 +300,7 @@ pub fn NotFound() -> impl IntoView {
         response.set_status(axum::http::StatusCode::NOT_FOUND);
     }
     view! {
-        <Title text="Not found · LOTS"/>
+        <Title text=crate::titled("Not found")/>
         <section class="card">
             <h1>"There's nothing here"</h1>
             <p>"Check the address, or " <a href="/">"go to the front page"</a> "."</p>
