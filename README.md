@@ -1,8 +1,62 @@
 # LOTS
 
-**Legally-distinct Open-source Town Square**: a web app for playing social deduction games with
-hidden roles, a storyteller, nights and days, nominations and votes, around a shared circle of
-seats. It is built for remote play first, with voice, video and text in the same page.
+**Legally-distinct Open-source Town Square**: a web app for playing social deduction games
+online, with hidden roles, a storyteller, nights and days, nominations and votes, around a shared
+circle of seats. Voice, video and text are in the same page, and players install nothing.
+
+[Features](#what-it-does) · [Bring your own game](#bring-your-own-game) ·
+[Run your own server](#running-your-own-server) · [Development](#development) ·
+[Releases](https://github.com/chaosk/lots/releases)
+
+![A vote on the storyteller's board: Bo has nominated Fen, a countdown runs, and the hand goes round the circle counting the raised hands](docs/pictures/vote.gif)
+
+## What it does
+
+### A board for the storyteller
+
+Seats, characters, reminder tokens, the night order, deaths, nominations, votes and the final
+reveal. Several storytellers can run a game together, and there are timers and keyboard shortcuts.
+
+![The storyteller's board at night, with every character, two reminder tokens and the order of the first night](docs/pictures/night.webp)
+
+### Nights without whispering
+
+The storyteller wakes a player with a message built from blocks, and the player answers the same
+way. Both can look back at everything that was said. Packs can bring ready-made messages for
+their characters.
+
+![Writing a night message to Bo, with answers, numbers and ready-made messages to choose from](docs/pictures/night-message.webp)
+
+### Each player sees only what they may
+
+<img align="right" width="260" src="docs/pictures/phone.webp" alt="The same game on Hal's phone, showing only Hal's own character">
+
+This is the same game on Hal's phone. Hal knows only their own character, and the others' never
+reach their browser.
+
+Players join by link, on a computer or a phone, and sign in with Discord or email, or play as
+a guest with only a nickname; each server chooses which of these it offers. They keep their own
+notes on the board: who they think is who, and what they were told. Spectators can watch.
+
+### Talking
+
+- **Voice and video** in the main circle, with places to split off to, private chats, night chats
+  with the storyteller, and a call back to the circle.
+- **Text chat**, private only between neighbouring seats. Everyone sees an envelope pass, but not
+  what it says.
+
+### Votes your way
+
+Live votes with a moving hand, and traits that packs and scripts can switch on: secret or
+weighted votes, votes that point at a player, and characters that are sent out later or kept from
+players.
+
+<br clear="right">
+
+What each feature does is specified in [`specs`](specs), and [`docs/roadmap.md`](docs/roadmap.md)
+lists them in order.
+
+## Bring your own game
 
 LOTS knows how such games are run, not what is in them. Teams, setup numbers, characters and
 their abilities come from two JSON files that the storyteller loads:
@@ -11,29 +65,9 @@ their abilities come from two JSON files that the storyteller loads:
   character library;
 - a **script**, for one game's characters, chosen from the pack or written out in full.
 
-LOTS ships only a small original example of each, in [`content/example`](content/example). It
-holds no other publisher's characters, text or art. Pictures in a pack are links, which the
-players' browsers load from wherever they point.
-
-## What it does
-
-- Accounts with Discord or email sign-in, and guests who only give a nickname. Each server chooses
-  which of them it offers.
-- A storyteller board: seats, characters, reminder tokens, night order, deaths, nominations, votes
-  and the final reveal.
-- Sessions joined by link, where players keep their own notes and the storyteller sees
-  everything.
-- Live votes with a moving hand, timers, several storytellers and spectators.
-- Night messages built from blocks, with replies and history.
-- Voice and video: the main circle, places to split off to, private chats, night chats and a
-  call-back.
-- Text chat, private only between neighbouring seats, with a public envelope that shows a message
-  passing but not what it says.
-- Traits that packs and scripts can switch on, such as secret or weighted votes, votes that point
-  at a player, and characters that are sent out later or kept from players.
-
-What each feature does is specified in [`specs`](specs), and [`docs/roadmap.md`](docs/roadmap.md)
-lists them in order.
+LOTS ships only a small original example of each, in [`content/example`](content/example), which
+is the game in the pictures above. It holds no other publisher's characters, text or art. Pictures
+in a pack are links, which the players' browsers load from wherever they point.
 
 ## Principles
 
@@ -65,6 +99,9 @@ You need Rust (the version is pinned in [`rust-toolchain.toml`](rust-toolchain.t
 
 `./scripts/dev` copies `.env.example` to `.env` the first time. Browser tests take arguments as
 Playwright does, such as `./scripts/check tests/voting.spec.ts --project=desktop`.
+
+`./scripts/readme-pictures` takes the pictures above again, after the pages change. It also needs
+ImageMagick and ffmpeg.
 
 | Folder | What is in it |
 |---|---|
