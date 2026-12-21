@@ -26,6 +26,7 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
             <head>
                 <meta charset="utf-8"/>
                 <meta name="viewport" content="width=device-width, initial-scale=1"/>
+                {state::read().trace.map(|trace| view! { <meta name="traceparent" content=trace/> })}
                 <script id=state::ELEMENT type="application/json" inner_html=state::written()></script>
                 <AutoReload options=options.clone()/>
                 <HashedStylesheet options=options.clone() id="lots"/>

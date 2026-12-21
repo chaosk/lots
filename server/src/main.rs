@@ -65,6 +65,7 @@ async fn know_the_visitor(State(web): State<Web>, mut request: Request, next: Ne
                 me,
                 discord: web.discord.is_some(),
                 name: web.config.name.clone(),
+                trace: lots::observe::traceparent(),
             });
             let voice = web.voice.as_ref().map(|voice| voice.url());
             request.extensions_mut().insert(VoiceAddress(voice));

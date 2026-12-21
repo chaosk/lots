@@ -6,6 +6,7 @@ pub mod config;
 pub mod discord;
 pub mod email;
 pub mod error;
+pub mod observe;
 mod schema;
 pub mod serve;
 pub mod sessions;

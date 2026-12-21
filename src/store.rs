@@ -49,6 +49,7 @@ pub async fn connect(
     schema: Option<&str>,
 ) -> std::result::Result<Connection, diesel::ConnectionError> {
     let mut conn = Connection::establish(url).await?;
+    crate::observe::trace_queries(&mut conn);
     if let Some(schema) = schema {
         assert!(
             schema

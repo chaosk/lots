@@ -144,7 +144,10 @@ Character pictures come from the addresses in people's scripts, so browsers load
 - **Update**: get the new version, then run the start command again. The database updates itself.
 - **Back up**: `docker compose exec -T db pg_dump -U lots lots > lots.sql`. The file holds email
   addresses, so keep it private.
-- **Logs**: `docker compose logs app`. They leave out email addresses and sign-in codes.
+- **Logs**: `docker compose logs app`. They leave out email addresses, sign-in codes and network
+  addresses. In a terminal they are plain text, and anywhere else one JSON object a line; set
+  `LOTS_LOG_FORMAT` to `text` or `json` to choose. `RUST_LOG=debug` adds each database query.
+- **Traces and metrics**: see [Monitoring](#monitoring).
 - **Another database**: LOTS connects to PostgreSQL without encryption, so keep both on the same
   private network.
 - **More than one LOTS server**: they can share one database. Send everything under
@@ -152,3 +155,32 @@ Character pictures come from the addresses in people's scripts, so browsers load
   of the address at your load balancer. Chat, name changes and sign-outs reach every server, and
   if a server stops, another counts its sessions down. Two servers that run the same session at
   once keep making its boards reconnect.
+
+## Monitoring
+
+`/healthz` answers while LOTS runs, and `/readyz` while it can also reach the database.
+
+LOTS can send traces and metrics with OpenTelemetry (OTLP over HTTP) to a collector or a service
+such as Grafana, Honeycomb or Jaeger. Nothing is sent unless you set an address:
+
+| Setting | What it is |
+|---|---|
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | Where traces go, such as `http://collector:4318` |
+| `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` | Where metrics go, in full, such as `http://collector:4318/v1/metrics`. Separate, because many trace stores take no metrics |
+| `OTEL_EXPORTER_OTLP_HEADERS` | Optional, such as `x-api-key=…` for a hosted service |
+| `OTEL_SERVICE_NAME` | Optional. `lots` unless you set it |
+
+A trace holds each request, named by its route rather than its address, each move on a board, and
+the database queries they made, with their values left out. When a page fails in someone's browser,
+the error is sent back and joins the trace of the request that drew the page. Traces never hold
+what people wrote, their email addresses, their network addresses or session codes.
+
+The metrics are:
+
+| Metric | What it counts |
+|---|---|
+| `lots.commands` | Moves on boards, by `kind` and `outcome` (accepted, warned, rejected, failed) |
+| `lots.command.duration` | How long each took, in seconds, by `kind` and `outcome` |
+| `lots.windows` | Board windows open now |
+| `lots.sessions.running` | Sessions this server is running |
+| `lots.browser.errors` | Pages that failed in a browser, by `kind` (hydration or panic) |
