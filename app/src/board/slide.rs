@@ -379,13 +379,22 @@ fn size() -> (f64, f64) {
 
 /// From one value of a style to another, which it keeps until this is cancelled.
 /// If an animation ended by itself, Safari could show its start once more.
-fn animate(element: &Element, style: &str, from: &str, to: &str) -> Option<Animation> {
+/// Unless it `waits`, it starts in this frame.
+fn animate(element: &Element, style: &str, from: &str, to: &str, waits: bool) -> Option<Animation> {
     let steps = format!(r#"[{{"{style}":"{from}","easing":"ease"}},{{"{style}":"{to}"}}]"#);
     let steps = JSON::parse(&steps).ok()?;
     let options = format!(r#"{{"duration":{TAKES},"fill":"both"}}"#);
     let options = JSON::parse(&options).ok()?;
     let element = element.unchecked_ref::<Animated>();
     let animation = element.animate(&steps, &options);
+    if !waits {
+        // Else the browser starts it with the next frame, which shows it where it
+        // was once more.
+        if let Some(now) = timeline() {
+            animation.set_start(&now);
+        }
+        return Some(animation);
+    }
     // Drawing what has just opened can take longer than all of the way would. So it
     // waits at its start until that is done, and then everything goes at once.
     animation.pause();
@@ -409,8 +418,8 @@ pub fn grow_from(element: &Element, by: (f64, f64), scale: f64) {
     }
     let from = format!("{:.1}px {:.1}px", by.0, by.1);
     let moving = [
-        animate(element, "translate", &from, "0px 0px"),
-        animate(element, "scale", &format!("{scale:.4}"), "1"),
+        animate(element, "translate", &from, "0px 0px", true),
+        animate(element, "scale", &format!("{scale:.4}"), "1", true),
     ];
     let moving: Vec<_> = moving.into_iter().flatten().collect();
     arrived(move || moving.iter().for_each(Animation::cancel));
@@ -448,7 +457,7 @@ fn place(copy: &HtmlElement, at: Frame) {
 }
 
 /// Lets a copy go from one value of each style to another, and then be gone.
-fn leave(copy: &HtmlElement, styles: &[(&str, String, String)]) {
+fn leave(copy: &HtmlElement, styles: &[(&str, String, String)], waits: bool) {
     for (style, from, to) in styles {
         let property = if *style == "clipPath" {
             "clip-path"
@@ -456,7 +465,7 @@ fn leave(copy: &HtmlElement, styles: &[(&str, String, String)]) {
             style
         };
         let _ = copy.style().set_property(property, to);
-        animate(copy, style, from, to);
+        animate(copy, style, from, to, waits);
     }
     let copy = copy.clone();
     arrived(move || copy.remove());
@@ -469,6 +478,12 @@ fn settle(slides: Slides, state: &mut State) {
     let drawn = found.places();
     let moving = std::mem::take(&mut state.moving);
     let times = moving.iter().map(Animation::time).collect::<Vec<_>>();
+    // What was still on its way goes on from where it is drawn, at once. Waiting
+    // for the next frame each time would keep it where it is when something
+    // changes in every frame, such as a key pressed quickly on a slow computer.
+    let under_way = times
+        .iter()
+        .any(|time| time.is_some_and(|time| time < TAKES));
     // Each of them ends where its element belongs.
     moving.iter().for_each(|one| one.set_time(TAKES));
     let now = found.places();
@@ -499,6 +514,7 @@ fn settle(slides: Slides, state: &mut State) {
         last,
         closed,
         state,
+        under_way,
     };
     moves.sheets();
     moves.side();
@@ -529,11 +545,16 @@ struct Moves<'a> {
     last: Places,
     closed: BTreeMap<Panel, Copy>,
     state: &'a mut State,
+    /// Whether this starts again what was still on its way.
+    under_way: bool,
 }
 
 impl Moves<'_> {
     fn go(&mut self, element: &Element, style: &str, from: &str, to: &str) {
-        self.state.moving.extend(animate(element, style, from, to));
+        let waits = !self.under_way;
+        self.state
+            .moving
+            .extend(animate(element, style, from, to, waits));
     }
 
     /// Where a copy that is still leaving was drawn, which makes space for what
@@ -609,7 +630,8 @@ impl Moves<'_> {
             place(&around, last.aside(drawn.left - now.left));
             let _ = self.found.board.append_child(&around);
             sheet.put_into(&around);
-            leave(&around, &[("translate", across(0.0), across(-by))]);
+            let waits = !self.under_way;
+            leave(&around, &[("translate", across(0.0), across(-by))], waits);
             self.state.leaving.insert(Panel::Sheet, around);
         }
     }
@@ -634,7 +656,12 @@ impl Moves<'_> {
             side.put_into(&self.found.board);
             let Copy { panel, off, .. } = side;
             place(&panel, last);
-            leave(&panel, &[("translate", across(off), across(beyond(last)))]);
+            let waits = !self.under_way;
+            leave(
+                &panel,
+                &[("translate", across(off), across(beyond(last)))],
+                waits,
+            );
             self.state.leaving.insert(Panel::Side, panel);
         }
     }
@@ -710,6 +737,7 @@ impl Moves<'_> {
                     ("translate", down(off), down(end)),
                     ("clipPath", clips.0, clips.1),
                 ],
+                !self.under_way,
             );
             self.state.leaving.insert(panel, inside);
         }
