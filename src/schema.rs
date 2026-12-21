@@ -9,6 +9,7 @@ diesel::table! {
         admin -> Bool,
         created_at -> Timestamptz,
         pronouns -> Nullable<Text>,
+        guest -> Bool,
     }
 }
 

@@ -5,6 +5,7 @@ use axum::extract::State;
 use axum::response::Response;
 use diesel::prelude::*;
 use diesel_async::{AsyncConnection, RunQueryDsl};
+use uuid::Uuid;
 
 use super::admin;
 use super::devices::{self, SignedIn};
@@ -15,7 +16,12 @@ use crate::sessions;
 
 pub async fn delete(State(web): State<Web>, person: SignedIn) -> Result<Response> {
     person.fresh(web.clock.now())?;
-    let id = person.account.id;
+    erase(&web, person.account.id).await?;
+    Ok(devices::signed_out(&web.config))
+}
+
+/// Deletes an account now, whoever asked.
+pub async fn erase(web: &Web, id: Uuid) -> Result<()> {
     let now = web.clock.now();
     let left = web
         .db
@@ -45,6 +51,6 @@ pub async fn delete(State(web): State<Web>, person: SignedIn) -> Result<Response
             Ok::<_, Error>(left)
         })
         .await?;
-    sessions::tell_left(&web, &left);
-    Ok(devices::signed_out(&web.config))
+    sessions::tell_left(web, &left);
+    Ok(())
 }

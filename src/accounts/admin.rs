@@ -54,6 +54,7 @@ struct Row {
     display_name: Option<String>,
     status: String,
     admin: bool,
+    guest: bool,
     created_at: Timestamp,
 }
 
@@ -64,6 +65,7 @@ impl From<Row> for Member {
             display_name: row.display_name,
             blocked: row.status == "blocked",
             admin: row.admin,
+            guest: row.guest,
             joined_at: row.created_at.to_string(),
         }
     }
@@ -143,8 +145,9 @@ pub async fn details(
         .load(&mut conn)
         .await?;
     let (devices, last_seen): (i64, Option<Timestamp>) = devices_table::table
+        .inner_join(accounts::table)
         .filter(devices_table::account_id.eq(id))
-        .filter(devices_table::last_used_at.gt(web.clock.now() - devices::LIFETIME))
+        .filter(devices::in_use(web.clock.now()))
         .select((count_star(), max(devices_table::last_used_at)))
         .first(&mut conn)
         .await?;
@@ -245,6 +248,9 @@ pub async fn change(
                 row.status = if blocked { "blocked" } else { "active" }.into();
             }
             row.admin = asked.admin.unwrap_or(row.admin);
+            if row.admin && row.guest {
+                return Err(Error::Invalid("A guest can't be an admin."));
+            }
             diesel::update(accounts::table.find(id))
                 .set((
                     accounts::status.eq(&row.status),

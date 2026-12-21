@@ -7,7 +7,7 @@ use diesel::prelude::*;
 use diesel_async::RunQueryDsl;
 use jiff::{SignedDuration, Timestamp};
 
-use super::devices;
+use super::{devices, guests};
 use crate::error::Result;
 use crate::schema::{discord_attempts, email_links, request_counts};
 use crate::serve::Web;
@@ -24,6 +24,9 @@ pub async fn daily(web: Web) {
         };
         if let Err(err) = done {
             tracing::warn!("expired items were not removed: {err}");
+        }
+        if let Err(err) = guests::remove_gone(&web).await {
+            tracing::warn!("guests who left were not deleted: {err}");
         }
     }
 }

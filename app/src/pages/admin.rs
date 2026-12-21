@@ -323,7 +323,7 @@ fn Row(member: Member) -> impl IntoView {
             <td>
                 <a href=format!("{MEMBERS}/{}", member.id)>{name(&member)}</a>
             </td>
-            <td><Status blocked=member.blocked admin=member.admin/></td>
+            <td><Status member=member.clone()/></td>
             <td class="date">{api::date(&member.joined_at)}</td>
             <td class="id">{member.id.to_string()}</td>
         </tr>
@@ -331,10 +331,11 @@ fn Row(member: Member) -> impl IntoView {
 }
 
 #[component]
-fn Status(blocked: bool, admin: bool) -> impl IntoView {
-    let (class, text) = match (blocked, admin) {
-        (true, _) => ("badge bad", "Blocked"),
-        (_, true) => ("badge good", "Admin"),
+fn Status(member: Member) -> impl IntoView {
+    let (class, text) = match member {
+        Member { blocked: true, .. } => ("badge bad", "Blocked"),
+        Member { admin: true, .. } => ("badge good", "Admin"),
+        Member { guest: true, .. } => ("badge", "Guest"),
         _ => ("badge", "Member"),
     };
     view! { <span class=class>{text}</span> }
@@ -429,7 +430,23 @@ pub fn MemberPage() -> impl IntoView {
     };
     let access = move |now: &MemberDetails| {
         let nowhere = now.devices == 0;
-        let button = if now.member.blocked {
+        let button = if now.member.guest {
+            // Signing one out would delete them later, and restoring one lets
+            // nobody back in.
+            (!now.member.blocked)
+                .then(|| {
+                    view! {
+                        <button
+                            class="danger"
+                            disabled=move || task.waits()
+                            on:click=move |_| change(block(true), "is blocked and signed out")
+                        >
+                            "Block"
+                        </button>
+                    }
+                })
+                .into_any()
+        } else if now.member.blocked {
             view! {
                 <button
                     class="quiet"
@@ -459,10 +476,16 @@ pub fn MemberPage() -> impl IntoView {
             }
             .into_any()
         };
-        let about = if now.member.blocked {
-            "Blocked. They can't sign in, or sign up again the same way."
-        } else {
-            "Blocking signs them out everywhere and keeps them out until an admin restores them."
+        let about = match (now.member.guest, now.member.blocked) {
+            (false, true) => "Blocked. They can't sign in, or sign up again the same way.",
+            (false, false) => {
+                "Blocking signs them out everywhere and keeps them out until an admin restores them."
+            }
+            (true, true) => "Blocked. This guest is deleted within a day.",
+            (true, false) => {
+                "Blocking signs this guest out and deletes them within a day. They can come back \
+                 as another guest, unless sign-ups are paused."
+            }
         };
         view! {
             <section class="card" aria-labelledby="access-title">
@@ -488,7 +511,7 @@ pub fn MemberPage() -> impl IntoView {
             .map_or("Not signed in anywhere".into(), api::date);
         view! {
             <h1>
-                {name(&now.member)} " " <Status blocked=now.member.blocked admin=now.member.admin/>
+                {name(&now.member)} " " <Status member=now.member.clone()/>
             </h1>
             <p role="status">{move || news.get()}</p>
             <Trouble task/>
@@ -503,12 +526,18 @@ pub fn MemberPage() -> impl IntoView {
                         <dt>"Last seen"</dt>
                         <dd>{seen}</dd>
                         <dt>"Signs in with"</dt>
-                        <dd>{methods.join(", ")}</dd>
+                        <dd>
+                            {if now.member.guest {
+                                "Nothing, as a guest".into()
+                            } else {
+                                methods.join(", ")
+                            }}
+                        </dd>
                         <dt>"Signed-in devices"</dt>
                         <dd>{now.devices}</dd>
                     </dl>
                 </section>
-                {(!now.member.blocked).then(|| character(&now.member))}
+                {(!now.member.blocked && !now.member.guest).then(|| character(&now.member))}
                 {if is_own {
                     view! {
                         <section class="card">

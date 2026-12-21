@@ -41,6 +41,15 @@ pub async fn confirm_link(code: String) -> Answer<LinkUsed> {
     send("POST", "/api/auth/email/confirm", Some(&body)).await
 }
 
+/// Gives this browser a guest of its own.
+pub async fn play_as_guest(display_name: String, pronouns: Option<String>) -> Answer<Me> {
+    let guest = UpdateMe {
+        display_name,
+        pronouns,
+    };
+    send("POST", "/api/auth/guest", Some(&guest)).await
+}
+
 pub async fn sign_out() -> Answer<()> {
     send("POST", "/api/auth/sign-out", Some(&())).await
 }

@@ -13,13 +13,22 @@ pub struct Config {
     pub database_connections: usize,
     pub public_url: Url,
     pub listen: SocketAddr,
-    pub smtp_url: String,
-    pub mail_from: String,
     pub trusted_proxies: Vec<IpNet>,
+    /// How people get in. There is at least one way.
+    pub email: Option<EmailServer>,
     pub discord: Option<DiscordApp>,
+    /// Whether people can play without signing in.
+    pub guests: bool,
     pub voice: Option<VoiceServer>,
     /// What the site calls itself: in titles, on pages, and in emails.
     pub name: String,
+}
+
+/// Where links to sign in are sent from.
+#[derive(Clone)]
+pub struct EmailServer {
+    pub smtp_url: String,
+    pub from: String,
 }
 
 #[derive(Clone)]
@@ -80,8 +89,6 @@ impl Config {
         };
         let database_url = required("DATABASE_URL");
         let public = required("LOTS_PUBLIC_URL");
-        let smtp_url = required("LOTS_SMTP_URL");
-        let mail_from = required("LOTS_MAIL_FROM");
 
         let public_url = Url::parse(&public).ok().filter(is_site_address);
         if public_url.is_none() && !public.is_empty() {
@@ -119,6 +126,14 @@ impl Config {
                 }
             }
         }
+        let email = match (get("LOTS_SMTP_URL"), get("LOTS_MAIL_FROM")) {
+            (Some(smtp_url), Some(from)) => Some(EmailServer { smtp_url, from }),
+            (None, None) => None,
+            _ => {
+                problems.push("LOTS_SMTP_URL and LOTS_MAIL_FROM go together".into());
+                None
+            }
+        };
         let discord = match (
             get("LOTS_DISCORD_CLIENT_ID"),
             get("LOTS_DISCORD_CLIENT_SECRET"),
@@ -145,6 +160,22 @@ impl Config {
                 None
             }
         };
+        let guests = match get("LOTS_GUESTS").as_deref() {
+            None | Some("false") => false,
+            Some("true") => true,
+            Some(_) => {
+                problems.push("LOTS_GUESTS must be true or false".into());
+                false
+            }
+        };
+        if email.is_none() && discord.is_none() && !guests {
+            problems.push(
+                "nobody could get in: set up email (LOTS_SMTP_URL and LOTS_MAIL_FROM), Discord \
+                 (LOTS_DISCORD_CLIENT_ID and LOTS_DISCORD_CLIENT_SECRET) or guests \
+                 (LOTS_GUESTS=true)"
+                    .into(),
+            );
+        }
         let voice = [
             "LOTS_LIVEKIT_URL",
             "LOTS_LIVEKIT_API",
@@ -194,10 +225,10 @@ impl Config {
                 database_connections,
                 public_url,
                 listen,
-                smtp_url,
-                mail_from,
                 trusted_proxies,
+                email,
                 discord,
+                guests,
                 voice,
                 name,
             }),
@@ -281,6 +312,40 @@ mod tests {
         assert!(err.contains("LOTS_PUBLIC_URL"), "{err}");
         assert!(err.contains("LOTS_DISCORD_CLIENT_ID"), "{err}");
         assert!(!err.contains("hunter2"), "{err}");
+    }
+
+    #[test]
+    fn there_is_always_a_way_in() {
+        let no_email = [("LOTS_SMTP_URL", ""), ("LOTS_MAIL_FROM", "")];
+        let discord = [
+            ("LOTS_DISCORD_CLIENT_ID", "lots"),
+            ("LOTS_DISCORD_CLIENT_SECRET", "hunter2"),
+        ];
+        let guests = [("LOTS_GUESTS", "true")];
+        let ways = |settings: &[&[(&str, &str)]]| {
+            let config = read(&settings.concat())?;
+            Ok((
+                config.email.is_some(),
+                config.discord.is_some(),
+                config.guests,
+            ))
+        };
+        assert_eq!(ways(&[]), Ok((true, false, false)));
+        assert_eq!(ways(&[&guests]), Ok((true, false, true)));
+        assert_eq!(ways(&[&no_email, &discord]), Ok((false, true, false)));
+        assert_eq!(ways(&[&no_email, &guests]), Ok((false, false, true)));
+        let refused = |settings: &[&[(&str, &str)]]| -> String {
+            let refused: Result<_, ConfigError> = ways(settings);
+            refused.unwrap_err().to_string()
+        };
+        let err = refused(&[&no_email]);
+        assert!(err.contains("nobody could get in"), "{err}");
+        let err = refused(&[&no_email, &[("LOTS_GUESTS", "false")]]);
+        assert!(err.contains("nobody could get in"), "{err}");
+        let err = refused(&[&guests, &no_email[1..]]);
+        assert!(err.contains("go together"), "{err}");
+        let err = refused(&[&[("LOTS_GUESTS", "maybe")]]);
+        assert!(err.contains("LOTS_GUESTS must be"), "{err}");
     }
 
     #[test]

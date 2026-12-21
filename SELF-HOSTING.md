@@ -1,7 +1,11 @@
 # Running your own LOTS server
 
-You need a computer with Docker, a domain name that points to it, and an account with an email
-sending service. Discord sign-in is optional.
+You need a computer with Docker, a domain name that points to it, and at least one way for people
+to get in:
+
+- **Email**, which needs an account with an email sending service. See section 2.
+- **Discord**. See section 3.
+- **Guests**, who only give a nickname. See section 4.
 
 ## 1. Settings
 
@@ -10,8 +14,8 @@ Copy `.env.example` to `.env` and change these:
 | Setting | Value |
 |---|---|
 | `LOTS_PUBLIC_URL` | The address people open, such as `https://lots.example.org` |
-| `LOTS_SMTP_URL` | From your email service. See below |
-| `LOTS_MAIL_FROM` | The sender, in quotes, such as `"LOTS <lots@example.org>"` |
+| `LOTS_SMTP_URL` | From your email service. See below. Empty for a server without email |
+| `LOTS_MAIL_FROM` | The sender, in quotes, such as `"LOTS <lots@example.org>"`. Empty for a server without email |
 | `LOTS_TRUSTED_PROXIES` | The network your HTTPS proxy connects from. See below |
 | `LOTS_DB_PASSWORD` | A long password of letters and digits. Choose it before the first start |
 
@@ -22,7 +26,7 @@ With many sessions at once, raise `LOTS_DATABASE_CONNECTIONS` (10 by default), w
 
 `.env` holds passwords. Keep it private and out of version control.
 
-## 2. Email
+## 2. Email (optional)
 
 Any service that accepts SMTP works. Encryption is chosen by the start of the address:
 
@@ -33,6 +37,10 @@ Write special characters in the user name or password as percent codes, such as 
 
 Add the SPF, DKIM and DMARC records your service gives you to your domain, or sign-in emails will
 often land in spam.
+
+With both `LOTS_SMTP_URL` and `LOTS_MAIL_FROM` empty, there is no email sign-in. If you turn it off
+on a server that had it, people whose only way in was email can't sign in any more, so ask them to
+add Discord on their account page first.
 
 ## 3. Discord (optional)
 
@@ -45,7 +53,21 @@ often land in spam.
 No bot or other permission is needed. LOTS asks Discord only who someone is. With both settings
 empty, the Discord button is hidden.
 
-## 4. Start
+## 4. Guests (optional)
+
+Set `LOTS_GUESTS=true` to let people play with only a nickname and, if they like, pronouns. It is
+off by default. Guests can do what members can, running sessions included, but:
+
+- A guest exists in one browser. Signing out, or not visiting for 24 hours, deletes them and
+  everything they made.
+- A guest can't be an admin, or become a member later. On a server with only guests there are no
+  admins, so nobody can block people or pause sign-ups.
+- A blocked guest can come back as another one. Pausing sign-ups keeps out new guests too.
+
+Anyone who finds your server can then use it, so keep its address among people you trust, or leave
+guests off.
+
+## 5. Start
 
 ```bash
 docker compose up -d --build app
@@ -54,7 +76,7 @@ docker compose up -d --build app
 The first build takes a while. LOTS then answers on port 4000 of this computer only. Check it with
 `curl http://127.0.0.1:4000/readyz`, which says `ok`.
 
-## 5. HTTPS
+## 6. HTTPS
 
 Put a web server with a certificate in front of port 4000. With Caddy, which gets certificates by
 itself, the whole configuration is:
@@ -79,7 +101,7 @@ docker network inspect lots_default --format '{{(index .IPAM.Config 0).Subnet}}'
 Put the answer in `LOTS_TRUSTED_PROXIES`, then run the start command again. Without it, everyone
 shares one limit. Never list a network that people can connect from directly.
 
-## 6. Voice and video (optional)
+## 7. Voice and video (optional)
 
 Sound and pictures go through LiveKit, a second program that comes with LOTS. Without it, leave its four settings
 empty and use another app to talk.
@@ -123,7 +145,7 @@ everything except ordinary web pages. People there can play but not talk.
 
 LOTS never records sound or pictures, and people don't learn each other's network addresses.
 
-## 7. First admin
+## 8. First admin
 
 The first person to sign in becomes the admin, so **sign in yourself before you share the address**.
 Check that you can see the Admin page. If you can't, someone was faster: stop LOTS, delete its

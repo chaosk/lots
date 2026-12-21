@@ -9,7 +9,7 @@ use leptos_axum::{
 };
 use lots::accounts;
 use lots::serve::Web;
-use lots_app::{App, PageState, VoiceAddress, shell};
+use lots_app::{App, PageState, VoiceAddress, WaysIn, shell};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -63,7 +63,11 @@ async fn know_the_visitor(State(web): State<Web>, mut request: Request, next: Ne
         Ok(me) => {
             request.extensions_mut().insert(PageState {
                 me,
-                discord: web.discord.is_some(),
+                ways: WaysIn {
+                    email: web.config.email.is_some(),
+                    discord: web.config.discord.is_some(),
+                    guests: web.config.guests,
+                },
                 name: web.config.name.clone(),
                 trace: lots::observe::traceparent(),
             });

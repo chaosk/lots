@@ -18,15 +18,23 @@ pub async fn read(State(web): State<Web>, person: SignedIn) -> Result<Json<Me>> 
     Ok(Json(store::me(&mut conn, person.account).await?))
 }
 
+/// The name and pronouns as they are kept. The pronouns are `None` when they
+/// weren't sent, and hold `None` when they were blank.
+pub fn cleaned(
+    body: std::result::Result<Json<UpdateMe>, JsonRejection>,
+) -> Result<(String, Option<Option<String>>)> {
+    let Json(asked) = body.map_err(|_| ErrorCode::InvalidRequest)?;
+    let name = clean_display_name(&asked.display_name).map_err(Error::Invalid)?;
+    let pronouns = asked.pronouns.as_deref().map(clean_pronouns);
+    Ok((name, pronouns.transpose().map_err(Error::Invalid)?))
+}
+
 pub async fn update(
     State(web): State<Web>,
     person: SignedIn,
     body: std::result::Result<Json<UpdateMe>, JsonRejection>,
 ) -> Result<Json<Me>> {
-    let Json(asked) = body.map_err(|_| ErrorCode::InvalidRequest)?;
-    let name = clean_display_name(&asked.display_name).map_err(Error::Invalid)?;
-    let pronouns = asked.pronouns.as_deref().map(clean_pronouns);
-    let pronouns = pronouns.transpose().map_err(Error::Invalid)?;
+    let (name, pronouns) = cleaned(body)?;
     let mut conn = web.db.get().await?;
     let account = diesel::update(accounts::table.find(person.account.id))
         .set((

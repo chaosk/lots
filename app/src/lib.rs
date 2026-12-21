@@ -14,7 +14,7 @@ mod board;
 mod pages;
 mod state;
 
-pub use state::{PageState, VoiceAddress};
+pub use state::{PageState, VoiceAddress, WaysIn};
 
 /// The whole HTML document.
 pub fn shell(options: LeptosOptions) -> impl IntoView {
@@ -57,10 +57,6 @@ pub(crate) fn titled(page: &str) -> String {
 #[derive(Clone, Copy)]
 pub(crate) struct Person(pub RwSignal<Option<Me>>);
 
-/// Whether people can sign in with Discord here.
-#[derive(Clone, Copy)]
-pub(crate) struct DiscordSetUp(pub bool);
-
 #[component]
 pub fn App() -> impl IntoView {
     provide_meta_context();
@@ -69,7 +65,7 @@ pub fn App() -> impl IntoView {
         let _ = NAME.set(state.name.clone());
     }
     provide_context(Person(RwSignal::new(state.me)));
-    provide_context(DiscordSetUp(state.discord));
+    provide_context(state.ways);
     view! {
         <Title text=site_name()/>
         <Link rel="icon" href="/favicon.svg" type_="image/svg+xml"/>

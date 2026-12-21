@@ -1,14 +1,13 @@
 //! What the server already knew when it drew the page. It is written into the
 //! page, so the browser starts from exactly the same facts.
 
-use lots_types::Me;
+use lots_types::{Me, MethodKind};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PageState {
     pub me: Option<Me>,
-    /// Whether people can sign in with Discord here.
-    pub discord: bool,
+    pub ways: WaysIn,
     /// What the site calls itself.
     #[serde(default)]
     pub name: String,
@@ -16,6 +15,25 @@ pub struct PageState {
     /// reported in it. Only there when the server sends traces.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trace: Option<String>,
+}
+
+/// How people get in here.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WaysIn {
+    pub email: bool,
+    pub discord: bool,
+    /// Without signing in.
+    pub guests: bool,
+}
+
+impl WaysIn {
+    /// Whether someone with this method can still sign in with it.
+    pub fn takes(self, kind: MethodKind) -> bool {
+        match kind {
+            MethodKind::Email => self.email,
+            MethodKind::Discord => self.discord,
+        }
+    }
 }
 
 /// Where browsers get sound and pictures, on a server with voice. The page's policy
@@ -70,10 +88,14 @@ mod tests {
                 display_name: Some("</script><script>alert(1)</script>".into()),
                 pronouns: None,
                 admin: false,
+                guest: true,
                 methods: Vec::new(),
                 picture: None,
             }),
-            discord: true,
+            ways: WaysIn {
+                guests: true,
+                ..WaysIn::default()
+            },
             name: "</script>".into(),
             trace: None,
         };
