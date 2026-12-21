@@ -53,6 +53,8 @@ test("people choose their own code, and hear when it is taken", async ({ page, a
   const context = await browser.newContext({ extraHTTPHeaders });
   const other = await context.newPage();
   await member(other, `other-${address}`);
+  // A code of its own comes first, and would take the place of this one.
+  await expect(other.getByLabel("Session code")).not.toHaveValue("");
   await other.getByLabel("Session code").fill(code);
   await other.getByRole("button", { name: "Create session" }).click();
   await expect(other.getByText("Another session has that code.")).toBeVisible();
