@@ -17,7 +17,8 @@ players' browsers load from wherever they point.
 
 ## What it does
 
-- Accounts with Discord or email sign-in.
+- Accounts with Discord or email sign-in, and guests who only give a nickname. Each server chooses
+  which of them it offers.
 - A storyteller board: seats, characters, reminder tokens, night order, deaths, nominations, votes
   and the final reveal.
 - Sessions joined by link, where players keep their own notes and the storyteller sees
@@ -49,8 +50,8 @@ In short:
 
 ## Running your own server
 
-See [`SELF-HOSTING.md`](SELF-HOSTING.md). You need Docker, a domain and an email sending service.
-Discord sign-in and voice are optional.
+See [`SELF-HOSTING.md`](SELF-HOSTING.md). You need Docker, a domain, and email, Discord or guests
+for people to get in. Voice is optional.
 
 ## Development
 

@@ -37,15 +37,19 @@ pub async fn remove(
                 .for_update()
                 .first::<Uuid>(conn)
                 .await?;
-            let methods: Vec<Uuid> = sign_in_methods::table
+            let methods: Vec<(Uuid, String)> = sign_in_methods::table
                 .filter(sign_in_methods::account_id.eq(person.account.id))
-                .select(sign_in_methods::id)
+                .select((sign_in_methods::id, sign_in_methods::kind))
                 .load(conn)
                 .await?;
-            if !methods.contains(&id) {
+            if methods.iter().all(|(method, _)| *method != id) {
                 return Err(ErrorCode::NotFound.into());
             }
-            if methods.len() == 1 {
+            // One that this server no longer offers wouldn't let them back in.
+            let left = methods
+                .iter()
+                .any(|(method, kind)| *method != id && offered(&web, kind));
+            if !left {
                 return Err(ErrorCode::LastMethod.into());
             }
             let gone: (String, String) = diesel::delete(sign_in_methods::table.find(id))
@@ -64,6 +68,15 @@ pub async fn remove(
         tell_owner(&web, account, &what, None, gone).await;
     }
     Ok(Json(me))
+}
+
+/// Whether this kind of sign-in works here at the moment.
+fn offered(web: &Web, kind: &str) -> bool {
+    match store::kind(kind) {
+        Some(MethodKind::Discord) => web.discord.is_some(),
+        Some(MethodKind::Email) => web.mailer.is_some(),
+        None => false,
+    }
 }
 
 /// What a way to sign in is called in an email to its owner.
@@ -86,6 +99,9 @@ pub async fn tell_owner(
     except: Option<&str>,
     also: Option<&str>,
 ) {
+    let Some(mailer) = &web.mailer else {
+        return;
+    };
     let addresses = match web.db.get().await {
         Ok(mut conn) => store::addresses(&mut conn, account).await,
         Err(err) => Err(err.into()),
@@ -113,7 +129,7 @@ pub async fn tell_owner(
             subject: format!("How you sign in to {} changed", web.config.name),
             body: body.clone(),
         };
-        if let Err(err) = web.mailer.send(mail).await {
+        if let Err(err) = mailer.send(mail).await {
             tracing::warn!("someone wasn't told of a change in how to sign in: {err}");
         }
     }

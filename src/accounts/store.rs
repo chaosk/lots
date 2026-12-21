@@ -18,6 +18,7 @@ pub struct Account {
     pub display_name: Option<String>,
     pub pronouns: Option<String>,
     pub admin: bool,
+    pub guest: bool,
 }
 
 pub fn kind_text(kind: MethodKind) -> &'static str {
@@ -85,6 +86,7 @@ pub async fn me(conn: &mut Connection, account: Account) -> Result<Me> {
         display_name: account.display_name,
         pronouns: account.pronouns,
         admin: account.admin,
+        guest: account.guest,
         methods,
         picture: picture.map(|at| at.as_millisecond()),
     })
@@ -117,6 +119,21 @@ async fn owner(
         .optional()?)
 }
 
+/// Refuses a new account while an admin has paused sign-ups. Call it in the
+/// transaction that makes one: others can sign up meanwhile, but a pause waits.
+pub async fn sign_ups_open(conn: &mut Connection) -> Result<()> {
+    let open: bool = server_settings::table
+        .select(server_settings::sign_ups_open)
+        .for_share()
+        .first(conn)
+        .await?;
+    if open {
+        Ok(())
+    } else {
+        Err(ErrorCode::SignUpsPaused.into())
+    }
+}
+
 /// The account this method opens, made now if there is none. Call it in a
 /// transaction, once the person has proved the method is theirs.
 pub async fn find_or_create(
@@ -142,15 +159,7 @@ pub async fn find_or_create(
         }
         return Ok(id);
     }
-    // Shared with other sign-ups, but a pause waits for them.
-    let open: bool = server_settings::table
-        .select(server_settings::sign_ups_open)
-        .for_share()
-        .first(conn)
-        .await?;
-    if !open {
-        return Err(ErrorCode::SignUpsPaused.into());
-    }
+    sign_ups_open(conn).await?;
     let account = Uuid::now_v7();
     diesel::insert_into(accounts::table)
         .values((

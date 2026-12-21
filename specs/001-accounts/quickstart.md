@@ -34,5 +34,8 @@ The browser tests use databases of their own, and remake them each time.
 9. **Pause sign-ups.** A new address cannot join, but members can still sign in.
 10. **Delete** the second account. Its address can then be used to sign up afresh.
 11. **Try to delete** the only admin. It is refused.
+12. **Play as a guest**, after restarting with `LOTS_GUESTS=true`. Give a nickname, then sign out. The
+    admin page no longer lists the guest.
+13. **Start without a way in**, with the email, Discord and guest settings empty. LOTS refuses and says why.
 
 Details are in [contracts/http.md](contracts/http.md) and [data-model.md](data-model.md).

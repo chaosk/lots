@@ -109,6 +109,24 @@ A member permanently deletes their account.
 2. **Given** a confirmed deletion, **When** it finishes, **Then** their email, Discord link, display name and saved content are removed.
 3. **Given** the only admin, **When** they try to delete their account, **Then** they must first make someone else an admin.
 
+---
+
+### User Story 7 - Play as a guest (Priority: P3)
+
+Where the server allows it, someone gives a nickname and optional pronouns and plays without signing in.
+
+**Why this priority**: Most groups want accounts, but for a single evening signing up is a lot to ask.
+
+**Independent Test**: Allow guests, open a session's link in a new browser, give a nickname, and sign out again.
+
+**Acceptance Scenarios**:
+
+1. **Given** a server that allows guests, **When** someone gives a nickname, **Then** they are on the page they came for, with that name.
+2. **Given** a server that wasn't set up to allow guests, **When** someone opens it, **Then** guests aren't mentioned, and trying anyway is refused.
+3. **Given** a guest, **When** they sign out, **Then** they are told first that this deletes them, and nothing of theirs is left after it.
+4. **Given** a guest who hasn't visited for 30 days, **When** the daily cleanup runs, **Then** they are deleted.
+5. **Given** an admin has paused sign-ups, **When** someone tries to become a guest, **Then** they are refused and told why.
+
 ### Edge Cases
 
 - **Email link opened on another device**: that device is signed in, not the one that asked.
@@ -117,6 +135,10 @@ A member permanently deletes their account.
 - **Address typed with different capitals or spaces around it**: treated as the same address.
 - **Two people with the same display name**: allowed. Accounts are told apart by a permanent ID.
 - **The same person signs up twice at the same moment**: only one account is created.
+- **A guest arrives before anyone has signed in**: the guest doesn't become an admin. The first person to sign in still does.
+- **A server with only guests**: it has no admins.
+- **Someone signs in over a guest in the same browser**: the guest can't be reached any more, and the daily cleanup deletes them.
+- **Email is turned off on a server that had it**: links already sent stop working. An email address no longer counts as a way in when someone removes another.
 - **The emailing service is down**: the page says the email could not be sent and offers Discord.
 
 ## Requirements *(mandatory)*
@@ -138,7 +160,10 @@ A member permanently deletes their account.
 - **FR-013**: Every account MUST have a permanent ID that never changes or gets reused.
 - **FR-014**: The system MUST ask Discord only for the person's identity, and MUST NOT ask for access to their servers or messages.
 - **FR-015**: Other members MUST see only a display name and any pronouns, never an email address or Discord name.
-- **FR-016**: Pausing sign-ups MUST NOT affect existing members.
+- **FR-016**: Pausing sign-ups MUST NOT affect existing members or guests.
+- **FR-017**: Whoever runs the server MUST be able to choose which of email, Discord and guests it offers. Guests MUST be off unless they are turned on. The server MUST NOT start with none of the three.
+- **FR-018**: A guest MUST need only a display name, and MAY add pronouns. A guest MUST NOT become an admin or gain a way to sign in.
+- **FR-019**: A guest and everything they made MUST be deleted when they sign out, and within a day of being signed out in any other way. The system MUST limit how many guests one origin can make.
 
 ### Key Entities
 

@@ -46,11 +46,12 @@ pub async fn ask_to_add(
     caller: Caller,
     body: Asked,
 ) -> Result<StatusCode> {
-    person.fresh(web.clock.now())?;
+    person.may_add_method(web.clock.now())?;
     send(&web, &caller, body, Some(person.account.id)).await
 }
 
 async fn send(web: &Web, caller: &Caller, body: Asked, adding: Option<Uuid>) -> Result<StatusCode> {
+    let mailer = web.mailer.as_ref().ok_or(ErrorCode::NotFound)?;
     let Json(asked) = body.map_err(|_| ErrorCode::InvalidRequest)?;
     let purpose = if adding.is_some() { LINK } else { SIGN_IN };
     let address = clean_address(&asked.address)?;
@@ -107,7 +108,7 @@ async fn send(web: &Web, caller: &Caller, body: Asked, adding: Option<Uuid>) -> 
         ),
     };
     let link = format!("{}{page}#{code}", web.config.public_url);
-    web.mailer
+    mailer
         .send(Mail {
             to: address,
             subject,
@@ -129,6 +130,7 @@ pub async fn look(
     State(web): State<Web>,
     body: std::result::Result<Json<ConfirmLinkRequest>, JsonRejection>,
 ) -> Result<Json<LinkFor>> {
+    set_up(&web)?;
     let Json(asked) = body.map_err(|_| ErrorCode::InvalidRequest)?;
     let mut conn = web.db.get().await?;
     let address: String = email_links::table
@@ -151,6 +153,7 @@ pub async fn confirm(
     headers: HeaderMap,
     body: std::result::Result<Json<ConfirmLinkRequest>, JsonRejection>,
 ) -> Result<Response> {
+    set_up(&web)?;
     let Json(asked) = body.map_err(|_| ErrorCode::InvalidRequest)?;
     let now = web.clock.now();
     let mut conn = web.db.get().await?;
@@ -201,6 +204,14 @@ pub async fn confirm(
     }
     let cookie = cookie.map(|cookie| [(header::SET_COOKIE, cookie)]);
     Ok((cookie, Json(LinkUsed { me, return_page })).into_response())
+}
+
+/// Links sent before email was turned off don't work after it.
+fn set_up(web: &Web) -> Result<()> {
+    match web.mailer {
+        Some(_) => Ok(()),
+        None => Err(ErrorCode::NotFound.into()),
+    }
 }
 
 /// The address as it is stored and compared.

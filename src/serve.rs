@@ -30,7 +30,8 @@ pub struct Web {
     pub config: Arc<Config>,
     pub db: Db,
     pub clock: Clock,
-    pub mailer: Mailer,
+    /// `None` when it isn't set up.
+    pub mailer: Option<Mailer>,
     /// `None` when it isn't set up.
     pub discord: Option<Discord>,
     /// `None` when it isn't set up.
@@ -192,7 +193,7 @@ pub async fn run(pages: impl FnOnce(Web) -> Router) -> anyhow::Result<()> {
         db: store::pool(&config.database_url, None, config.database_connections).await?,
         sessions: Sessions::new(clock.now()),
         clock,
-        mailer: Mailer::smtp(&config)?,
+        mailer: config.email.as_ref().map(Mailer::smtp).transpose()?,
         discord: config.discord.clone().map(Discord::new).transpose()?,
         voice: config.voice.clone().map(Voice::new).transpose()?,
         config: Arc::new(config),

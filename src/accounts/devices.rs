@@ -14,9 +14,9 @@ use lots_types::{Device, ErrorCode};
 use uuid::Uuid;
 
 use super::store::Account;
-use super::{codes, cookies};
+use super::{codes, cookies, delete_account};
 use crate::config::Config;
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::schema::{accounts, devices};
 use crate::serve::Web;
 use crate::store::Connection;
@@ -45,17 +45,29 @@ pub struct SignedIn {
 const FRESH: SignedDuration = SignedDuration::from_mins(10);
 
 impl SignedIn {
-    /// Refused unless they signed in within [`FRESH`].
+    /// Refused unless they signed in within [`FRESH`]. A guest can't sign in
+    /// again, and has nothing worth a thief's while.
     pub fn fresh(&self, now: Timestamp) -> Result<()> {
+        if self.account.guest {
+            return Ok(());
+        }
         if now - self.signed_in_at >= FRESH {
             return Err(ErrorCode::FreshSignInNeeded.into());
         }
         Ok(())
     }
+
+    /// Refused unless they may give their account another way to sign in now.
+    pub fn may_add_method(&self, now: Timestamp) -> Result<()> {
+        if self.account.guest {
+            return Err(Error::Invalid("A guest can't add a way to sign in."));
+        }
+        self.fresh(now)
+    }
 }
 
 impl FromRequestParts<Web> for SignedIn {
-    type Rejection = crate::error::Error;
+    type Rejection = Error;
 
     async fn from_request_parts(parts: &mut Parts, web: &Web) -> Result<Self> {
         if let Some(person) = parts.extensions.get::<Self>() {
@@ -188,8 +200,18 @@ async fn end(conn: &mut Connection, headers: &HeaderMap, config: &Config) -> Res
     Ok(())
 }
 
+/// Signs this browser out. Nobody could be a guest again after that, so a guest
+/// is deleted.
 pub async fn sign_out(State(web): State<Web>, headers: HeaderMap) -> Result<Response> {
-    end(&mut *web.db.get().await?, &headers, &web.config).await?;
+    let person = {
+        let mut conn = web.db.get().await?;
+        let person = find(&mut conn, &headers, &web.config, web.clock.now()).await?;
+        end(&mut conn, &headers, &web.config).await?;
+        person
+    };
+    if let Some(guest) = person.filter(|person| person.account.guest) {
+        delete_account::erase(&web, guest.account.id).await?;
+    }
     Ok(signed_out(&web.config))
 }
 

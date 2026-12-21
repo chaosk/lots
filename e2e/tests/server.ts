@@ -9,8 +9,10 @@ export class Server {
   readonly url: string;
   private readonly database: string;
   private process?: ChildProcess;
+  private readonly settings: Record<string, string>;
 
-  constructor(index: number) {
+  constructor(index: number, settings: Record<string, string> = {}) {
+    this.settings = settings;
     this.url = `http://127.0.0.1:${4110 + index}`;
     this.database = `lots_e2e_crash_${index}`;
   }
@@ -29,6 +31,8 @@ export class Server {
       LEPTOS_SITE_ROOT: `${process.env.LOTS_E2E_BUILD}/site`,
       LOTS_DISCORD_CLIENT_ID: "",
       LOTS_DISCORD_CLIENT_SECRET: "",
+      LOTS_GUESTS: "",
+      ...this.settings,
     };
     const [command, args] = empty ? ["e2e/serve", [this.database]] : [`${process.env.LOTS_E2E_BUILD}/lots`, []];
     this.process = spawn(command as string, args as string[], { cwd: root, env, stdio: "ignore" });
@@ -50,9 +54,11 @@ export class Server {
   }
 }
 
-export const test = base.extend<{ server: Server }>({
-  server: async ({}, use, info) => {
-    const server = new Server(info.parallelIndex);
+export const test = base.extend<{ settings: Record<string, string>; server: Server }>({
+  /** What this server does differently. */
+  settings: [{}, { option: true }],
+  server: async ({ settings }, use, info) => {
+    const server = new Server(info.parallelIndex, settings);
     await server.start(true);
     await use(server);
     await server.kill();

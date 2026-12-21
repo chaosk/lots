@@ -54,6 +54,7 @@ struct Row {
     display_name: Option<String>,
     status: String,
     admin: bool,
+    guest: bool,
     created_at: Timestamp,
 }
 
@@ -64,6 +65,7 @@ impl From<Row> for Member {
             display_name: row.display_name,
             blocked: row.status == "blocked",
             admin: row.admin,
+            guest: row.guest,
             joined_at: row.created_at.to_string(),
         }
     }
@@ -245,6 +247,9 @@ pub async fn change(
                 row.status = if blocked { "blocked" } else { "active" }.into();
             }
             row.admin = asked.admin.unwrap_or(row.admin);
+            if row.admin && row.guest {
+                return Err(Error::Invalid("A guest can't be an admin."));
+            }
             diesel::update(accounts::table.find(id))
                 .set((
                     accounts::status.eq(&row.status),

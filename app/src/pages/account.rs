@@ -7,11 +7,13 @@ use lots_types::{
 };
 
 use super::{ForMembers, ReturnTrouble, Task, Trouble, typed};
-use crate::{DiscordSetUp, Person, api};
+use crate::{Person, WaysIn, api};
 
 /// A member's own account.
 #[component]
 pub fn AccountPage() -> impl IntoView {
+    let Person(person) = expect_context();
+    let guest = move || person.with(|me| me.as_ref().is_some_and(|me| me.guest));
     view! {
         <ForMembers>
             <Title text=crate::titled("Your account")/>
@@ -20,9 +22,18 @@ pub fn AccountPage() -> impl IntoView {
                 <ReturnTrouble/>
                 <Profile/>
                 <Picture/>
-                <Methods/>
-                <Devices/>
-                <Delete/>
+                <Show
+                    when=guest
+                    fallback=|| {
+                        view! {
+                            <Methods/>
+                            <Devices/>
+                            <Delete/>
+                        }
+                    }
+                >
+                    <EndGuest/>
+                </Show>
             </div>
         </ForMembers>
     }
@@ -221,7 +232,7 @@ async fn squared(file: leptos::web_sys::File) -> Option<(String, Vec<u8>)> {
 #[component]
 fn Methods() -> impl IntoView {
     let Person(person) = expect_context();
-    let DiscordSetUp(discord) = expect_context();
+    let ways: WaysIn = expect_context();
     let task = Task::new();
     let methods = move || person.with(|me| me.as_ref().map_or(Vec::new(), |me| me.methods.clone()));
     let has_discord = move || methods().iter().any(|m| m.kind == MethodKind::Discord);
@@ -236,7 +247,11 @@ fn Methods() -> impl IntoView {
     let row = move |method: SignInMethod| {
         let text = describe(&method);
         let label = format!("Remove {text}");
-        let only = move || methods().len() == 1;
+        let id = method.id;
+        let only = move || {
+            let others = methods().into_iter().filter(|other| other.id != id);
+            !others.into_iter().any(|other| ways.takes(other.kind))
+        };
         view! {
             <li>
                 <span>{text}</span>
@@ -294,26 +309,32 @@ fn Methods() -> impl IntoView {
             </ul>
             <p role="status">{news}</p>
             <Trouble task/>
-            <Show when=move || discord && !has_discord()>
+            <Show when=move || ways.discord && !has_discord()>
                 <a class="button quiet" rel="external" href="/auth/discord/link">
                     "Add Discord"
                 </a>
             </Show>
-            <form on:submit=add novalidate>
-                <label for="address">"Add an email address"</label>
-                <input
-                    id="address"
-                    name="address"
-                    type="email"
-                    autocomplete="email"
-                    required
-                    node_ref=field
-                />
-                <button type="submit" class="quiet" disabled=move || adding.waits()>
-                    "Email a link to it"
-                </button>
-                <Trouble task=adding/>
-            </form>
+            {ways
+                .email
+                .then(|| {
+                    view! {
+                        <form on:submit=add novalidate>
+                            <label for="address">"Add an email address"</label>
+                            <input
+                                id="address"
+                                name="address"
+                                type="email"
+                                autocomplete="email"
+                                required
+                                node_ref=field
+                            />
+                            <button type="submit" class="quiet" disabled=move || adding.waits()>
+                                "Email a link to it"
+                            </button>
+                            <Trouble task=adding/>
+                        </form>
+                    }
+                })}
             <Show when=stale>
                 <SignInAgain/>
             </Show>
@@ -423,6 +444,27 @@ fn Delete() -> impl IntoView {
                     <SignInAgain/>
                 </Show>
             </details>
+        </section>
+    }
+}
+
+/// How a guest leaves. Nothing could bring them back, so this page says so.
+#[component]
+fn EndGuest() -> impl IntoView {
+    let task = Task::new();
+    let leave = move |_| task.run(api::sign_out(), |()| api::load("/"));
+    view! {
+        <section class="card" id="sign-out" aria-labelledby="sign-out-title">
+            <h2 id="sign-out-title">"You're a guest"</h2>
+            <p>
+                "Only this browser knows you. Signing out, or not visiting for 30 days, deletes \
+                 your name and everything you made here: sessions, rules packs and scripts. \
+                 Nobody can bring it back."
+            </p>
+            <button class="danger" disabled=move || task.waits() on:click=leave>
+                "Sign out and delete"
+            </button>
+            <Trouble task/>
         </section>
     }
 }

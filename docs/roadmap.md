@@ -33,7 +33,8 @@ Extra preset phrases and player replies were dropped. Night peeking (`open-eyes`
 
 ## Decided
 
-- Everyone needs an account for remote play. Guest seats may come later.
+- Everyone needs an account for remote play. A server can also allow guests, whose accounts last only
+  as long as they stay signed in.
 - The app counts votes and shows how many are needed. What follows is up to the storyteller.
 - Content arrives as two JSON files: a rules pack for the game and a script for the characters.
   LOTS ships only a small original example of each.
