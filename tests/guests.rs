@@ -4,6 +4,7 @@ mod support;
 
 use jiff::SignedDuration;
 use lots::accounts::{cleanup, guests};
+use lots_types::sessions::command::Command;
 use lots_types::{ErrorCode, Me, MemberDetails, Members};
 use reqwest::Response;
 use serde_json::json;
@@ -78,8 +79,8 @@ async fn a_guest_is_gone_after_signing_out() {
 #[tokio::test(flavor = "multi_thread")]
 async fn guests_who_stay_away_are_deleted_and_nobody_else() {
     let app = TestApp::start_with(&[GUESTS]).await;
-    let (_, member) = app.member("Bo", "bo@example.com").await;
-    let (_, away) = guest(&app, "Ada").await;
+    let (bo, member) = app.member("Bo", "bo@example.com").await;
+    let (gone, away) = guest(&app, "Ada").await;
     let clean = async || {
         let mut conn = app.db().await;
         cleanup::remove_expired(&mut conn, app.clock.now())
@@ -87,21 +88,45 @@ async fn guests_who_stay_away_are_deleted_and_nobody_else() {
             .unwrap();
         guests::remove_gone(app.web()).await.unwrap();
     };
-    app.advance(SignedDuration::from_hours(24 * 20));
+    app.advance(SignedDuration::from_hours(20));
     let (here, _) = guest(&app, "Cy").await;
     // Someone else in the same browser leaves the first guest without a device.
     let shared = app.browser();
     let replaced: Me = play(&shared, "Di").await.json().await.unwrap();
     play(&shared, "Ed").await;
-    app.advance(SignedDuration::from_hours(24 * 11));
+    app.advance(SignedDuration::from_hours(5));
+    assert_eq!(gone.get("/api/me").await.status(), 401);
     clean().await;
 
     let (admin, _) = app.admin("Flo", "flo@example.com").await;
     assert!(!is_there(&admin, away.id).await);
     assert!(!is_there(&admin, replaced.id).await);
-    assert!(is_there(&admin, member).await, "signed out everywhere too");
+    assert!(is_there(&admin, member).await);
+    assert_eq!(bo.get("/api/me").await.status(), 200, "members stay longer");
     assert_eq!(here.get("/api/me").await.status(), 200);
     assert_eq!(shared.me().await.display_name.as_deref(), Some("Ed"));
+}
+
+/// The game can go on past a day without them loading a page.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_guest_with_a_session_open_stays() {
+    let app = TestApp::start_with(&[GUESTS]).await;
+    let (ada, _) = guest(&app, "Ada").await;
+    let session = ada.start_session().await;
+    let mut board = ada.open(&session).await;
+    for name in ["Bo", "Cy", "Di"] {
+        app.advance(SignedDuration::from_hours(20));
+        let seat = Command::AddSeat {
+            name: name.into(),
+            to: None,
+        };
+        board.tell(seat).await;
+    }
+    // Doing nothing is enough too, once their open board was looked at.
+    app.advance(SignedDuration::from_hours(20));
+    tokio::time::sleep(std::time::Duration::from_secs(4)).await;
+    app.advance(SignedDuration::from_hours(20));
+    assert_eq!(ada.get("/api/me").await.status(), 200);
 }
 
 #[tokio::test(flavor = "multi_thread")]

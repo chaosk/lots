@@ -124,7 +124,7 @@ Where the server allows it, someone gives a nickname and optional pronouns and p
 1. **Given** a server that allows guests, **When** someone gives a nickname, **Then** they are on the page they came for, with that name.
 2. **Given** a server that wasn't set up to allow guests, **When** someone opens it, **Then** guests aren't mentioned, and trying anyway is refused.
 3. **Given** a guest, **When** they sign out, **Then** they are told first that this deletes them, and nothing of theirs is left after it.
-4. **Given** a guest who hasn't visited for 30 days, **When** the daily cleanup runs, **Then** they are deleted.
+4. **Given** a guest who hasn't visited for 24 hours, **When** the daily cleanup runs, **Then** they are deleted.
 5. **Given** an admin has paused sign-ups, **When** someone tries to become a guest, **Then** they are refused and told why.
 
 ### Edge Cases
@@ -151,7 +151,7 @@ Where the server allows it, someone gives a nickname and optional pronouns and p
 - **FR-004**: Email links MUST expire after 15 minutes, work once, and need confirmation on the page they open.
 - **FR-005**: Sign-in pages MUST NOT reveal whether an address or Discord account is registered, except to someone who has proved it is theirs.
 - **FR-006**: The system MUST limit repeated sign-in requests by address and by origin.
-- **FR-007**: Members MUST stay signed in for 30 days from their last visit, and be able to sign out of one or all devices.
+- **FR-007**: Members MUST stay signed in for 30 days from their last visit, and guests for 24 hours. An open session counts as a visit. Members MUST be able to sign out of one or all devices.
 - **FR-008**: Members MUST be able to change their display name, which is 1 to 40 characters. They MAY add pronouns of up to 30 characters, and remove them again.
 - **FR-009**: Members MUST be able to link and remove sign-in methods, and MUST always keep at least one.
 - **FR-010**: Admins MUST be able to find, block and restore members, pause and resume sign-ups, and make or remove other admins. There MUST always be at least one admin.

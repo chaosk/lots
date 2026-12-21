@@ -40,14 +40,15 @@ All IDs are random UUIDs and are never reused. Times are in UTC.
 - Adding or removing a sign-in method also needs a sign-in within the last 10 minutes. Every email
   address of the account is told of the change, and so is an address that was removed.
 - Signing out deletes a guest at once. A guest left without a device in another way, such as by
-  blocking or after 30 days, is deleted by the daily cleanup.
+  blocking or after 24 hours, is deleted by the daily cleanup.
 
 ## Lifetimes
 
 | Item | Ends |
 |---|---|
-| Device | 30 days after last use, or on sign-out, blocking or deletion |
+| Device | 30 days after last use, or 24 hours for a guest, or on sign-out, blocking or deletion |
 | Email link | After 15 minutes, on use, or when a newer one is requested |
 | Discord attempt | After 10 minutes, or on use |
 
-Expired items are removed daily. "Last used" is updated at most once an hour.
+Expired items are removed daily. "Last used" is updated at most once an hour, and
+an open session counts as use.

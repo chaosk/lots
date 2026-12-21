@@ -58,7 +58,7 @@ empty, the Discord button is hidden.
 Set `LOTS_GUESTS=true` to let people play with only a nickname and, if they like, pronouns. It is
 off by default. Guests can do what members can, running sessions included, but:
 
-- A guest exists in one browser. Signing out, or not visiting for 30 days, deletes them and
+- A guest exists in one browser. Signing out, or not visiting for 24 hours, deletes them and
   everything they made.
 - A guest can't be an admin, or become a member later. On a server with only guests there are no
   admins, so nobody can block people or pause sign-ups.

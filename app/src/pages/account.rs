@@ -457,7 +457,7 @@ fn EndGuest() -> impl IntoView {
         <section class="card" id="sign-out" aria-labelledby="sign-out-title">
             <h2 id="sign-out-title">"You're a guest"</h2>
             <p>
-                "Only this browser knows you. Signing out, or not visiting for 30 days, deletes \
+                "Only this browser knows you. Signing out, or not visiting for a day, deletes \
                  your name and everything you made here: sessions, rules packs and scripts. \
                  Nobody can bring it back."
             </p>

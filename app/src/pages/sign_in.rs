@@ -141,7 +141,7 @@ fn AsGuest(
         </form>
         <p class="note">
             "Guests need no account. You stay a guest in this browser until you sign out, or \
-             don't visit for 30 days. Then everything you made here is deleted."
+             don't visit for a day. Then everything you made here is deleted."
         </p>
     }
 }

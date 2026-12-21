@@ -22,7 +22,9 @@ use crate::serve::Web;
 use crate::store::Connection;
 
 /// A device is signed out this long after its last use.
-pub const LIFETIME: SignedDuration = SignedDuration::from_hours(24 * 30);
+const LIFETIME: SignedDuration = SignedDuration::from_hours(24 * 30);
+/// The same for a guest, who only comes for a game.
+const GUEST_LIFETIME: SignedDuration = SignedDuration::from_hours(24);
 /// Use is noted at most this often.
 const NOTE_EVERY: SignedDuration = SignedDuration::from_hours(1);
 /// Browsers keep the cookie longer, because the server decides when a device is
@@ -105,6 +107,27 @@ pub async fn identify(
     Ok(next.run(request).await)
 }
 
+/// Whether a device was used recently enough to still be signed in.
+#[diesel::dsl::auto_type]
+pub fn in_use(now: Timestamp) -> _ {
+    let member_since: Timestamp = now - LIFETIME;
+    let guest_since: Timestamp = now - GUEST_LIFETIME;
+    devices::last_used_at.gt(member_since).and(
+        accounts::guest
+            .eq(false)
+            .or(devices::last_used_at.gt(guest_since)),
+    )
+}
+
+/// Notes that these devices are in use now.
+async fn note_use(conn: &mut Connection, used: &[Uuid], now: Timestamp) -> Result<()> {
+    diesel::update(devices::table.filter(devices::id.eq_any(used)))
+        .set(devices::last_used_at.eq(now))
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 /// The device that a request's cookie belongs to, if it is still signed in.
 pub async fn find(
     conn: &mut Connection,
@@ -119,7 +142,7 @@ pub async fn find(
     let found: Option<Found> = devices::table
         .inner_join(accounts::table)
         .filter(devices::code_hash.eq(codes::hash(code)))
-        .filter(devices::last_used_at.gt(now - LIFETIME))
+        .filter(in_use(now))
         .filter(accounts::status.eq("active"))
         .select((
             Account::as_select(),
@@ -134,10 +157,7 @@ pub async fn find(
         return Ok(None);
     };
     if now - last_used >= NOTE_EVERY {
-        diesel::update(devices::table.find(device))
-            .set(devices::last_used_at.eq(now))
-            .execute(conn)
-            .await?;
+        note_use(conn, &[device], now).await?;
     }
     Ok(Some(SignedIn {
         account,
@@ -147,20 +167,28 @@ pub async fn find(
 }
 
 /// Which of these devices are still signed in. Asked again while a connection
-/// stays open, long after its request.
+/// stays open, long after its request, which counts as using them.
 pub async fn still_good(
     conn: &mut Connection,
     asked: &[Uuid],
     now: Timestamp,
 ) -> Result<Vec<Uuid>> {
-    Ok(devices::table
+    let good: Vec<(Uuid, Timestamp)> = devices::table
         .inner_join(accounts::table)
         .filter(devices::id.eq_any(asked))
-        .filter(devices::last_used_at.gt(now - LIFETIME))
+        .filter(in_use(now))
         .filter(accounts::status.eq("active"))
-        .select(devices::id)
+        .select((devices::id, devices::last_used_at))
         .load(conn)
-        .await?)
+        .await?;
+    let long_ago = good
+        .iter()
+        .filter(|(_, last_used)| now - *last_used >= NOTE_EVERY);
+    let long_ago: Vec<Uuid> = long_ago.map(|(id, _)| *id).collect();
+    if !long_ago.is_empty() {
+        note_use(conn, &long_ago, now).await?;
+    }
+    Ok(good.into_iter().map(|(id, _)| id).collect())
 }
 
 /// Signs this browser in, in place of whoever was before. Gives the cookie.
@@ -224,8 +252,9 @@ pub fn signed_out(config: &Config) -> Response {
 /// Where this person is signed in, the latest used first.
 pub async fn list(State(web): State<Web>, person: SignedIn) -> Result<Json<Vec<Device>>> {
     let rows: Vec<(Uuid, String, Timestamp)> = devices::table
+        .inner_join(accounts::table)
         .filter(devices::account_id.eq(person.account.id))
-        .filter(devices::last_used_at.gt(web.clock.now() - LIFETIME))
+        .filter(in_use(web.clock.now()))
         .order((devices::last_used_at.desc(), devices::id.desc()))
         .select((devices::id, devices::name, devices::last_used_at))
         .load(&mut web.db.get().await?)
@@ -273,7 +302,13 @@ pub async fn end_every(conn: &mut Connection, account: Uuid) -> Result<()> {
 }
 
 pub async fn remove_expired(conn: &mut Connection, now: Timestamp) -> Result<()> {
-    diesel::delete(devices::table.filter(devices::last_used_at.le(now - LIFETIME)))
+    let guests = accounts::table.filter(accounts::guest).select(accounts::id);
+    let expired = devices::last_used_at
+        .le(now - LIFETIME)
+        .or(devices::last_used_at
+            .le(now - GUEST_LIFETIME)
+            .and(devices::account_id.eq_any(guests)));
+    diesel::delete(devices::table.filter(expired))
         .execute(conn)
         .await?;
     Ok(())

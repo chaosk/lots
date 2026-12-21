@@ -41,6 +41,8 @@ export class Server {
       if (ready) return;
       await new Promise((later) => setTimeout(later, 100));
     }
+    // Left running, it would answer in place of the next test's server.
+    await this.kill();
     throw new Error("the server didn't start");
   }
 

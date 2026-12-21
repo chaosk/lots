@@ -145,8 +145,9 @@ pub async fn details(
         .load(&mut conn)
         .await?;
     let (devices, last_seen): (i64, Option<Timestamp>) = devices_table::table
+        .inner_join(accounts::table)
         .filter(devices_table::account_id.eq(id))
-        .filter(devices_table::last_used_at.gt(web.clock.now() - devices::LIFETIME))
+        .filter(devices::in_use(web.clock.now()))
         .select((count_star(), max(devices_table::last_used_at)))
         .first(&mut conn)
         .await?;
