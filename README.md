@@ -34,9 +34,9 @@ their characters.
 This is the same game on Hal's phone. Hal knows only their own character, and the others' never
 reach their browser.
 
-Players join by link, on a computer or a phone, and sign in with Discord or email. They keep
-their own notes on the board: who they think is who, and what they were told. Spectators can
-watch.
+Players join by link, on a computer or a phone, and sign in with Discord or email, or play as
+a guest with only a nickname; each server chooses which of these it offers. They keep their own
+notes on the board: who they think is who, and what they were told. Spectators can watch.
 
 ### Talking
 
@@ -84,8 +84,8 @@ In short:
 
 ## Running your own server
 
-See [`SELF-HOSTING.md`](SELF-HOSTING.md). You need Docker, a domain and an email sending service.
-Discord sign-in and voice are optional.
+See [`SELF-HOSTING.md`](SELF-HOSTING.md). You need Docker, a domain, and email, Discord or guests
+for people to get in. Voice is optional.
 
 ## Development
 

@@ -12,22 +12,24 @@ Bodies are JSON. Requests that change something must come from the LOTS address.
 | `POST /api/auth/email` | Send a link, with an optional `return` path. Always answers 202 unless a limit is reached or sending fails |
 | `POST /api/auth/email/look` | Which address the code from a link is for, without using it. The page the link opens shows it |
 | `POST /api/auth/email/confirm` | Use the code from a link. Answers with the person and the `return` path. One that adds an address works only for the account that asked |
-| `POST /api/auth/sign-out` | Sign out this device |
+| `POST /api/auth/guest` | Become a guest with a `displayName` and optional `pronouns`. Answers with the person |
+| `POST /api/auth/sign-out` | Sign out this device. A guest is deleted |
 
-`return` accepts only paths within LOTS. The Discord addresses return 404 when Discord is not set up.
+`return` accepts only paths within LOTS. The addresses for
+Discord, email and guests return 404 where the server doesn't offer them.
 
 ## Own account
 
 | Request | Purpose |
 |---|---|
-| `GET /api/me` | ID, display name, pronouns, admin or not, sign-in methods |
+| `GET /api/me` | ID, display name, pronouns, admin or not, guest or not, sign-in methods |
 | `PATCH /api/me` | Change the display name, and the pronouns if they are sent. Blank ones are removed |
 | `POST /api/me/methods/email` | Send a link to add an address |
 | `GET /auth/discord/link` | Add Discord |
 | `DELETE /api/me/methods/{id}` | Remove a method |
 | `GET /api/me/devices` | List signed-in devices |
 | `DELETE /api/me/devices/{id}`, `DELETE /api/me/devices` | Sign out one device, or all |
-| `DELETE /api/me` | Delete the account, within 10 minutes of signing in |
+| `DELETE /api/me` | Delete the account, within 10 minutes of signing in. A guest can at any time |
 
 ## Admin
 
@@ -40,7 +42,7 @@ Bodies are JSON. Requests that change something must come from the LOTS address.
 | `PATCH /api/admin/accounts/{id}` | Block, restore, or change admin status |
 | `GET`, `PATCH /api/admin/settings` | See, pause or resume sign-ups |
 
-Admins see display name, ID, status, join date, last activity, number of devices and kinds of sign-in
+Admins see display name, ID, status, guest or not, join date, last activity, number of devices and kinds of sign-in
 method, but not email addresses or Discord names.
 
 ## Errors
@@ -66,6 +68,6 @@ identity is theirs.
 ## Settings
 
 Read from environment variables: database address, public address, Discord client ID and secret,
-SMTP address and sender, and trusted proxies. The server refuses to start if a required
-one is missing and names it, without printing secrets. Discord can be left out, which hides its
-button. `LOTS_DISCORD_URL` points at a stand-in for Discord, for tests only.
+SMTP address and sender, whether guests are allowed, and trusted proxies. The server refuses to start if a required
+one is missing and names it, without printing secrets. Email, Discord and guests can each be
+left out, which hides them, but not all three. `LOTS_DISCORD_URL` points at a stand-in for Discord, for tests only.

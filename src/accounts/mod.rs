@@ -17,6 +17,7 @@ mod delete_account;
 pub mod devices;
 mod discord_sign_in;
 mod email_links;
+pub mod guests;
 pub mod limits;
 mod methods;
 pub mod origin;
@@ -29,6 +30,7 @@ pub fn routes() -> Router<Web> {
         .route("/api/auth/email", post(email_links::ask))
         .route("/api/auth/email/confirm", post(email_links::confirm))
         .route("/api/auth/email/look", post(email_links::look))
+        .route("/api/auth/guest", post(guests::start))
         .route("/api/auth/sign-out", post(devices::sign_out))
         .route("/auth/discord", get(discord_sign_in::start))
         .route("/auth/discord/link", get(discord_sign_in::start_linking))

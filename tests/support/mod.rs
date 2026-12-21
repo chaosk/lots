@@ -161,7 +161,7 @@ impl TestApp {
                     .await
                     .unwrap();
                 let web = Web {
-                    mailer: Mailer::Outbox(outbox),
+                    mailer: config.email.is_some().then_some(Mailer::Outbox(outbox)),
                     sessions: Sessions::new(clock.now()),
                     db,
                     clock,

@@ -17,6 +17,9 @@ pub struct Me {
     pub display_name: Option<String>,
     pub pronouns: Option<String>,
     pub admin: bool,
+    /// They only gave a name, and are deleted when they sign out.
+    #[serde(default)]
+    pub guest: bool,
     pub methods: Vec<SignInMethod>,
     /// When their own picture last changed, if they have one.
     #[serde(default)]
@@ -68,6 +71,7 @@ pub struct LinkUsed {
     pub return_page: String,
 }
 
+/// Also what someone gives to play as a guest.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateMe {
@@ -98,6 +102,8 @@ pub struct Member {
     pub display_name: Option<String>,
     pub blocked: bool,
     pub admin: bool,
+    #[serde(default)]
+    pub guest: bool,
     pub joined_at: String,
 }
 
@@ -223,8 +229,8 @@ impl ErrorCode {
             InvalidRequest => "That request isn't valid.",
             TooManyRequests => "Too many requests. Wait a while, then try again.",
             EmailUnavailable => "The email could not be sent. Try again later.",
-            DiscordUnavailable => "Discord can't be reached. Try again later, or use email.",
-            DiscordCancelled => "You cancelled on Discord. Try again, or use email.",
+            DiscordUnavailable => "Discord can't be reached. Try again later.",
+            DiscordCancelled => "You cancelled on Discord. You can try again.",
             DiscordExpired => "That took too long, or was already used. Try Discord again.",
             FileRefused => "This file can't be used. Nothing was saved.",
             LibraryFull => "Your library is full. Delete something first.",

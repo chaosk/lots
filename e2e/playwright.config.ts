@@ -41,6 +41,7 @@ const lots = (address: string, database: string, settings: Record<string, string
     // Empty settings keep .env out of the tests.
     LOTS_DISCORD_CLIENT_ID: "",
     LOTS_DISCORD_CLIENT_SECRET: "",
+    LOTS_GUESTS: "",
     LOTS_LIVEKIT_URL: "",
     LOTS_LIVEKIT_API: "",
     LOTS_LIVEKIT_KEY: "",

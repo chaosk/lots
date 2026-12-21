@@ -51,7 +51,7 @@ pub async fn start_linking(
         devices::find(&mut conn, &headers, &web.config, web.clock.now()).await?
     };
     match person {
-        Some(person) => match person.fresh(web.clock.now()) {
+        Some(person) => match person.may_add_method(web.clock.now()) {
             Ok(()) => begin(&web, &caller, Some(person.account.id), ACCOUNT_PAGE).await,
             Err(problem) => explain(ACCOUNT_PAGE, problem),
         },

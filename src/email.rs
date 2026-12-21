@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use lettre::message::Mailbox;
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 
-use crate::config::Config;
+use crate::config::EmailServer;
 use crate::error::{Error, Result};
 use lots_types::ErrorCode;
 
@@ -47,14 +47,14 @@ impl Outbox {
 }
 
 impl Mailer {
-    pub fn smtp(config: &Config) -> Result<Self> {
+    pub fn smtp(server: &EmailServer) -> Result<Self> {
         // The address can hold a password, so errors name only the setting.
-        let transport = AsyncSmtpTransport::<Tokio1Executor>::from_url(&config.smtp_url)
+        let transport = AsyncSmtpTransport::<Tokio1Executor>::from_url(&server.smtp_url)
             .map_err(|_| Error::Internal("LOTS_SMTP_URL is not usable".into()))?
             .timeout(Some(std::time::Duration::from_secs(10)))
             .build();
-        let from = config
-            .mail_from
+        let from = server
+            .from
             .parse()
             .map_err(|_| Error::Internal("LOTS_MAIL_FROM is not an email address".into()))?;
         Ok(Self::Smtp {

@@ -260,6 +260,7 @@ pub fn Corner() -> impl IntoView {
     let task = Task::new();
     let sign_out = move |_| task.run(api::sign_out(), |()| api::load("/"));
     let named = move || person.with(|me| me.as_ref().is_some_and(|me| me.display_name.is_some()));
+    let guest = move || person.with(|me| me.as_ref().is_some_and(|me| me.guest));
     let admin = move || named() && person.with(|me| me.as_ref().is_some_and(|me| me.admin));
     view! {
         <Show when=move || person.with(Option::is_some)>
@@ -273,9 +274,19 @@ pub fn Corner() -> impl IntoView {
                         {own_name}
                     </a>
                 </Show>
-                <button class="quiet" disabled=move || task.waits() on:click=sign_out>
-                    "Sign out"
-                </button>
+                // A guest is deleted then, which their own page explains first.
+                <Show
+                    when=guest
+                    fallback=move || {
+                        view! {
+                            <button class="quiet" disabled=move || task.waits() on:click=sign_out>
+                                "Sign out"
+                            </button>
+                        }
+                    }
+                >
+                    <a class="button quiet" href="/account#sign-out">"Sign out"</a>
+                </Show>
                 <Trouble task/>
             </nav>
         </Show>
