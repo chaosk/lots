@@ -127,7 +127,7 @@ Spectators and storytellers follow a player from conversation to conversation.
 - **A request gets no answer**: it disappears after 30 seconds, and the person who asked is told that there was no answer.
 - **Two people invite each other at once**: they end up in one chat.
 - **Someone accepts after the chat has ended**: they stay where they are and are told.
-- **Someone loses the connection in a chat**: they return to it if it still exists, otherwise to the main circle.
+- **Someone loses the connection in a chat**: the others see them in the main circle at once. Back within 10 seconds, they return to the chat if it still exists. Otherwise they go back to the main circle, and a night chat they were the player of ends.
 - **Someone has the session open on two devices**: they hear and speak on the one they used last, so that there is no echo.
 - **A nomination starts while someone is being invited or asking to join**: the request ends without an answer.
 - **A nomination is finished or cancelled**: people stay in the main circle and can leave it again. Nobody is sent back to where they were.

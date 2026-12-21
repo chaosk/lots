@@ -7,7 +7,9 @@ use std::collections::BTreeSet;
 
 use lots_core::command::{Command, Refusal, Rejection, Warning};
 use lots_core::session::Around;
-use lots_core::talk::{ANSWER_WITHIN_MS, OUTCOME_SHOWN_MS, Outcome, Room, Sends, Wants};
+use lots_core::talk::{
+    ANSWER_WITHIN_MS, OUTCOME_SHOWN_MS, Outcome, PLACE_KEPT_MS, Room, Sends, Wants,
+};
 use lots_core::view::{Talking, View};
 use proptest::prelude::*;
 use support::{TELLER, Table};
@@ -117,6 +119,26 @@ impl Group {
         if let Some(session) = self.table.session.catch_up(self.table.now) {
             self.table.session = session;
         }
+    }
+}
+
+impl Group {
+    /// Someone loses the connection, now.
+    fn drop_out(&mut self, who: Uuid) -> i64 {
+        self.table.around.away.insert(who, self.table.now);
+        self.table.now
+    }
+
+    /// What happens by itself at this time, if anything.
+    fn make_way(&mut self, at: i64) -> bool {
+        self.table.now = at;
+        let made = self.table.session.make_way(at, &self.table.around);
+        made.map(|session| self.table.session = session).is_some()
+    }
+
+    fn shown_at(&self, who: Uuid, seen_by: Uuid) -> Option<Uuid> {
+        let people = talking(&self.table, seen_by).people;
+        people.iter().find(|one| one.id == who).unwrap().at
     }
 }
 
@@ -814,5 +836,108 @@ fn other_files_bring_their_own_locations() {
     assert!(
         talking.you.at.is_none(),
         "whoever was in one is back in the circle"
+    );
+}
+
+#[test]
+fn whoever_loses_the_connection_in_a_chat_is_shown_in_the_circle_and_can_come_back() {
+    let mut group = group();
+    let (ada, ben, cleo) = (group.ada, group.ben, group.cleo);
+    let chat = group.chat(ada, ben);
+    let left = group.drop_out(ada);
+    assert_eq!(group.shown_at(ada, ben), None);
+    assert_eq!(group.shown_at(ada, TELLER), None);
+    assert_eq!(group.shown_at(ben, cleo), Some(chat));
+    assert_eq!(group.at(ben), Some(chat));
+    // Their own place waits for them.
+    assert_eq!(group.at(ada), Some(chat));
+    assert_eq!(
+        group.table.session.makes_way_at(&group.table.around),
+        Some(left + PLACE_KEPT_MS)
+    );
+    assert!(!group.make_way(left + PLACE_KEPT_MS - 1));
+
+    group.table.around.away.remove(&ada);
+    assert_eq!(group.shown_at(ada, ben), Some(chat));
+    assert_eq!(group.table.session.makes_way_at(&group.table.around), None);
+    assert!(!group.make_way(left + PLACE_KEPT_MS));
+}
+
+#[test]
+fn whoever_stays_away_from_a_chat_goes_back_to_the_circle() {
+    let mut group = group();
+    let (ada, ben, cleo) = (group.ada, group.ben, group.cleo);
+    let chat = group.chat(ada, ben);
+    let left = group.drop_out(ada);
+    assert!(group.make_way(left + PLACE_KEPT_MS));
+    group.table.around.away.remove(&ada);
+    assert_eq!(group.at(ada), None);
+    assert_eq!(group.at(ben), Some(chat));
+    // Seats are kept for longer.
+    assert!(matches!(
+        group.table.session.part_of(ada),
+        Some(lots_core::part::Part::Player { .. })
+    ));
+
+    // A chat whose people have all gone is gone too, and was hidden meanwhile.
+    let left = group.drop_out(ben);
+    assert!(
+        talking(&group.table, cleo)
+            .places
+            .iter()
+            .all(|one| one.id != chat)
+    );
+    assert!(group.make_way(left + PLACE_KEPT_MS));
+    assert!(group.table.session.talks.chats.is_empty());
+}
+
+#[test]
+fn a_location_is_kept_the_same_way() {
+    let mut group = group();
+    let (ada, ben) = (group.ada, group.ben);
+    let mill = group.mill;
+    group.go(ada, Some(mill));
+    let left = group.drop_out(ada);
+    assert_eq!(group.shown_at(ada, ben), None);
+    assert!(
+        talking(&group.table, ben)
+            .places
+            .iter()
+            .any(|one| one.id == mill)
+    );
+    assert!(group.make_way(left + PLACE_KEPT_MS));
+    assert_eq!(group.table.session.talks.places.get(&ada), None);
+}
+
+#[test]
+fn a_night_chat_is_hidden_while_its_player_is_away_and_ends_after() {
+    let mut group = group();
+    let ada = group.ada;
+    group.night();
+    group.night_chat(ada);
+    let left = group.drop_out(ada);
+    assert!(talking(&group.table, TELLER).you.nights.is_empty());
+    assert!(talking(&group.table, group.second).you.nights.is_empty());
+    assert_eq!(talking(&group.table, ada).you.nights.len(), 1);
+    assert!(group.make_way(left + PLACE_KEPT_MS));
+    assert!(group.table.session.talks.nights.is_empty());
+}
+
+#[test]
+fn a_storyteller_who_is_away_is_hidden_from_a_night_chat() {
+    let mut group = group();
+    let ada = group.ada;
+    group.night();
+    group.night_chat(ada);
+    let left = group.drop_out(TELLER);
+    let nights = talking(&group.table, ada).you.nights;
+    assert!(nights[0].tellers.is_empty());
+    assert!(talking(&group.table, group.second).you.nights.is_empty());
+    assert!(group.make_way(left + PLACE_KEPT_MS));
+    assert!(group.table.session.talks.nights.is_empty());
+    // The storyteller keeps the game for longer.
+    assert_eq!(
+        group.table.session.part_of(TELLER),
+        Some(lots_core::part::Part::Storyteller)
     );
 }
