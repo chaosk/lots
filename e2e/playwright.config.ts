@@ -124,6 +124,17 @@ export default defineConfig({
       testMatch: remote,
       timeout: 60_000,
     },
+    // The README's pictures, only when scripts/readme-pictures asks for them.
+    ...(process.env.LOTS_README_PICTURES
+      ? [
+          {
+            name: "readme",
+            testDir: "readme",
+            use: { browserName: "chromium" as const, contextOptions: { reducedMotion: "no-preference" as const } },
+            timeout: 240_000,
+          },
+        ]
+      : []),
   ],
   webServer: [
     { command: "node fake-discord.mjs", url: "http://127.0.0.1:4199", reuseExistingServer: false },

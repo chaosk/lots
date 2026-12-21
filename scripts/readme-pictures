@@ -1,0 +1,11 @@
+#!/bin/sh
+# Takes the README's pictures again, from a game with the example pack, into
+# docs/pictures. Needs what scripts/check needs, and ImageMagick and ffmpeg.
+set -eu
+cd "$(dirname "$0")/.."
+docker compose up -d --wait
+cargo leptos build
+cd e2e
+npm ci --no-audit --no-fund
+npx playwright install chromium
+LOTS_README_PICTURES=1 npx playwright test --project=readme --workers=1 "$@"
