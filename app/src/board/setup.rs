@@ -12,7 +12,6 @@ use wasm_bindgen::JsCast;
 use super::art::{Icon, Small};
 use super::desk::{Desk, Draft, Picking};
 use super::faces::Printed;
-use super::pairs::PairsAmong;
 
 #[component]
 pub fn Setup() -> impl IntoView {
@@ -180,7 +179,6 @@ pub fn Setup() -> impl IntoView {
                 }}
             </p>
         </Show>
-        <PairsAmong characters=chosen/>
     }
 }
 

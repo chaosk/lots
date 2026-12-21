@@ -17,7 +17,6 @@ use super::desk::{Desk, find};
 use super::fields::{Choose, options};
 use super::motion::linger;
 use super::night::Wake;
-use super::pairs::PairsWith;
 use super::voice::InviteFrom;
 use crate::pages::typed;
 
@@ -84,7 +83,6 @@ pub fn Popover(
 pub fn follow_offers(desk: Desk) {
     let own = desk.own_seat();
     let written = super::chat::written_to(desk);
-    let here = desk.part(super::desk::in_play);
     Effect::new(move |_| {
         let board = desk.board();
         let ended = board.phase == lots_types::sessions::game::Phase::Ended;
@@ -97,9 +95,6 @@ pub fn follow_offers(desk: Desk) {
                 || (desk.sees_all() && super::night::has_window(desk, id))
                 || written.with(|written| written.contains(&id))
                 || super::voice::may_ask(desk, id)
-                || seat.character.as_ref().is_some_and(|character| {
-                    here.with(|here| super::pairs::has_pairs(desk, character, here))
-                })
         });
         desk.offering.set(offering.map(|seat| seat.id).collect());
     });
@@ -125,7 +120,6 @@ pub fn Sheet() -> impl IntoView {
 #[component]
 fn About(id: Uuid, open: Signal<bool>) -> impl IntoView {
     let desk: Desk = expect_context();
-    let seat = desk.seat(id);
     // While it goes away, it keeps what it showed.
     let nominates = Memo::new(move |was: Option<&bool>| {
         if open.get() {
@@ -161,7 +155,6 @@ fn About(id: Uuid, open: Signal<bool>) -> impl IntoView {
             tabindex="-1"
             node_ref=element
         >
-            <PairsWith character=Signal::derive(move || seat.get()?.character)/>
             <Show when=move || nominates.get()>
                 <p class="unseen" role="status">"Select whom they nominate"</p>
             </Show>

@@ -8,7 +8,6 @@ use lots_types::sessions::game::PACE_MS;
 use super::desk::Desk;
 use super::fields::Check;
 use super::files::FilesPanel;
-use super::pairs::GamePairs;
 use crate::api;
 use crate::pages::{Task, Trouble};
 
@@ -103,7 +102,6 @@ pub fn Rules() -> impl IntoView {
         <p>{format!("Played with the rules pack {}.", by(&content.pack))}</p>
         <FilesPanel/>
         {listed("Extra rules", &content.extra_rules)}
-        <GamePairs/>
         {listed("Not supported yet", &content.unsupported)}
     }
     .into_any()
