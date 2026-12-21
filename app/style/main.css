@@ -1299,7 +1299,6 @@ body:has(.board.revealing) { --ground: #0a0e1c; --card: #151b31; --line: #39426a
 /* A spectator may have nothing to read or do there. */
 .popover:not(.cause):not(:has(> :not(fieldset), > fieldset > *)) { display: none; }
 .popover h2 { margin: 0; font-size: 1.1rem; }
-.popover .pair-notes h2 { font-size: 0.95rem; }
 .popover p { margin: 0 0 0.4rem; color: var(--text); font-size: 0.92rem; line-height: 1.35; }
 .popover p.note { color: var(--soft); font-size: 0.82rem; }
 .popover p.note:empty { display: none; }
@@ -1310,7 +1309,6 @@ body:has(.board.revealing) { --ground: #0a0e1c; --card: #151b31; --line: #39426a
 button.one-line { padding-inline: 0.4rem; white-space: nowrap; }
 .popover .switch, .stacked .switch { margin: 0; }
 .stacked { margin-bottom: 1.25rem; }
-.popover .pair-notes { max-height: 7rem; overflow-y: auto; margin-bottom: 0.4rem; font-size: 0.85rem; }
 .popover.going, .going { animation: go 0.18s ease-in forwards; pointer-events: none; }
 @keyframes open { from { opacity: 0; scale: 0.92; } }
 @keyframes go { to { opacity: 0; scale: 0.94; } }

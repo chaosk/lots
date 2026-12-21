@@ -27,37 +27,29 @@ test("the characters sheet ends with the script's pair rules", async ({ page, ad
   expect(await sheet.innerText()).toBe(before);
 });
 
-test("the storyteller is told about a pair that is chosen, and in play", async ({ page, address }) => {
+test("pair rules are on the characters sheet and nowhere else", async ({ page, address }) => {
   await sessionFor(page, address);
-  const side = page.getByRole("complementary");
+  // Not while choosing characters, even with both of a pair chosen.
   await showTab(page, "Characters");
-  await page.getByRole("button", { name: "Gull Feeder", exact: true }).click();
-  await expect(page.getByText("1 of 8 characters chosen")).toBeVisible();
-  await expect(side.getByText(RULE)).toHaveCount(0);
-  await page.getByRole("button", { name: "Mapmaker", exact: true }).click();
-  await expect(side.getByText(RULE)).toBeVisible();
   for (const character of ["Gull Feeder", "Mapmaker"]) {
     await page.getByRole("button", { name: character, exact: true }).click();
   }
-  await expect(side.getByText(RULE)).toHaveCount(0);
+  await expect(page.getByText("2 of 8 characters chosen")).toBeVisible();
+  await expect(page.getByText(RULE)).toHaveCount(0);
+  await expect(page.getByText(NAMES)).toHaveCount(0);
+  for (const character of ["Gull Feeder", "Mapmaker"]) {
+    await page.getByRole("button", { name: character, exact: true }).click();
+  }
 
+  // Nor in the game's details, or beside a seat, whoever is in play.
   await deal(page);
   await showTab(page, "Game");
-  const rule = side.getByRole("listitem").filter({ hasText: NAMES });
-  await expect(rule).toContainText("In play");
-  const other = side.getByRole("listitem").filter({ hasText: "Smuggler and Understudy" });
-  await expect(other).toBeVisible();
-  await expect(other).not.toContainText("In play");
-
-  const holder = (character: string) => page.locator(`[data-seat][aria-label$=", ${character}"]`);
-  const nameOf = async (token: Locator) => (await token.getAttribute("aria-label"))!.split(", ")[0];
-  // A seat's popover says it too.
-  const about = page.locator(".popover");
-  await holder("Mapmaker").click();
-  await expect(about.getByText(RULE)).toBeVisible();
-  await holder("Cook").click();
-  await expect(page.getByRole("region", { name: await nameOf(holder("Cook")), exact: true })).toBeVisible();
-  await expect(about.getByText(RULE)).toHaveCount(0);
+  await expect(page.getByText(NAMES)).toHaveCount(0);
+  const holder = page.locator('[data-seat][aria-label$=", Mapmaker"]');
+  const name = (await holder.getAttribute("aria-label"))!.split(", ")[0];
+  await holder.click();
+  await expect(page.getByRole("region", { name, exact: true })).toBeVisible();
+  await expect(page.locator(".popover").getByText(RULE)).toHaveCount(0);
 });
 
 test("the library shows all the pair rules a pack has", async ({ page, address }) => {
