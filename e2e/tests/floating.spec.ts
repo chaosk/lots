@@ -1,5 +1,6 @@
 // Trays beside the circle can be dragged out, moved, resized and put back, and
 // the browser remembers where.
+import type { Locator } from "@playwright/test";
 import { deal, EIGHT, popover, seat, sessionFor, sitDown, startNight } from "./board";
 import { expect, expectAccessible, test } from "./support";
 
@@ -22,6 +23,8 @@ test("a tray is dragged out, moved, resized, remembered, and put back", async ({
   await expect(page.getByRole("group", { name: "This game" }).getByRole("button", { name: /^Text/ })).toHaveCount(0);
   const moved = (await window.boundingBox())!;
   expect(moved.x).toBeGreaterThan(from.x + 300);
+  // Taken out shut, it still has room to write in.
+  await fits(window);
 
   // Its corner makes it larger.
   const corner = (await window.locator(".resize").boundingBox())!;
@@ -45,6 +48,14 @@ test("a tray is dragged out, moved, resized, remembered, and put back", async ({
   const again = (await window.boundingBox())!;
   expect(Math.abs(again.x - larger.x)).toBeLessThan(2);
   expect(Math.abs(again.width - larger.width)).toBeLessThan(2);
+
+  // However small it is made.
+  const end = (await window.locator(".resize").boundingBox())!;
+  await page.mouse.move(end.x + 5, end.y + 5);
+  await page.mouse.down();
+  await page.mouse.move(end.x - 600, end.y - 600, { steps: 8 });
+  await page.mouse.up();
+  await fits(window);
 
   await window.getByRole("button", { name: "Put Text back" }).click();
   await expect(window).toHaveCount(0);
@@ -115,3 +126,14 @@ test("a bluff is chosen from a tray that was dragged out", async ({ page, addres
   await picker.getByRole("button", { name: "Signaller" }).click();
   await expect(window.getByRole("listitem")).toHaveText(["Signaller"]);
 });
+
+/** The line to write in and its button are both whole, inside the window. */
+async function fits(window: Locator) {
+  const box = (await window.boundingBox())!;
+  const field = (await window.getByRole("textbox", { name: "Message" }).boundingBox())!;
+  const send = (await window.getByRole("button", { name: "Send" }).boundingBox())!;
+  expect(field.width).toBeGreaterThan(80);
+  expect(send.x).toBeGreaterThan(field.x + field.width);
+  expect(send.x + send.width).toBeLessThanOrEqual(box.x + box.width);
+  expect(send.y + send.height).toBeLessThanOrEqual(box.y + box.height);
+}
