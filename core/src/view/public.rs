@@ -107,6 +107,9 @@ pub struct Onlooker {
 pub struct Teller {
     pub id: Uuid,
     pub name: String,
+    /// If they gave any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pronouns: Option<String>,
     /// Whether they aren't connected.
     pub away: bool,
 }
@@ -263,6 +266,7 @@ impl Session {
                 Some(Teller {
                     id: *id,
                     name: around.names.get(id)?.clone(),
+                    pronouns: around.pronouns.get(id).cloned(),
                     away: around.away.contains_key(id),
                 })
             })

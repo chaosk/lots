@@ -7,7 +7,7 @@ use lots_core::command::{Command, Rejection, Warning};
 use lots_core::part::Part;
 use lots_core::session::{BRIEFLY_MS, SEAT_KEPT_MS};
 use lots_core::view::Sitter;
-use support::{Table, custom};
+use support::{TELLER, Table, custom};
 use uuid::Uuid;
 
 fn sitter(table: &Table, seat: Uuid, seen_by: Uuid) -> Sitter {
@@ -42,6 +42,29 @@ fn a_spectator_sits_down_and_gives_the_seat_their_name() {
         table.rejected_as(finch, Command::Sit { seat: nowhere }),
         Rejection::NoSuchSeat
     );
+}
+
+#[test]
+fn everyone_sees_storytellers_pronouns_as_they_see_players() {
+    let mut table = Table::seated(5);
+    table.around.names.insert(TELLER, "Morgan".into());
+    let ada = table.join_at(1, "P1");
+    let wren = table.join(2, "Wren");
+    for (who, pronouns) in [(TELLER, "she/her"), (ada, "they/them")] {
+        table.around.pronouns.insert(who, pronouns.into());
+    }
+    for seen_by in [ada, wren] {
+        let public = table.public(seen_by);
+        let teller = public.storytellers.iter().find(|one| one.id == TELLER);
+        assert_eq!(teller.unwrap().pronouns.as_deref(), Some("she/her"));
+        let seat = public.seats.iter().find(|one| one.name == "P1").unwrap();
+        assert_eq!(seat.pronouns.as_deref(), Some("they/them"));
+    }
+    let board = table.board();
+    assert_eq!(board.storytellers[0].pronouns.as_deref(), Some("she/her"));
+    // Without any, there are none to show.
+    table.around.pronouns.remove(&TELLER);
+    assert_eq!(table.public(wren).storytellers[0].pronouns, None);
 }
 
 #[test]

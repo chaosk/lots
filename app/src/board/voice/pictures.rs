@@ -146,7 +146,11 @@ pub fn TellerPlateMarks(teller: Uuid) -> impl IntoView {
 
 /// The same for a storyteller, whose token has eyes in the dark.
 #[component]
-pub fn TellerCamera(teller: Uuid) -> impl IntoView {
+pub fn TellerCamera(
+    teller: Uuid,
+    /// Who they are, in words: the picture stands for them.
+    label: Signal<String>,
+) -> impl IntoView {
     let desk: Desk = expect_context();
     let voice = desk.voice;
     let who = Memo::new(move |_| Some(teller));
@@ -156,7 +160,13 @@ pub fn TellerCamera(teller: Uuid) -> impl IntoView {
     let pictures = has_pictures(desk);
     view! {
         <span class="glow" class:square=move || pictures.get() class:speaking=move || speaks.get() style:--loud=move || loud.get() aria-hidden="true"></span>
-        <span class="teller-disc" class:square=move || pictures.get() class:speaking=move || speaks.get()>
+        <span
+            class="teller-disc"
+            class:square=move || pictures.get()
+            class:speaking=move || speaks.get()
+            role="img"
+            aria-label=move || label.get()
+        >
             {move || match shown.get() {
                 Shown::Own if pictures.get() => view! { <OwnPicture/> }.into_any(),
                 Shown::Theirs(who) if pictures.get() => view! { <Theirs who/> }.into_any(),

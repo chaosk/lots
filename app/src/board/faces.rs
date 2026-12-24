@@ -183,7 +183,7 @@ pub fn Tellers() -> impl IntoView {
     let each = move || {
         let names = tellers.get().into_iter();
         names
-            .map(|teller| (teller.id, teller.name))
+            .map(|teller| (teller.id, teller.name, teller.pronouns))
             .collect::<Vec<_>>()
     };
     let away = move |id: Uuid| tellers.with(|all| all.iter().any(|one| one.id == id && one.away));
@@ -197,12 +197,13 @@ pub fn Tellers() -> impl IntoView {
                 aria-label="Storytellers"
                 style:--token=move || format!("{:.1}px", desk.teller_size())
             >
-                <For each=each key=Clone::clone let:((id, name))>
+                <For each=each key=Clone::clone let:((id, name, pronouns))>
                     <li class:apart=move || apart.with(|apart| apart.contains(&id))>
-                        <TellerCamera teller=id/>
+                        <TellerCamera teller=id label=Signal::derive(move || describe_teller(desk, id))/>
                         <Holding teller=id/>
                         <span class="player" class:away=move || away(id)>
                             <span>{name.clone()}</span>
+                            {pronouns.map(|theirs| view! { <small>{theirs}</small> })}
                             <TellerPlateMarks teller=id/>
                         </span>
                         <Show when=move || away(id)>
@@ -513,6 +514,25 @@ fn describe(desk: Desk, id: Uuid) -> String {
     said.extend(night::standing(desk, id).map(|standing| standing.words().into()));
     if !seat.reminders.is_empty() {
         said.push(format!("reminder tokens: {}", says_of(seat)));
+    }
+    said.join(", ")
+}
+
+/// A storyteller in words, for people who don't see them. What they hold and a
+/// hand up say themselves.
+fn describe_teller(desk: Desk, id: Uuid) -> String {
+    let board = desk.board();
+    let Some(teller) = board.storytellers.iter().find(|one| one.id == id) else {
+        return String::new();
+    };
+    let mut said = vec![teller.name.clone()];
+    said.extend(teller.pronouns.clone());
+    said.push("storyteller".into());
+    if desk.own_hand() == Some(id) {
+        said.push("you".into());
+    }
+    if teller.away {
+        said.push(DISCONNECTED.to_lowercase());
     }
     said.join(", ")
 }
