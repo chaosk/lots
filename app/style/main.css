@@ -216,6 +216,64 @@ h4 code { margin-left: 0.25rem; color: var(--soft); font-size: 0.78rem; font-wei
 .create button { margin: 0; }
 @media (max-width: 30rem) { .create { grid-template-columns: minmax(0, 1fr); } }
 .code { letter-spacing: 0.04em; }
+
+/* The front page: the town square, with night for whoever tells the story and day for whoever plays. */
+body:has(.home) { background: radial-gradient(70rem 32rem at 15% -8%, light-dark(#e8eeea, #1c302e), transparent 70%) no-repeat, var(--ground); }
+main:has(> .home) { padding-top: 0; }
+.home { --face: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace; width: 100%; max-width: 72rem; margin: 0 auto; }
+.home h1, .home h2 { font-family: var(--face); font-weight: 600; letter-spacing: -0.005em; }
+.home .hero { display: flex; align-items: center; gap: clamp(1rem, 3vw, 2rem); margin: clamp(0.5rem, 3vh, 2rem) 0 clamp(1.5rem, 4vh, 2.5rem); }
+.home .hero h1 { margin: 0; font-size: clamp(2.1rem, 3.2vw + 1rem, 3.5rem); line-height: 1.05; }
+.home .hero p { margin: 0.45rem 0 0; font-size: clamp(1.05rem, 0.5vw + 0.9rem, 1.25rem); }
+.home .loader { --size: clamp(4.5rem, 7vw, 6.5rem); --dot: calc(var(--size) * 0.16); flex: none; }
+.home .loader .dot { animation-duration: 4s; animation-delay: calc(var(--at) * 0.5s); }
+.home .doors { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(25rem, 100%), 1fr)); gap: 1.25rem; }
+.home .door { position: relative; isolation: isolate; overflow: hidden; container-type: inline-size; padding: clamp(1.5rem, 3vw, 2.25rem); border-radius: 1.25rem; overflow-wrap: anywhere; }
+.home .door h2 { margin: 0 0 0.3rem; padding-right: 3.5rem; font-size: clamp(1.5rem, 1vw + 1.1rem, 1.9rem); line-height: 1.15; }
+.home .door > p:not(.note) { max-width: 30rem; margin: 0 0 1.5rem; }
+@container (max-width: 30rem) { .home .door > p:not(.note) { padding-right: 3.25rem; } }
+.home .door .note { margin: 0; }
+/* The moon and the sun, in the corner of each. */
+.home .door::after { content: ""; position: absolute; z-index: -1; top: clamp(1.4rem, 3vw, 2.1rem); right: clamp(1.4rem, 3vw, 2.1rem); width: 2.6rem; height: 2.6rem; border-radius: 50%; pointer-events: none; }
+.home .door.tell { --ground: #0d1324; --card: #161f38; --line: #3a4670; --text: #eef1fa; --soft: #b6bfdc; --accent: #5eead4; --on-accent: #0b2422; --trouble: #fda29b; color-scheme: dark; background: radial-gradient(90% 120% at 100% 0%, #2d3a6b, transparent 62%), linear-gradient(165deg, #1b2547, #0c1122 80%); border: 1px solid #2a3560; color: var(--text); box-shadow: 0 1.5rem 3rem -1.75rem rgb(6 10 28 / 0.75); }
+.home .door.tell::before { content: ""; position: absolute; z-index: -1; inset: 0; --star: rgb(255 255 255 / 0.75); background-image: radial-gradient(1.2px 1.2px at 12% 18%, var(--star), transparent), radial-gradient(1px 1px at 31% 64%, var(--star), transparent), radial-gradient(1.6px 1.6px at 47% 29%, var(--star), transparent), radial-gradient(1px 1px at 58% 83%, var(--star), transparent), radial-gradient(1.3px 1.3px at 69% 46%, var(--star), transparent), radial-gradient(1px 1px at 83% 12%, var(--star), transparent), radial-gradient(1.5px 1.5px at 91% 71%, var(--star), transparent), radial-gradient(1px 1px at 22% 89%, var(--star), transparent), radial-gradient(1.1px 1.1px at 5% 52%, var(--star), transparent); background-size: 17rem 13rem; opacity: 0.8; pointer-events: none; }
+.home .door.tell::after { box-shadow: inset -0.75rem 0.4rem 0 0 #f1e6c2; filter: drop-shadow(0 0 0.6rem rgb(241 230 194 / 0.35)); }
+.home .door.join { --card: light-dark(#eef2ef, #1f302e); background: radial-gradient(90% 120% at 100% 0%, light-dark(#f7ecd0, #33392a), transparent 62%), var(--card); border: 1px solid var(--line); box-shadow: 0 1.5rem 3rem -2rem rgb(20 40 36 / 0.35); }
+.home .door.join::after { background: radial-gradient(circle, #f7d27a 0 58%, #eeb94f 60%); box-shadow: 0 0 0 0.45rem rgb(240 190 80 / 0.2), 0 0 0 0.95rem rgb(240 190 80 / 0.09); }
+/* A code is read aloud and typed in, so its letters are plain to tell apart. */
+.home .create { max-width: none; margin-bottom: 0.75rem; gap: 0.6rem; }
+.home .create label { color: var(--soft); font-size: 0.8rem; letter-spacing: 0.08em; text-transform: uppercase; }
+.home .create input { min-height: 3.5rem; padding: 0.55rem 1rem; border-color: var(--line); border-radius: 0.8rem; background: color-mix(in srgb, var(--ground) 75%, transparent); font-family: var(--mono); font-size: 1.45rem; font-weight: 600; letter-spacing: 0.1em; transition: border-color 0.15s, box-shadow 0.15s; }
+.home .create input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
+.home .create button { min-height: 3.5rem; padding-inline: 1.5rem; border-radius: 0.8rem; font-size: 1.05rem; transition: filter 0.15s, transform 0.15s; }
+.home .create button:not(:disabled):hover { filter: brightness(1.08); transform: translateY(-1px); }
+@container (max-width: 24rem) { .home .create { grid-template-columns: minmax(0, 1fr); } }
+/* Sessions, each on a card of its own. */
+.home .sessions { margin-top: clamp(2rem, 5vh, 3rem); }
+.home .sessions > h2 { margin: 0 0 1rem; font-size: clamp(1.5rem, 1vw + 1.1rem, 1.9rem); }
+.home .empty { display: grid; place-items: center; min-height: 7rem; margin: 0 0 1rem; padding: 1.5rem; border: 1px dashed var(--line); border-radius: 1rem; text-align: center; }
+.home .tickets { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(19rem, 100%), 1fr)); gap: 1rem; margin: 0 0 1.25rem; padding: 0; list-style: none; }
+.home .tickets:empty { display: none; }
+.home .ticket { display: grid; align-content: start; gap: 0.2rem; min-width: 0; padding: 1.2rem 1.25rem 1.25rem; background: var(--card); border: 1px solid var(--line); border-radius: 1rem; overflow-wrap: anywhere; transition: border-color 0.2s, box-shadow 0.2s, translate 0.2s; }
+.home .ticket:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); box-shadow: 0 0.9rem 2rem -1.25rem rgb(0 0 0 / 0.4); translate: 0 -2px; }
+.home .ticket .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem 0.75rem; margin-bottom: 0.35rem; }
+.home .ticket .code { font-family: var(--mono); font-size: 1.3rem; letter-spacing: 0.06em; }
+.home .ticket .script { color: var(--text); font-family: var(--face); font-size: 1.15rem; font-weight: 600; line-height: 1.3; }
+.home .ticket .note { font-size: 0.88rem; }
+.home .until { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--warn); font-size: 0.88rem; font-weight: 600; }
+.home .until.open { color: var(--accent); }
+.home .until.open::before { content: ""; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 25%, transparent); }
+.home .ticket .actions { margin-top: 0.9rem; }
+.home .ticket .actions > :first-child { flex: 1; }
+.home .ticket .actions .button, .home .ticket .actions button { min-height: 2.5rem; }
+.home .phase { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.2rem 0.65rem; border-radius: 999px; font-size: 0.78rem; font-weight: 700; line-height: 1.4; white-space: nowrap; }
+.home .phase svg { width: 0.9rem; height: 0.9rem; fill: currentColor; }
+.home .phase .rays { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.home .phase.night { background: #1b2447; color: #e2e7ff; }
+.home .phase.day { background: light-dark(#f5e1ad, #4b3c16); color: light-dark(#5a3c00, #f8dc9a); }
+.home .phase.setup { background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent); }
+.home .phase.ended { background: color-mix(in srgb, var(--soft) 16%, transparent); color: var(--soft); }
+@media (prefers-reduced-motion: reduce) { .home .ticket, .home .create :is(input, button) { transition: none; } .home .ticket:hover, .home .create button:not(:disabled):hover { translate: none; transform: none; } }
 /* Covered until someone points at it. As wide as any code of that length. */
 .secret { min-height: 2.25rem; min-width: 9rem; margin: 0; padding: 0.1rem 0.7rem; background: var(--ground); border: 1px dashed var(--line); color: var(--text); font-weight: 700; letter-spacing: 0.04em; }
 .secret:not(.shown) { color: var(--soft); }
