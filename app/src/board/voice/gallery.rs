@@ -214,7 +214,16 @@ fn on_something(event: &leptos::ev::MouseEvent) -> bool {
 #[component]
 fn Tile(voice: Voice, who: Uuid, name: String, seat: Option<Uuid>) -> impl IntoView {
     let desk: Desk = expect_context();
-    let pronouns = desk.part(move |board| board.pronouns.get(&seat?).cloned());
+    // Players' are by their seat; storytellers have none, and bring their own.
+    let pronouns = desk.part(move |board| match seat {
+        Some(seat) => board.pronouns.get(&seat).cloned(),
+        None => board
+            .storytellers
+            .iter()
+            .find(|one| one.id == who)?
+            .pronouns
+            .clone(),
+    });
     let named = move || match pronouns.get() {
         Some(pronouns) => format!("{name} ({pronouns})"),
         None => name.clone(),
