@@ -24,8 +24,9 @@ test.describe("on a server for guests only", () => {
     await expect(page.getByLabel("The name other players see")).toHaveValue("Robin");
     await expect(page.getByLabel("Pronouns")).toHaveValue("they/them");
     for (const name of ["Ways to sign in", "Signed-in devices", "Delete account"]) {
-      await expect(page.getByRole("heading", { name })).toHaveCount(0);
+      await expect(page.getByRole("tab", { name })).toHaveCount(0);
     }
+    await page.getByRole("tab", { name: "Sign out" }).click();
     await expect(page.getByRole("button", { name: "Sign out and delete" })).toBeEnabled();
     await expectAccessible(page);
 
@@ -33,6 +34,7 @@ test.describe("on a server for guests only", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Hello, Robin" })).toBeVisible();
     await page.getByRole("link", { name: "Sign out" }).click();
+    await expect(page.getByRole("tab", { name: "Sign out" })).toHaveAttribute("aria-selected", "true");
     await page.getByRole("button", { name: "Sign out and delete" }).click();
     await expect(page.getByRole("heading", { name: "What should we call you?" })).toBeVisible();
     await expect(page.getByLabel("Nickname")).toHaveValue("");

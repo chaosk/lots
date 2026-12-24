@@ -427,6 +427,21 @@ pub fn take_code() -> Option<String> {
     None
 }
 
+/// Puts `part` after `#` in the address bar, in place of what was there, so
+/// that opening the address again opens that part of the page.
+pub fn mark_part(part: &str) {
+    #[cfg(feature = "hydrate")]
+    {
+        let window = leptos::prelude::window();
+        if let (Ok(path), Ok(history)) = (window.location().pathname(), window.history()) {
+            let marked = format!("{path}#{part}");
+            let _ = history.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&marked));
+        }
+    }
+    #[cfg(not(feature = "hydrate"))]
+    let _ = part;
+}
+
 /// A time from the server as an hour and minute.
 pub fn time_of_day(time: &str) -> String {
     #[cfg(feature = "hydrate")]

@@ -41,26 +41,30 @@ pub fn AddressLink() -> impl IntoView {
                     }
                 }
             >
-                <UseLink button="Add address" names="This adds">
+                <UseLink button="Add address" names="This adds" then=SIGN_IN_TAB>
                     "This lets you sign in to the account called " <strong>{name}</strong>
                     " with it."
                 </UseLink>
                 <p>
-                    <a href="/account">"Back to your account"</a>
+                    <a href=SIGN_IN_TAB>"Back to your account"</a>
                 </p>
             </Show>
         </section>
     }
 }
 
+/// Where an added address shows: among the ways to sign in on the account page.
+const SIGN_IN_TAB: &str = "/account#sign-in";
+
 /// Reads the code from the address, and uses it on a click. Then the page that
-/// they asked for the link on is next.
+/// they asked for the link on is next, or `then`.
 #[component]
 fn UseLink(
     button: &'static str,
     /// What comes before the address it is for.
     names: &'static str,
     #[prop(optional)] children: Option<ChildrenFn>,
+    #[prop(optional)] then: Option<&'static str>,
 ) -> impl IntoView {
     let task = Task::new();
     let code = RwSignal::new(None::<String>);
@@ -78,8 +82,8 @@ fn UseLink(
     });
     let confirm = move |_| {
         if let Some(code) = code.get_untracked() {
-            task.run(api::confirm_link(code), |used| {
-                api::load(&used.return_page);
+            task.run(api::confirm_link(code), move |used| {
+                api::load(then.unwrap_or(&used.return_page));
             });
         }
     };

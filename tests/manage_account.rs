@@ -47,7 +47,7 @@ async fn discord_added_to_an_email_account_opens_the_same_account() {
     let app = TestApp::start_with(&discord.settings()).await;
     let (browser, id) = app.member("Ada", "ada@example.com").await;
     let back = discord.visit(&browser, "/auth/discord/link", ADA).await;
-    assert_eq!(sent_to(&back), "/account");
+    assert_eq!(sent_to(&back), "/account#sign-in");
     let kinds: Vec<_> = browser.me().await.methods.iter().map(|m| m.kind).collect();
     assert_eq!(kinds, [MethodKind::Email, MethodKind::Discord]);
 
@@ -56,7 +56,7 @@ async fn discord_added_to_an_email_account_opens_the_same_account() {
     assert_eq!(phone.me().await.id, id);
     // Adding it again changes nothing.
     let back = discord.visit(&browser, "/auth/discord/link", ADA).await;
-    assert_eq!(sent_to(&back), "/account");
+    assert_eq!(sent_to(&back), "/account#sign-in");
     assert_eq!(browser.me().await.methods.len(), 2);
 }
 
@@ -77,7 +77,7 @@ async fn a_method_of_another_account_is_refused_and_nothing_changes() {
         error(bo.confirm(&code).await).await,
     );
     let back = discord.visit(&bo, "/auth/discord/link", ADA).await;
-    assert_eq!(sent_to(&back), "/account?problem=method_in_use");
+    assert_eq!(sent_to(&back), "/account?problem=method_in_use#sign-in");
 
     assert_eq!(bo.me().await.methods.len(), 1);
     assert_eq!(ada.me().await.methods.len(), 2);
@@ -222,7 +222,10 @@ async fn changing_how_to_sign_in_needs_a_recent_sign_in() {
     stale(error(ada.delete(&format!("/api/me/methods/{first}")).await).await);
     // It doesn't go to Discord at all.
     let back = ada.get("/auth/discord/link").await;
-    assert_eq!(sent_to(&back), "/account?problem=fresh_sign_in_needed");
+    assert_eq!(
+        sent_to(&back),
+        "/account?problem=fresh_sign_in_needed#sign-in"
+    );
     assert_eq!(ada.me().await.methods.len(), 2);
 }
 

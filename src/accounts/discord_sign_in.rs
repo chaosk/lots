@@ -24,7 +24,8 @@ const LIFETIME: SignedDuration = SignedDuration::from_mins(10);
 const PER_CALLER: i32 = 60;
 /// Holds the attempt's code, so it can only finish in the browser it started in.
 const COOKIE: &str = "discord";
-const ACCOUNT_PAGE: &str = "/account";
+/// Where adding Discord ends: the account page, open on the ways to sign in.
+const ACCOUNT_PAGE: &str = "/account#sign-in";
 
 #[derive(Deserialize)]
 pub struct Start {
@@ -185,8 +186,10 @@ fn explain(page: &str, problem: Error) -> Result<Response> {
     }
     let name = serde_json::to_value(code).unwrap_or_default();
     let name = name.as_str().unwrap_or_default();
-    let mark = if page.contains('?') { '&' } else { '?' };
-    Ok(Redirect::to(&format!("{page}{mark}problem={name}")).into_response())
+    // Before any part that names where on the page, which the browser keeps.
+    let (path, part) = page.find('#').map_or((page, ""), |at| page.split_at(at));
+    let mark = if path.contains('?') { '&' } else { '?' };
+    Ok(Redirect::to(&format!("{path}{mark}problem={name}{part}")).into_response())
 }
 
 /// A page of ours to return to, or the front page. Anything unusual in the

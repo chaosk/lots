@@ -64,8 +64,9 @@ test("a blocked member with a page open loses it, until restored", async ({ page
   const member = await browser.newPage();
   await signIn(member, address);
   await chooseName(member, name);
-  await member.goto("/account");
+  await member.goto("/account#devices");
   await expect(member.getByText("This device")).toBeVisible();
+  await member.getByRole("tab", { name: "Profile" }).click();
 
   await openAdminPage(page);
   await openMember(page, name);
@@ -107,6 +108,7 @@ test("the last admin stays an admin", async ({ page }) => {
   await expect(page.getByText("Make someone else an admin first.")).toBeVisible();
 
   await page.getByRole("navigation", { name: "Account" }).getByRole("link", { name: "Alex" }).click();
+  await page.getByRole("tab", { name: "Delete account" }).click();
   await page.getByText("What deleting does").click();
   await page.getByRole("button", { name: "Delete my account for good" }).click();
   await expect(page.getByText("Make someone else an admin first.")).toBeVisible();

@@ -6,6 +6,7 @@ test("a second method opens the same account, and either can go", async ({ page,
   await signInWithDiscord(page, discordId());
   await page.getByLabel("Display name").fill("Robin");
   await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("tab", { name: "Ways to sign in" }).click();
   await expect(page.getByText("Your only way in")).toBeVisible();
 
   await page.getByLabel("Add an email address").fill(address);
@@ -14,6 +15,9 @@ test("a second method opens the same account, and either can go", async ({ page,
   await page.goto(await linkSentTo(address));
   await expect(page).toHaveURL("/account/email");
   await page.getByRole("button", { name: "Add address" }).click();
+  // Back among the ways to sign in, where the new one is.
+  await expect(page).toHaveURL("/account#sign-in");
+  await expect(page.getByRole("tab", { name: "Ways to sign in" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("button", { name: `Remove ${address}` })).toBeVisible();
 
   const other = await browser.newPage();
@@ -38,6 +42,7 @@ test("Discord that belongs to someone else is refused", async ({ page, address, 
   await signIn(page, address);
   await chooseName(page, "Robin");
   await page.getByRole("link", { name: "Robin" }).click();
+  await page.getByRole("tab", { name: "Ways to sign in" }).click();
   await page.getByRole("link", { name: "Add Discord" }).click();
   await page.getByLabel("Discord ID").fill(id);
   await page.getByRole("button", { name: "Authorize" }).click();
@@ -48,7 +53,7 @@ test("Discord that belongs to someone else is refused", async ({ page, address, 
 test("a link that adds an address needs the account that asked", async ({ page, address, browser }) => {
   await signIn(page, address);
   await chooseName(page, "Robin");
-  await page.goto("/account");
+  await page.goto("/account#sign-in");
   const extra = `extra-${address}`;
   await page.getByLabel("Add an email address").fill(extra);
   await page.getByRole("button", { name: "Email a link to it" }).click();
@@ -104,7 +109,7 @@ test("devices can be signed out one by one or all together", async ({ page, addr
     await expect(phone.getByRole("heading", { name: "Hello, Robin" })).toBeVisible();
   };
   await signInOnPhone(2);
-  await page.goto("/account");
+  await page.goto("/account#devices");
   await page.getByRole("button", { name: "Sign out Safari on iPhone" }).click();
   await expect(page.getByText("Safari on iPhone signed out.")).toBeVisible();
   await phone.reload();
@@ -121,7 +126,7 @@ test("devices can be signed out one by one or all together", async ({ page, addr
 test("deleting an account removes it for good", async ({ page, address }) => {
   await signIn(page, address);
   await chooseName(page, "Robin");
-  await page.goto("/account");
+  await page.goto("/account#delete");
   const remove = page.getByRole("button", { name: "Delete my account for good" });
   await expect(remove).toBeHidden();
   await page.getByText("What deleting does").click();
@@ -136,7 +141,7 @@ test("deleting an account removes it for good", async ({ page, address }) => {
 test("deleting long after signing in asks for a new sign-in", async ({ page, address }) => {
   await signIn(page, address);
   await chooseName(page, "Robin");
-  await page.goto("/account");
+  await page.goto("/account#delete");
   // The server's side of this is tested in tests/delete_account.rs.
   await page.route("**/api/me", (route) =>
     route.fulfill({
@@ -177,7 +182,7 @@ test("the profile is changed without leaving a game, and others see it at once",
 
 test("what every game uses is on the account page too", async ({ page, address }) => {
   await member(page, address);
-  await page.goto("/account");
+  await page.goto("/account#in-every-game");
   const duplicates = page.getByLabel("Allow duplicate reminder tokens");
   await expect(duplicates).toBeEnabled();
   await expect(duplicates).not.toBeChecked();
@@ -202,7 +207,7 @@ test("what every game uses is on the account page too", async ({ page, address }
   await settings.getByLabel("Count down from 3 first").setChecked(false);
   await page.keyboard.press("Escape");
 
-  await page.goto("/account");
+  await page.goto("/account#in-every-game");
   await expect(page.getByLabel("Count down from 3 first")).not.toBeChecked();
   await expect(page.getByLabel("Allow duplicate reminder tokens")).toBeChecked();
   await expectAccessible(page);
@@ -210,7 +215,11 @@ test("what every game uses is on the account page too", async ({ page, address }
 
 test("a slow save keeps the other settings usable, and every change is kept", async ({ page, address }) => {
   await member(page, address);
-  await page.goto("/account");
+  await page.goto("/account#in-every-game");
+  let saves = 0;
+  page.on("response", (answer) => {
+    if (answer.url().endsWith("/api/me/preferences") && answer.request().method() === "PATCH") saves++;
+  });
   await page.route("**/api/me/preferences", async (route) => {
     if (route.request().method() === "PATCH") await new Promise((done) => setTimeout(done, 1500));
     await route.continue();
@@ -222,10 +231,10 @@ test("a slow save keeps the other settings usable, and every change is kept", as
   await expect(night).toBeEnabled();
   await night.check();
   await expect(bluffs).toBeEnabled();
+  // The second waited for the first, and then took both.
+  await expect.poll(() => saves).toBe(2);
   await page.unrouteAll({ behavior: "wait" });
-  await expect(async () => {
-    await page.reload();
-    await expect(bluffs).toBeChecked({ timeout: 1000 });
-    await expect(night).toBeChecked({ timeout: 1000 });
-  }).toPass({ timeout: 10_000 });
+  await page.reload();
+  await expect(bluffs).toBeChecked();
+  await expect(night).toBeChecked();
 });

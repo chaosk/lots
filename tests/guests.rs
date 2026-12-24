@@ -174,7 +174,7 @@ async fn a_guest_stays_a_guest() {
     let refusal = ada.post("/api/me/methods/email", &address).await;
     refused(422, ErrorCode::InvalidRequest, error(refusal).await);
     let back = ada.get("/auth/discord/link").await;
-    assert_eq!(sent_to(&back), "/account?problem=invalid_request");
+    assert_eq!(sent_to(&back), "/account?problem=invalid_request#sign-in");
     assert!(app.outbox.mail().is_empty());
 }
 

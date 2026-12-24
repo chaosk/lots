@@ -1,6 +1,7 @@
 use leptos::html::Input;
 use leptos::prelude::*;
 use leptos_meta::Title;
+use leptos_router::hooks::use_location;
 use lots_types::sessions::game::PACE_MS;
 use lots_types::sessions::{Preferences, VoteSettings};
 use lots_types::{
@@ -11,45 +12,149 @@ use lots_types::{
 use super::{ForMembers, ReturnTrouble, Task, Trouble, typed};
 use crate::{Person, WaysIn, api};
 
+/// A part of the account page, each on a tab as in a game's settings.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Part {
+    Profile,
+    Games,
+    SignIn,
+    Devices,
+    Delete,
+    Guest,
+}
+
+impl Part {
+    fn name(self) -> &'static str {
+        match self {
+            Part::Profile => "Profile",
+            Part::Games => "In every game",
+            Part::SignIn => "Ways to sign in",
+            Part::Devices => "Signed-in devices",
+            Part::Delete => "Delete account",
+            Part::Guest => "Sign out",
+        }
+    }
+
+    /// After the `#` in the page's address, which opens it.
+    fn id(self) -> &'static str {
+        match self {
+            Part::Profile => "profile",
+            Part::Games => "in-every-game",
+            Part::SignIn => "sign-in",
+            Part::Devices => "devices",
+            Part::Delete => "delete",
+            Part::Guest => "sign-out",
+        }
+    }
+}
+
+const MEMBERS: [Part; 5] = [
+    Part::Profile,
+    Part::Games,
+    Part::SignIn,
+    Part::Devices,
+    Part::Delete,
+];
+const GUESTS: [Part; 3] = [Part::Profile, Part::Games, Part::Guest];
+
 /// A member's own account.
 #[component]
 pub fn AccountPage() -> impl IntoView {
     let Person(person) = expect_context();
-    let guest = move || person.with(|me| me.as_ref().is_some_and(|me| me.guest));
+    // Only what changes the tabs, so that saving a name doesn't draw them again.
+    let guest = Memo::new(move |_| person.with(|me| me.as_ref().is_some_and(|me| me.guest)));
+    let parts = move || {
+        if guest.get() {
+            &GUESTS[..]
+        } else {
+            &MEMBERS[..]
+        }
+    };
+    let chosen = RwSignal::new(Part::Profile);
+    // The server never sees what follows `#`, so it is read once the page is
+    // in the browser, and the page drawn first is the same on both.
+    let hash = use_location().hash;
+    Effect::new(move |_| {
+        let wanted = hash.get();
+        let wanted = wanted.trim_start_matches('#');
+        if let Some(part) = MEMBERS
+            .into_iter()
+            .chain(GUESTS)
+            .find(|part| part.id() == wanted)
+        {
+            chosen.set(part);
+        }
+    });
+    let open = Memo::new(move |_| {
+        let part = chosen.get();
+        if parts().contains(&part) {
+            part
+        } else {
+            Part::Profile
+        }
+    });
+    // Not through the router, which may still be on its way to this page.
+    let choose = move |part: Part| {
+        chosen.set(part);
+        api::mark_part(part.id());
+    };
+    let awake = super::awake();
+    let tab = move |part: Part| {
+        view! {
+            <button
+                type="button"
+                role="tab"
+                aria-selected=move || (open.get() == part).to_string()
+                disabled=move || !awake.get()
+                on:click=move |_| choose(part)
+            >
+                {part.name()}
+            </button>
+        }
+    };
     view! {
         <ForMembers>
             <Title text=crate::titled("Your account")/>
-            <div class="stack">
-                <h1>"Your account"</h1>
+            <div class="stack account">
                 <ReturnTrouble/>
-                <Profile/>
-                <Picture/>
-                <InGame/>
-                <Show
-                    when=guest
-                    fallback=|| {
-                        view! {
-                            <Methods/>
-                            <Devices/>
-                            <Delete/>
-                        }
-                    }
-                >
-                    <EndGuest/>
-                </Show>
+                <div class="card settings-card">
+                    <div class="settings">
+                        <nav>
+                            <h1>"Your account"</h1>
+                            <div class="tabs" role="tablist" aria-label="Your account">
+                                {move || parts().iter().copied().map(tab).collect_view()}
+                            </div>
+                        </nav>
+                        <div role="tabpanel" class="settings-pane" aria-label=move || open.get().name()>
+                            <h2 class="pane-title">{move || open.get().name()}</h2>
+                            {move || match open.get() {
+                                Part::Profile => view! { <Profile/> }.into_any(),
+                                Part::Games => view! { <InGame/> }.into_any(),
+                                Part::SignIn => view! { <Methods/> }.into_any(),
+                                Part::Devices => view! { <Devices/> }.into_any(),
+                                Part::Delete => view! { <Delete/> }.into_any(),
+                                Part::Guest => view! { <EndGuest/> }.into_any(),
+                            }}
+                        </div>
+                    </div>
+                </div>
             </div>
         </ForMembers>
     }
 }
 
-/// What other players see.
+/// What other players see: their name, and their picture.
 #[component]
 fn Profile() -> impl IntoView {
     view! {
-        <section class="card" aria-labelledby="profile-title">
-            <h2 id="profile-title">"Profile"</h2>
+        <h3 class="heading">"Name and pronouns"</h3>
+        <div class="profile">
             <ProfileForm/>
-        </section>
+        </div>
+        <h3 class="heading">"Picture"</h3>
+        <div class="profile">
+            <PictureChooser/>
+        </div>
     }
 }
 
@@ -112,17 +217,6 @@ pub(crate) fn ProfileForm() -> impl IntoView {
                 <p role="status">{move || saved.get().then_some("Saved.")}</p>
                 <Trouble task/>
         </form>
-    }
-}
-
-/// Shown in their square while their camera is off, and at night.
-#[component]
-fn Picture() -> impl IntoView {
-    view! {
-        <section class="card" aria-labelledby="picture-title">
-            <h2 id="picture-title">"Picture"</h2>
-            <PictureChooser/>
-        </section>
     }
 }
 
@@ -262,67 +356,64 @@ fn InGame() -> impl IntoView {
     };
     let each = move || format!("{} s for each player", f64::from(speed()) / 1000.0);
     view! {
-        <section class="card" aria-labelledby="in-game-title">
-            <h2 id="in-game-title">"In every game"</h2>
-            <p class="note">"The same as in a game's settings, kept with your account."</p>
-            <h3 class="heading">"Votes that you run"</h3>
-            <div class="group">
-                <label class="setting speed">
-                    <span>"Speed of the pointer"</span>
-                    <input
-                        type="range"
-                        min=PACE_MS.start().to_string()
-                        max=PACE_MS.end().to_string()
-                        step="100"
-                        disabled=move || pace.with(Option::is_none)
-                        aria-valuetext=each
-                        prop:value=move || speed().to_string()
-                        on:input=move |event| sliding.set(event_target_value(&event).parse().ok())
-                        on:change=move |event| {
-                            if let Ok(ms) = event_target_value(&event).parse() {
-                                change_pace(&|pace| pace.per_seat_ms = ms);
-                            }
-                            sliding.set(None);
+        <p class="note">"The same as in a game's settings, kept with your account."</p>
+        <h3 class="heading">"Votes that you run"</h3>
+        <div class="group">
+            <label class="setting speed">
+                <span>"Speed of the pointer"</span>
+                <input
+                    type="range"
+                    min=PACE_MS.start().to_string()
+                    max=PACE_MS.end().to_string()
+                    step="100"
+                    disabled=move || pace.with(Option::is_none)
+                    aria-valuetext=each
+                    prop:value=move || speed().to_string()
+                    on:input=move |event| sliding.set(event_target_value(&event).parse().ok())
+                    on:change=move |event| {
+                        if let Ok(ms) = event_target_value(&event).parse() {
+                            change_pace(&|pace| pace.per_seat_ms = ms);
                         }
-                    />
-                    <output>{each}</output>
-                </label>
-                <label class="setting">
-                    <span>"Count down from 3 first"</span>
-                    <input
-                        type="checkbox"
-                        disabled=move || pace.with(Option::is_none)
-                        prop:checked=move || pace.with(|pace| pace.is_some_and(|pace| pace.countdown))
-                        on:change=move |event| {
-                            let on = event_target_checked(&event);
-                            change_pace(&|pace| pace.countdown = on);
-                        }
-                    />
-                </label>
-            </div>
-            <h3 class="heading">"The board"</h3>
-            <div class="group">
-                {switch("Night order beside each token", |now| now.night_numbers, |now, on| now.night_numbers = on, always)}
-                {switch(
-                    "Allow duplicate reminder tokens",
-                    |now| now.duplicate_reminders,
-                    |now, on| now.duplicate_reminders = on,
-                    always,
-                )}
-                {switch("Show the bluffs tray", |now| now.show_bluffs, |now, on| now.show_bluffs = on, always)}
-            </div>
-            <h3 class="heading">"Hotkeys"</h3>
-            <div class="group">
-                {switch("Use hotkeys", |now| now.hotkeys, |now, on| now.hotkeys = on, always)}
-                {switch("Show keys on buttons", |now| now.key_hints, |now, on| now.key_hints = on, |now| now.hotkeys)}
-            </div>
-            <p class="note">
-                "Which key does what is chosen in a game's settings. Sizes, colours, sound and \
-                 devices stay with each browser, and are set there too."
-            </p>
-            <Trouble task/>
-            <Trouble task=voting/>
-        </section>
+                        sliding.set(None);
+                    }
+                />
+                <output>{each}</output>
+            </label>
+            <label class="setting">
+                <span>"Count down from 3 first"</span>
+                <input
+                    type="checkbox"
+                    disabled=move || pace.with(Option::is_none)
+                    prop:checked=move || pace.with(|pace| pace.is_some_and(|pace| pace.countdown))
+                    on:change=move |event| {
+                        let on = event_target_checked(&event);
+                        change_pace(&|pace| pace.countdown = on);
+                    }
+                />
+            </label>
+        </div>
+        <h3 class="heading">"The board"</h3>
+        <div class="group">
+            {switch("Night order beside each token", |now| now.night_numbers, |now, on| now.night_numbers = on, always)}
+            {switch(
+                "Allow duplicate reminder tokens",
+                |now| now.duplicate_reminders,
+                |now, on| now.duplicate_reminders = on,
+                always,
+            )}
+            {switch("Show the bluffs tray", |now| now.show_bluffs, |now, on| now.show_bluffs = on, always)}
+        </div>
+        <h3 class="heading">"Hotkeys"</h3>
+        <div class="group">
+            {switch("Use hotkeys", |now| now.hotkeys, |now, on| now.hotkeys = on, always)}
+            {switch("Show keys on buttons", |now| now.key_hints, |now, on| now.key_hints = on, |now| now.hotkeys)}
+        </div>
+        <p class="note">
+            "Which key does what is chosen in a game's settings. Sizes, colours, sound and \
+             devices stay with each browser, and are set there too."
+        </p>
+        <Trouble task/>
+        <Trouble task=voting/>
     }
 }
 
@@ -448,43 +539,47 @@ fn Methods() -> impl IntoView {
         });
     };
     view! {
-        <section class="card" aria-labelledby="methods-title">
-            <h2 id="methods-title">"Ways to sign in"</h2>
+        <div class="profile">
             <ul class="rows">
                 <For each=methods key=|method| method.id children=row/>
             </ul>
-            <p role="status">{news}</p>
-            <Trouble task/>
-            <Show when=move || ways.discord && !has_discord()>
+        </div>
+        <p role="status">{news}</p>
+        <Trouble task/>
+        <Show when=move || (ways.discord && !has_discord()) || ways.email>
+            <h3 class="heading">"Add another"</h3>
+        </Show>
+        <Show when=move || ways.discord && !has_discord()>
+            <div class="profile">
                 <a class="button quiet" rel="external" href="/auth/discord/link">
                     "Add Discord"
                 </a>
-            </Show>
-            {ways
-                .email
-                .then(|| {
-                    view! {
-                        <form on:submit=add novalidate>
-                            <label for="address">"Add an email address"</label>
-                            <input
-                                id="address"
-                                name="address"
-                                type="email"
-                                autocomplete="email"
-                                required
-                                node_ref=field
-                            />
-                            <button type="submit" class="quiet" disabled=move || adding.waits()>
-                                "Email a link to it"
-                            </button>
-                            <Trouble task=adding/>
-                        </form>
-                    }
-                })}
-            <Show when=stale>
-                <SignInAgain/>
-            </Show>
-        </section>
+            </div>
+        </Show>
+        {ways
+            .email
+            .then(|| {
+                view! {
+                    <form class="profile" on:submit=add novalidate>
+                        <label for="address">"Add an email address"</label>
+                        <input
+                            id="address"
+                            name="address"
+                            type="email"
+                            autocomplete="email"
+                            required
+                            node_ref=field
+                        />
+                        <button type="submit" class="quiet" disabled=move || adding.waits()>
+                            "Email a link to it"
+                        </button>
+                        <Trouble task=adding/>
+                    </form>
+                }
+            })}
+        <Show when=stale>
+            <SignInAgain/>
+        </Show>
     }
 }
 
@@ -542,14 +637,13 @@ fn Devices() -> impl IntoView {
         }
     };
     view! {
-        <section class="card" aria-labelledby="devices-title">
-            <h2 id="devices-title">"Signed-in devices"</h2>
-            <Show
-                when=move || list.with(Option::is_some)
-                fallback=move || {
-                    view! { <p>{move || task.trouble.with(Option::is_none).then_some("Loading…")}</p> }
-                }
-            >
+        <Show
+            when=move || list.with(Option::is_some)
+            fallback=move || {
+                view! { <p>{move || task.trouble.with(Option::is_none).then_some("Loading…")}</p> }
+            }
+        >
+            <div class="profile">
                 <ul class="rows">
                     <For
                         each=move || list.get().unwrap_or_default()
@@ -557,13 +651,15 @@ fn Devices() -> impl IntoView {
                         children=row
                     />
                 </ul>
-            </Show>
-            <p role="status">{news}</p>
-            <Trouble task/>
+            </div>
+        </Show>
+        <p role="status">{news}</p>
+        <Trouble task/>
+        <div class="footer-row">
             <button class="quiet" disabled=move || task.waits() on:click=end_all>
                 "Sign out of every device"
             </button>
-        </section>
+        </div>
     }
 }
 
@@ -573,24 +669,21 @@ fn Delete() -> impl IntoView {
     let delete = move |_| task.run(api::delete_account(), |()| api::load("/goodbye"));
     let stale = move || needs_sign_in(task);
     view! {
-        <section class="card" aria-labelledby="delete-title">
-            <h2 id="delete-title">"Delete account"</h2>
-            <details>
-                <summary>"What deleting does"</summary>
-                <p>
-                    "This permanently removes your display name, your ways to sign in, and \
-                     everything saved in your account: sessions, rules packs and scripts. \
-                     Nobody can bring it back."
-                </p>
-                <button class="danger" disabled=move || task.waits() on:click=delete>
-                    "Delete my account for good"
-                </button>
-                <Trouble task/>
-                <Show when=stale>
-                    <SignInAgain/>
-                </Show>
-            </details>
-        </section>
+        <details class="profile">
+            <summary>"What deleting does"</summary>
+            <p>
+                "This permanently removes your display name, your ways to sign in, and \
+                 everything saved in your account: sessions, rules packs and scripts. \
+                 Nobody can bring it back."
+            </p>
+            <button class="danger" disabled=move || task.waits() on:click=delete>
+                "Delete my account for good"
+            </button>
+            <Trouble task/>
+            <Show when=stale>
+                <SignInAgain/>
+            </Show>
+        </details>
     }
 }
 
@@ -600,18 +693,17 @@ fn EndGuest() -> impl IntoView {
     let task = Task::new();
     let leave = move |_| task.run(api::sign_out(), |()| api::load("/"));
     view! {
-        <section class="card" id="sign-out" aria-labelledby="sign-out-title">
-            <h2 id="sign-out-title">"You're a guest"</h2>
+        <div class="profile">
             <p>
-                "Only this browser knows you. Signing out, or not visiting for a day, deletes \
-                 your name and everything you made here: sessions, rules packs and scripts. \
-                 Nobody can bring it back."
+                "You're a guest, so only this browser knows you. Signing out, or not visiting \
+                 for a day, deletes your name and everything you made here: sessions, rules \
+                 packs and scripts. Nobody can bring it back."
             </p>
             <button class="danger" disabled=move || task.waits() on:click=leave>
                 "Sign out and delete"
             </button>
             <Trouble task/>
-        </section>
+        </div>
     }
 }
 

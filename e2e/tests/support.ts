@@ -135,7 +135,7 @@ export async function expectAccessible(page: Page) {
 }
 
 /** Presses Tab until something called `name` has the keyboard's focus. */
-export async function tabTo(page: Page, role: "button" | "link" | "textbox" | "combobox", name: string | RegExp) {
+export async function tabTo(page: Page, role: "button" | "link" | "textbox" | "combobox" | "tab", name: string | RegExp) {
   const wanted = page.getByRole(role, { name, exact: typeof name === "string" });
   for (let i = 0; i < 80; i++) {
     if (await wanted.evaluate((element) => element === document.activeElement)) return;
