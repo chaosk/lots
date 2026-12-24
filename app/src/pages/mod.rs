@@ -42,6 +42,8 @@ pub struct Task {
     pub trouble: RwSignal<Option<Problem>>,
     awake: ReadSignal<bool>,
     turn: StoredValue<u32>,
+    /// Whether something changed while it was being sent.
+    queued: StoredValue<bool>,
 }
 
 impl Task {
@@ -51,6 +53,7 @@ impl Task {
             trouble: RwSignal::new(None),
             awake: awake(),
             turn: StoredValue::new(0),
+            queued: StoredValue::new(false),
         }
     }
 
@@ -72,6 +75,43 @@ impl Task {
                 Err(problem) => self.trouble.set(Some(problem)),
             }
             self.busy.set(false);
+        });
+    }
+
+    /// Sends what `newest` gives, one request at a time. A change made while one
+    /// is on its way is sent after it, as it is by then, so changes arrive in
+    /// order and the last one wins, and nothing has to wait to be changed.
+    pub fn send_newest<T: 'static, A: 'static, F: Future<Output = Answer<A>> + 'static>(
+        self,
+        newest: impl Fn() -> Option<T> + 'static,
+        send: impl Fn(T) -> F + 'static,
+    ) {
+        if self.busy.get_untracked() {
+            self.queued.set_value(true);
+            return;
+        }
+        let Some(first) = newest() else {
+            return;
+        };
+        self.busy.set(true);
+        self.trouble.set(None);
+        spawn_local(async move {
+            let mut next = first;
+            loop {
+                if let Err(problem) = send(next).await {
+                    _ = self.trouble.try_set(Some(problem));
+                }
+                // The page may also be gone by now.
+                if self.queued.try_get_value() != Some(true) {
+                    break;
+                }
+                self.queued.set_value(false);
+                match newest() {
+                    Some(now) => next = now,
+                    None => break,
+                }
+            }
+            _ = self.busy.try_set(false);
         });
     }
 

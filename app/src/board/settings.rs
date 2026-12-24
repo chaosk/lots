@@ -573,8 +573,7 @@ fn Shortcuts() -> impl IntoView {
                 <span>"Show keys on buttons"</span>
                 <input
                     type="checkbox"
-                    // Without hotkeys there are none to show, whatever was chosen.
-                    prop:checked=move || wanted.get() && desk.key_hints.get()
+                    prop:checked=desk.key_hints
                     disabled=move || !wanted.get()
                     on:change=move |event| {
                         desk.key_hints.set(event_target_checked(&event));

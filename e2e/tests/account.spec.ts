@@ -186,10 +186,9 @@ test("what every game uses is on the account page too", async ({ page, address }
   // Key hints need hotkeys.
   await page.getByLabel("Use hotkeys").uncheck();
   await expect(page.getByLabel("Show keys on buttons")).toBeDisabled();
-  await expect(page.getByLabel("Show keys on buttons")).not.toBeChecked();
+  await expect(page.getByLabel("Show keys on buttons")).toBeChecked();
   await expect(page.getByLabel("Use hotkeys")).toBeEnabled();
   await page.getByLabel("Use hotkeys").check();
-  // What was chosen is back.
   await expect(page.getByLabel("Show keys on buttons")).toBeEnabled();
   await expect(page.getByLabel("Show keys on buttons")).toBeChecked();
 
@@ -207,4 +206,26 @@ test("what every game uses is on the account page too", async ({ page, address }
   await expect(page.getByLabel("Count down from 3 first")).not.toBeChecked();
   await expect(page.getByLabel("Allow duplicate reminder tokens")).toBeChecked();
   await expectAccessible(page);
+});
+
+test("a slow save keeps the other settings usable, and every change is kept", async ({ page, address }) => {
+  await member(page, address);
+  await page.goto("/account");
+  await page.route("**/api/me/preferences", async (route) => {
+    if (route.request().method() === "PATCH") await new Promise((done) => setTimeout(done, 1500));
+    await route.continue();
+  });
+  const [bluffs, night] = [page.getByLabel("Show the bluffs tray"), page.getByLabel("Night order beside each token")];
+  await expect(bluffs).toBeEnabled();
+  await bluffs.check();
+  // While that is on its way, nothing else waits.
+  await expect(night).toBeEnabled();
+  await night.check();
+  await expect(bluffs).toBeEnabled();
+  await page.unrouteAll({ behavior: "wait" });
+  await expect(async () => {
+    await page.reload();
+    await expect(bluffs).toBeChecked({ timeout: 1000 });
+    await expect(night).toBeChecked({ timeout: 1000 });
+  }).toPass({ timeout: 10_000 });
 });

@@ -212,28 +212,30 @@ fn InGame() -> impl IntoView {
         });
         voting.run_latest(api::vote_settings(), move |kept| pace.set(Some(kept)));
     });
-    // A whole change at a time, and one at a time, so that they arrive in order.
+    // Each change shows at once, and is sent after any still on its way.
     let choose = move |with: fn(&mut Preferences, bool), on: bool| {
-        let Some(mut new) = chosen.get_untracked() else {
-            return;
-        };
-        with(&mut new, on);
-        chosen.set(Some(new.clone()));
-        task.run(api::change_preferences(new), move |saved| {
-            chosen.set(Some(saved))
+        chosen.update(|now| {
+            if let Some(now) = now {
+                with(now, on);
+            }
         });
+        task.send_newest(
+            move || chosen.try_get_untracked().flatten(),
+            api::change_preferences,
+        );
     };
     let change_pace = move |with: &dyn Fn(&mut VoteSettings)| {
-        let Some(mut new) = pace.get_untracked() else {
-            return;
-        };
-        with(&mut new);
-        pace.set(Some(new));
-        voting.run(api::change_vote_settings(new), move |saved| {
-            pace.set(Some(saved))
+        pace.update(|now| {
+            if let Some(now) = now {
+                with(now);
+            }
         });
+        voting.send_newest(
+            move || pace.try_get_untracked().flatten(),
+            api::change_vote_settings,
+        );
     };
-    // Off, and not to be changed, without what it needs; what was chosen is kept.
+    // Not to be changed without what it needs, though it still shows what was chosen.
     let switch = move |name: &'static str,
                        of: fn(&Preferences) -> bool,
                        set: fn(&mut Preferences, bool),
@@ -244,8 +246,8 @@ fn InGame() -> impl IntoView {
                 <span>{name}</span>
                 <input
                     type="checkbox"
-                    disabled=move || !usable() || task.waits()
-                    prop:checked=move || usable() && chosen.with(|now| now.as_ref().is_some_and(of))
+                    disabled=move || !usable()
+                    prop:checked=move || chosen.with(|now| now.as_ref().is_some_and(of))
                     on:change=move |event| choose(set, event_target_checked(&event))
                 />
             </label>
@@ -272,7 +274,7 @@ fn InGame() -> impl IntoView {
                         min=PACE_MS.start().to_string()
                         max=PACE_MS.end().to_string()
                         step="100"
-                        disabled=move || pace.with(Option::is_none) || voting.waits()
+                        disabled=move || pace.with(Option::is_none)
                         aria-valuetext=each
                         prop:value=move || speed().to_string()
                         on:input=move |event| sliding.set(event_target_value(&event).parse().ok())
@@ -289,7 +291,7 @@ fn InGame() -> impl IntoView {
                     <span>"Count down from 3 first"</span>
                     <input
                         type="checkbox"
-                        disabled=move || pace.with(Option::is_none) || voting.waits()
+                        disabled=move || pace.with(Option::is_none)
                         prop:checked=move || pace.with(|pace| pace.is_some_and(|pace| pace.countdown))
                         on:change=move |event| {
                             let on = event_target_checked(&event);
