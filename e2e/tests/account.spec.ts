@@ -186,9 +186,12 @@ test("what every game uses is on the account page too", async ({ page, address }
   // Key hints need hotkeys.
   await page.getByLabel("Use hotkeys").uncheck();
   await expect(page.getByLabel("Show keys on buttons")).toBeDisabled();
+  await expect(page.getByLabel("Show keys on buttons")).not.toBeChecked();
   await expect(page.getByLabel("Use hotkeys")).toBeEnabled();
   await page.getByLabel("Use hotkeys").check();
+  // What was chosen is back.
   await expect(page.getByLabel("Show keys on buttons")).toBeEnabled();
+  await expect(page.getByLabel("Show keys on buttons")).toBeChecked();
 
   await page.goto("/");
   await createSession(page);

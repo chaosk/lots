@@ -137,6 +137,9 @@ test("shortcuts are listed, and can be switched off for good", async ({ page, ad
   await page.keyboard.press("q");
   await expect(list.getByRole("tab", { name: "Hotkeys" })).toHaveAttribute("aria-selected", "true");
   await list.getByLabel("Use hotkeys").uncheck();
+  // Without hotkeys there are no keys to show on buttons.
+  await expect(list.getByLabel("Show keys on buttons")).toBeDisabled();
+  await expect(list.getByLabel("Show keys on buttons")).not.toBeChecked();
   await page.keyboard.press("Escape");
   await expect(list).toBeHidden();
   await page.keyboard.press("2");
@@ -149,6 +152,7 @@ test("shortcuts are listed, and can be switched off for good", async ({ page, ad
   await page.getByRole("button", { name: "Settings" }).click();
   await list.getByRole("tab", { name: "Hotkeys" }).click();
   await list.getByLabel("Use hotkeys").check();
+  await expect(list.getByLabel("Show keys on buttons")).toBeChecked();
   await page.keyboard.press("Escape");
   await expect(list).toBeHidden();
   await page.keyboard.press("5");

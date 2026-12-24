@@ -233,7 +233,7 @@ fn InGame() -> impl IntoView {
             pace.set(Some(saved))
         });
     };
-    // Off, and not to be changed, without what it needs.
+    // Off, and not to be changed, without what it needs; what was chosen is kept.
     let switch = move |name: &'static str,
                        of: fn(&Preferences) -> bool,
                        set: fn(&mut Preferences, bool),
@@ -245,7 +245,7 @@ fn InGame() -> impl IntoView {
                 <input
                     type="checkbox"
                     disabled=move || !usable() || task.waits()
-                    prop:checked=move || chosen.with(|now| now.as_ref().is_some_and(of))
+                    prop:checked=move || usable() && chosen.with(|now| now.as_ref().is_some_and(of))
                     on:change=move |event| choose(set, event_target_checked(&event))
                 />
             </label>
