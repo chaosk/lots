@@ -32,20 +32,24 @@ fn Home() -> impl IntoView {
     let none = move || sessions.with(|sessions| sessions.as_ref().is_some_and(Vec::is_empty));
     view! {
         <Title text=crate::titled("Home")/>
-        <div class="wide">
-            <header class="head">
-                <h1>"Hello, " {own_name}</h1>
+        <div class="wide home">
+            <header class="hero">
+                <Square/>
+                <div>
+                    <h1>"Hello, " {own_name}</h1>
+                    <p>"Tell the story, or take a seat."</p>
+                </div>
             </header>
-            <div class="halves">
+            <div class="doors">
                 <CreateSession/>
                 <EnterSession/>
             </div>
-            <section class="card">
+            <section class="sessions">
                 <h2>"Your sessions"</h2>
                 <Show when=none>
-                    <p>"You have no sessions at the moment."</p>
+                    <p class="empty">"You have no sessions at the moment."</p>
                 </Show>
-                <ul class="rows">
+                <ul class="tickets">
                     <For
                         each=move || sessions.get().unwrap_or_default()
                         key=|session| (session.code.clone(), session.deleted_at.clone())
@@ -60,6 +64,22 @@ fn Home() -> impl IntoView {
                 </p>
                 <Trouble task/>
             </section>
+        </div>
+    }
+}
+
+/// Seats in a circle, lit one after another, and the storyteller watching.
+#[component]
+fn Square() -> impl IntoView {
+    view! {
+        <div class="loader" aria-hidden="true">
+            {(0..8).map(|_| view! { <span class="dot"></span> }).collect_view()}
+            <svg class="art" viewBox="0 0 100 60">
+                <g class="eyes">
+                    <path class="teller-eye" d="M8 31Q23 13 43 27Q27 41 8 31z"/>
+                    <path class="teller-eye" d="M92 31Q77 13 57 27Q73 41 92 31z"/>
+                </g>
+            </svg>
         </div>
     }
 }
@@ -101,8 +121,9 @@ fn CreateSession() -> impl IntoView {
         });
     };
     view! {
-        <section class="card">
+        <section class="door tell">
             <h2>"Create a session"</h2>
+            <p>"Run a game as its storyteller. Everyone else joins with the code."</p>
             <form class="create" on:submit=create>
                 <label for="code">"Session code"</label>
                 <input
@@ -139,8 +160,9 @@ fn EnterSession() -> impl IntoView {
         }
     };
     view! {
-        <section class="card">
+        <section class="door join">
             <h2>"Enter a session"</h2>
+            <p>"Join a game that someone else runs."</p>
             <form class="create" on:submit=enter>
                 <label for="enter-code">"Code from the storyteller"</label>
                 <input
@@ -169,12 +191,13 @@ fn SessionRow(session: SessionSummary, refresh: RwSignal<u32>) -> impl IntoView 
             refresh.update(|count| *count += 1)
         })
     };
-    let state = match (session.phase, session.winner) {
-        (Phase::Setup, _) => "Being set up".into(),
-        (Phase::Night { number }, _) => format!("Night {number}"),
-        (Phase::Day { number }, _) => format!("Day {number}"),
-        (Phase::Ended, Some(side)) => format!("Ended, {side} won"),
-        (Phase::Ended, None) => "Ended".into(),
+    let art = phase_art(&session.phase);
+    let (phase, state) = match (session.phase, session.winner) {
+        (Phase::Setup, _) => ("setup", "Being set up".into()),
+        (Phase::Night { number }, _) => ("night", format!("Night {number}")),
+        (Phase::Day { number }, _) => ("day", format!("Day {number}")),
+        (Phase::Ended, Some(side)) => ("ended", format!("Ended, {side} won")),
+        (Phase::Ended, None) => ("ended", "Ended".into()),
     };
     let players = match session.players.len() {
         0 => "nobody seated".into(),
@@ -188,17 +211,20 @@ fn SessionRow(session: SessionSummary, refresh: RwSignal<u32>) -> impl IntoView 
     };
     let owner = session.owner;
     let script = session.script.unwrap_or_else(|| "No script yet".into());
+    let open = session.deleted_at.is_none();
     let until = session.deleted_at.map_or_else(
         || "Open now".into(),
         |at| format!("Kept until {}", api::time_of_day(&at)),
     );
     view! {
-        <li>
-            <span>
+        <li class="ticket">
+            <span class="top">
                 <strong class="code">{session.code}</strong>
-                <span class="note">{format!("{part}{script} · {state} · {players}")}</span>
-                <span class="note">{until}</span>
+                <span class=format!("phase {phase}")>{art} {state}</span>
             </span>
+            <span class="script">{script}</span>
+            <span class="note">{format!("{part}{players}")}</span>
+            <span class="until" class:open=open>{until}</span>
             <Show
                 when=move || asking.get()
                 fallback=move || {
@@ -246,6 +272,29 @@ fn SessionRow(session: SessionSummary, refresh: RwSignal<u32>) -> impl IntoView 
             <Trouble task/>
         </li>
     }
+}
+
+/// The moon by night and the sun by day, as the board shows them.
+fn phase_art(phase: &Phase) -> Option<AnyView> {
+    Some(match phase {
+        Phase::Night { .. } => view! {
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a6.8 6.8 0 0 0 10.7 10.7z"/>
+            </svg>
+        }
+        .into_any(),
+        Phase::Day { .. } => view! {
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="4.6"/>
+                <path
+                    class="rays"
+                    d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3 7 7M17 17l1.7 1.7M5.3 18.7 7 17M17 7l1.7-1.7"
+                />
+            </svg>
+        }
+        .into_any(),
+        Phase::Setup | Phase::Ended => return None,
+    })
 }
 
 fn own_name() -> Option<String> {
