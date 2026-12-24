@@ -77,8 +77,9 @@ test("someone who really was another character is revealed as that one", async (
   await page.getByRole("button", { name: "Good won" }).click();
   await page.getByRole("button", { name: "Reveal Bo" }).click();
   for (const them of [page, wes]) {
-    await expect(seat(them, "Bo")).toHaveAttribute("aria-label", `Bo, Understudy, played as ${played}`);
-    await expect(them.getByText(`Played as ${played}`)).toBeVisible();
+    // Only what they really were; not what they played as.
+    await expect(seat(them, "Bo")).toHaveAttribute("aria-label", "Bo, Understudy");
+    await expect(them.getByText(/played as/i)).toHaveCount(0);
   }
   await page.getByRole("button", { name: "End game" }).click();
   for (const them of [page, wes]) {

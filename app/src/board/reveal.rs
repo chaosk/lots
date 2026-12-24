@@ -25,13 +25,6 @@ pub fn shown(board: &Board, seat: Uuid) -> Option<bool> {
     Some(reveal.seats.contains(&seat))
 }
 
-/// The character someone played as, when they turned out to be another one.
-pub fn played_as(desk: Desk, id: Uuid) -> Option<String> {
-    let board = desk.board();
-    let played = board.played_as.get(&id)?;
-    Some(desk.character_name(played))
-}
-
 /// A seat in words during the reveal.
 pub fn describe(desk: Desk, id: Uuid, shown: bool) -> String {
     let name = desk.name(id);
@@ -49,7 +42,6 @@ pub fn describe(desk: Desk, id: Uuid, shown: bool) -> String {
     let side = seat.and_then(|seat| unusual_side(desk, seat));
     let mut said = vec![name, character.unwrap_or_else(|| "no character".into())];
     said.extend(side.map(|side| desk.side_name(side).to_lowercase()));
-    said.extend(played_as(desk, id).map(|played| format!("played as {played}")));
     said.join(", ")
 }
 
