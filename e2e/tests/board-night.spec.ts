@@ -88,7 +88,7 @@ test("reminder tokens are added, turned, rewritten and removed", async ({ page, 
   await page.getByRole("button", { name: "Settings" }).click();
   const settings = page.getByRole("dialog", { name: "Settings" });
   await settings.getByRole("tab", { name: "Game" }).click();
-  await settings.getByLabel("The same reminder token in several places").check();
+  await settings.getByLabel("Allow duplicate reminder tokens").check();
   await page.keyboard.press("Escape");
   await expect(settings).toBeHidden();
   await addReminder(page, "Dee", /Bell rung Bellringer$/, { others: true });

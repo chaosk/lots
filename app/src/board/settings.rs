@@ -318,7 +318,7 @@ fn GameSettings() -> impl IntoView {
             <h3 class="heading">"Reminder tokens"</h3>
             <div class="group">
                 <label class="setting">
-                    <span>"The same reminder token in several places"</span>
+                    <span>"Allow duplicate reminder tokens"</span>
                     <input
                         type="checkbox"
 
