@@ -1,6 +1,8 @@
 use leptos::html::Input;
 use leptos::prelude::*;
 use leptos_meta::Title;
+use lots_types::sessions::game::PACE_MS;
+use lots_types::sessions::{Preferences, VoteSettings};
 use lots_types::{
     DISPLAY_NAME_MAX, Device, ErrorCode, MethodKind, PRONOUNS_MAX, SignInMethod,
     clean_display_name, clean_pronouns,
@@ -22,6 +24,7 @@ pub fn AccountPage() -> impl IntoView {
                 <ReturnTrouble/>
                 <Profile/>
                 <Picture/>
+                <InGame/>
                 <Show
                     when=guest
                     fallback=|| {
@@ -42,6 +45,17 @@ pub fn AccountPage() -> impl IntoView {
 /// What other players see.
 #[component]
 fn Profile() -> impl IntoView {
+    view! {
+        <section class="card" aria-labelledby="profile-title">
+            <h2 id="profile-title">"Profile"</h2>
+            <ProfileForm/>
+        </section>
+    }
+}
+
+/// The name and pronouns, here and in a game's settings.
+#[component]
+pub(crate) fn ProfileForm() -> impl IntoView {
     let Person(person) = expect_context();
     let task = Task::new();
     let saved = RwSignal::new(false);
@@ -72,9 +86,7 @@ fn Profile() -> impl IntoView {
         }
     };
     view! {
-        <section class="card" aria-labelledby="profile-title">
-            <h2 id="profile-title">"Profile"</h2>
-            <form on:submit=save novalidate>
+        <form on:submit=save novalidate>
                 <label for="name">"The name other players see"</label>
                 <input
                     id="name"
@@ -99,14 +111,24 @@ fn Profile() -> impl IntoView {
                 </button>
                 <p role="status">{move || saved.get().then_some("Saved.")}</p>
                 <Trouble task/>
-            </form>
-        </section>
+        </form>
     }
 }
 
 /// Shown in their square while their camera is off, and at night.
 #[component]
 fn Picture() -> impl IntoView {
+    view! {
+        <section class="card" aria-labelledby="picture-title">
+            <h2 id="picture-title">"Picture"</h2>
+            <PictureChooser/>
+        </section>
+    }
+}
+
+/// Choosing a picture, or taking it away, here and in a game's settings.
+#[component]
+pub(crate) fn PictureChooser() -> impl IntoView {
     let Person(person) = expect_context();
     let task = Task::new();
     let preview = RwSignal::new(None::<String>);
@@ -155,9 +177,7 @@ fn Picture() -> impl IntoView {
         });
     };
     view! {
-        <section class="card" aria-labelledby="picture-title">
-            <h2 id="picture-title">"Picture"</h2>
-            <p class="hint">
+            <p class="note">
                 "Others see it in your square while your camera is off, and at night."
             </p>
             <div class="own-picture">
@@ -176,6 +196,130 @@ fn Picture() -> impl IntoView {
                 </Show>
             </div>
             <Trouble task/>
+    }
+}
+
+/// What the board does in every game, as the account keeps it. Which key does
+/// what is chosen in a game; how it looks and sounds stays with each browser.
+#[component]
+fn InGame() -> impl IntoView {
+    let (task, voting) = (Task::new(), Task::new());
+    let chosen = RwSignal::new(None::<Preferences>);
+    let pace = RwSignal::new(None::<VoteSettings>);
+    Effect::new(move |_| {
+        task.run_latest(api::preferences(), move |kept| {
+            chosen.set(Some(kept.unwrap_or_default()));
+        });
+        voting.run_latest(api::vote_settings(), move |kept| pace.set(Some(kept)));
+    });
+    // A whole change at a time, and one at a time, so that they arrive in order.
+    let choose = move |with: fn(&mut Preferences, bool), on: bool| {
+        let Some(mut new) = chosen.get_untracked() else {
+            return;
+        };
+        with(&mut new, on);
+        chosen.set(Some(new.clone()));
+        task.run(api::change_preferences(new), move |saved| {
+            chosen.set(Some(saved))
+        });
+    };
+    let change_pace = move |with: &dyn Fn(&mut VoteSettings)| {
+        let Some(mut new) = pace.get_untracked() else {
+            return;
+        };
+        with(&mut new);
+        pace.set(Some(new));
+        voting.run(api::change_vote_settings(new), move |saved| {
+            pace.set(Some(saved))
+        });
+    };
+    // Off, and not to be changed, without what it needs.
+    let switch = move |name: &'static str,
+                       of: fn(&Preferences) -> bool,
+                       set: fn(&mut Preferences, bool),
+                       needs: fn(&Preferences) -> bool| {
+        let usable = move || chosen.with(|now| now.as_ref().is_some_and(needs));
+        view! {
+            <label class="setting">
+                <span>{name}</span>
+                <input
+                    type="checkbox"
+                    disabled=move || !usable() || task.waits()
+                    prop:checked=move || chosen.with(|now| now.as_ref().is_some_and(of))
+                    on:change=move |event| choose(set, event_target_checked(&event))
+                />
+            </label>
+        }
+    };
+    let always = |_: &Preferences| true;
+    // What the slider shows while it moves; saved once it is let go.
+    let sliding = RwSignal::new(None::<u32>);
+    let speed = move || {
+        let kept = pace.with(|pace| pace.unwrap_or_default().per_seat_ms);
+        sliding.get().unwrap_or(kept)
+    };
+    let each = move || format!("{} s for each player", f64::from(speed()) / 1000.0);
+    view! {
+        <section class="card" aria-labelledby="in-game-title">
+            <h2 id="in-game-title">"In every game"</h2>
+            <p class="note">"The same as in a game's settings, kept with your account."</p>
+            <h3 class="heading">"Votes that you run"</h3>
+            <div class="group">
+                <label class="setting speed">
+                    <span>"Speed of the pointer"</span>
+                    <input
+                        type="range"
+                        min=PACE_MS.start().to_string()
+                        max=PACE_MS.end().to_string()
+                        step="100"
+                        disabled=move || pace.with(Option::is_none) || voting.waits()
+                        aria-valuetext=each
+                        prop:value=move || speed().to_string()
+                        on:input=move |event| sliding.set(event_target_value(&event).parse().ok())
+                        on:change=move |event| {
+                            if let Ok(ms) = event_target_value(&event).parse() {
+                                change_pace(&|pace| pace.per_seat_ms = ms);
+                            }
+                            sliding.set(None);
+                        }
+                    />
+                    <output>{each}</output>
+                </label>
+                <label class="setting">
+                    <span>"Count down from 3 first"</span>
+                    <input
+                        type="checkbox"
+                        disabled=move || pace.with(Option::is_none) || voting.waits()
+                        prop:checked=move || pace.with(|pace| pace.is_some_and(|pace| pace.countdown))
+                        on:change=move |event| {
+                            let on = event_target_checked(&event);
+                            change_pace(&|pace| pace.countdown = on);
+                        }
+                    />
+                </label>
+            </div>
+            <h3 class="heading">"The board"</h3>
+            <div class="group">
+                {switch("Night order beside each token", |now| now.night_numbers, |now, on| now.night_numbers = on, always)}
+                {switch(
+                    "Allow duplicate reminder tokens",
+                    |now| now.duplicate_reminders,
+                    |now, on| now.duplicate_reminders = on,
+                    always,
+                )}
+                {switch("Show the bluffs tray", |now| now.show_bluffs, |now, on| now.show_bluffs = on, always)}
+            </div>
+            <h3 class="heading">"Hotkeys"</h3>
+            <div class="group">
+                {switch("Use hotkeys", |now| now.hotkeys, |now, on| now.hotkeys = on, always)}
+                {switch("Show keys on buttons", |now| now.key_hints, |now, on| now.key_hints = on, |now| now.hotkeys)}
+            </div>
+            <p class="note">
+                "Which key does what is chosen in a game's settings. Sizes, colours, sound and \
+                 devices stay with each browser, and are set there too."
+            </p>
+            <Trouble task/>
+            <Trouble task=voting/>
         </section>
     }
 }

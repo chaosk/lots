@@ -1,4 +1,5 @@
-import { chooseName, discordId, expect, linkSentTo, signIn, signInWithDiscord, test } from "./support";
+import { createSession, member, sessionFor } from "./board";
+import { chooseName, discordId, expect, expectAccessible, linkSentTo, signIn, signInWithDiscord, test } from "./support";
 
 test("a second method opens the same account, and either can go", async ({ page, address, browser }) => {
   await page.goto("/account");
@@ -148,4 +149,59 @@ test("deleting long after signing in asks for a new sign-in", async ({ page, add
   await page.getByRole("button", { name: "Sign in again" }).click();
   await expect(page).toHaveURL("/account");
   await expect(page.getByRole("heading", { name: "Sign in or sign up" })).toBeVisible();
+});
+
+test("the profile is changed without leaving a game, and others see it at once", async ({ page, address, guest }) => {
+  const code = await sessionFor(page, address);
+  const wes = await guest("Wes");
+  await wes.goto(`/sessions/${code}`);
+  await page.getByRole("button", { name: "Settings" }).click();
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await settings.getByRole("tab", { name: "Profile" }).click();
+  await expect(settings.getByLabel("The name other players see")).toHaveValue("Robin");
+  await settings.getByLabel("The name other players see").fill("Morgan");
+  await settings.getByLabel(/^Pronouns/).fill("she/her");
+  await settings.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(settings.getByText("Saved.")).toBeVisible();
+  await expect(settings.getByText("Others see it in your square while your camera is off, and at night.")).toBeVisible();
+  // How they sign in is on the account page, beside the game.
+  const account = settings.getByRole("link", { name: "your account page" });
+  await expect(account).toHaveAttribute("href", "/account");
+  await expect(account).toHaveAttribute("target", "_blank");
+  await page.keyboard.press("Escape");
+  for (const them of [page, wes]) {
+    await expect(them.getByRole("list", { name: "Storytellers" })).toContainText("Morgan");
+    await expect(them.getByRole("list", { name: "Storytellers" })).toContainText("she/her");
+  }
+});
+
+test("what every game uses is on the account page too", async ({ page, address }) => {
+  await member(page, address);
+  await page.goto("/account");
+  const duplicates = page.getByLabel("Allow duplicate reminder tokens");
+  await expect(duplicates).toBeEnabled();
+  await expect(duplicates).not.toBeChecked();
+  await duplicates.check();
+  await expect(duplicates).toBeEnabled();
+  // Key hints need hotkeys.
+  await page.getByLabel("Use hotkeys").uncheck();
+  await expect(page.getByLabel("Show keys on buttons")).toBeDisabled();
+  await expect(page.getByLabel("Use hotkeys")).toBeEnabled();
+  await page.getByLabel("Use hotkeys").check();
+  await expect(page.getByLabel("Show keys on buttons")).toBeEnabled();
+
+  await page.goto("/");
+  await createSession(page);
+  await page.getByRole("button", { name: "Settings" }).click();
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await settings.getByRole("tab", { name: "Game" }).click();
+  await expect(settings.getByLabel("Allow duplicate reminder tokens")).toBeChecked();
+  await settings.getByRole("tab", { name: "Storyteller" }).click();
+  await settings.getByLabel("Count down from 3 first").setChecked(false);
+  await page.keyboard.press("Escape");
+
+  await page.goto("/account");
+  await expect(page.getByLabel("Count down from 3 first")).not.toBeChecked();
+  await expect(page.getByLabel("Allow duplicate reminder tokens")).toBeChecked();
+  await expectAccessible(page);
 });

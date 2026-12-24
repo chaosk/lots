@@ -4,11 +4,12 @@
 use lots_types::VoiceTraffic;
 #[cfg(feature = "hydrate")]
 use lots_types::sessions::{
-    Entered, Files, NewFiles, Preferences, VoteSettings, content::Content, messages::Message,
+    Entered, Files, NewFiles, content::Content, messages::Message,
     random_session_code as clear_session_code,
 };
 use lots_types::sessions::{
-    FileDetails, Imported, LibraryEntry, NewPack, NewScript, NewSession, SessionSummary,
+    FileDetails, Imported, LibraryEntry, NewPack, NewScript, NewSession, Preferences,
+    SessionSummary, VoteSettings,
 };
 use lots_types::{
     ConfirmLinkRequest, Device, EmailLinkRequest, ErrorBody, ErrorCode, LinkFor, LinkUsed, Me,
@@ -198,23 +199,19 @@ pub async fn change_code(id: Uuid, code: String) -> Answer<()> {
 }
 
 /// How this person likes the votes they run.
-#[cfg(feature = "hydrate")]
 pub async fn vote_settings() -> Answer<VoteSettings> {
     send_empty("GET", "/api/me/vote-settings").await
 }
 
 /// What this person chose for the board, if they ever did.
-#[cfg(feature = "hydrate")]
 pub async fn preferences() -> Answer<Option<Preferences>> {
     send_empty("GET", "/api/me/preferences").await
 }
 
-#[cfg(feature = "hydrate")]
 pub async fn change_preferences(chosen: Preferences) -> Answer<Preferences> {
     send("PATCH", "/api/me/preferences", Some(&chosen)).await
 }
 
-#[cfg(feature = "hydrate")]
 pub async fn change_vote_settings(settings: VoteSettings) -> Answer<VoteSettings> {
     send("PATCH", "/api/me/vote-settings", Some(&settings)).await
 }
