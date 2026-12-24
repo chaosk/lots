@@ -9,11 +9,12 @@ test("C shows the characters on the script, then their text, then hides them", a
   // Its tab says what it is.
   await expect(sheet.getByRole("heading").first()).toHaveText("Crew");
   await expect(sheet.getByRole("listitem").filter({ hasText: "Lampkeeper" })).toBeVisible();
-  // Only what the pack has to say about all of them.
-  await expect(sheet.getByRole("paragraph")).toHaveText(["* Not the first night"]);
+  // Names only: what the pack says about their text waits for the text.
+  await expect(sheet.getByRole("paragraph")).toHaveCount(0);
   const texts = sheet.getByRole("listitem").getByRole("paragraph");
   await page.keyboard.press("c");
   await expect(texts.first()).toBeVisible();
+  await expect(sheet.getByText("* Not the first night")).toBeVisible();
   await page.keyboard.press("c");
   await expect(sheet).toHaveCount(0);
 

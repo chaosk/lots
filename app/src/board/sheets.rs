@@ -319,7 +319,12 @@ fn CharacterSheet() -> impl IntoView {
     view! {
         {teams}
         <ScriptPairs wide/>
-        {footnote.map(|text| view! { <p class="footnote">{text}</p> })}
+        // It is about the characters' text, which only the wide sheet has.
+        {footnote.map(|text| view! {
+            <Show when=move || wide.get()>
+                <p class="footnote">{text.clone()}</p>
+            </Show>
+        })}
     }
 }
 
