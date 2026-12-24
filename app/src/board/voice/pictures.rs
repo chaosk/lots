@@ -70,7 +70,7 @@ fn picture_of(voice: Voice, who: Memo<Option<Uuid>>) -> Memo<Option<String>> {
 
 /// Someone's own picture while their camera is off, or else what stands for them.
 #[component]
-fn Still(who: Memo<Option<Uuid>>, children: ChildrenFn) -> impl IntoView {
+pub(super) fn Still(who: Memo<Option<Uuid>>, children: ChildrenFn) -> impl IntoView {
     let desk: Desk = expect_context();
     let picture = picture_of(desk.voice, who);
     view! {

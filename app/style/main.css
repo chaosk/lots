@@ -1138,7 +1138,8 @@ body:has(.board.revealing) { --ground: #0a0e1c; --card: #151b31; --line: #39426a
 .gallery header button { margin: 0; padding: 0.2rem 0.7rem; min-height: 0; }
 .gallery ul { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 0.9rem; margin: 0; padding: 0; list-style: none; }
 .gallery li { position: relative; display: grid; place-items: center; aspect-ratio: 4 / 3; background: color-mix(in srgb, var(--ground) 80%, #000000); border: 2px solid var(--line); border-radius: 0.6rem; color: var(--line); }
-.gallery li video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: calc(0.6rem - 2px); }
+.gallery li :is(video, .still) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: calc(0.6rem - 2px); }
+.gallery li .still { user-select: none; }
 .gallery li > .line { width: 30%; stroke-width: 1.2; }
 .gallery li > .line path { fill: currentColor; fill-opacity: 0.35; }
 .gallery .name { position: absolute; left: 0.4rem; bottom: 0.3rem; max-width: calc(100% - 0.8rem); overflow: hidden; padding: 0 0.4rem; background: rgb(0 0 0 / 0.55); border-radius: 0.3rem; color: #ffffff; font-size: 0.85rem; text-overflow: ellipsis; white-space: nowrap; }
@@ -1161,7 +1162,7 @@ body:has(.board.revealing) { --ground: #0a0e1c; --card: #151b31; --line: #39426a
 .gallery.small .name { max-width: calc(100% - 0.8rem); }
 .gallery.small { position: absolute; top: 50%; left: 50%; translate: -50% -50%; width: auto; max-width: min(40rem, calc(100cqw - 1rem)); padding: 0.4rem 0.5rem 0.5rem; }
 .gallery.small ul { gap: 0.5rem; }
-.gallery.small li video { border-radius: calc(0.6rem - 2px); }
+.gallery.small li :is(video, .still) { border-radius: calc(0.6rem - 2px); }
 /* Between large and small it moves and grows; the browser draws the steps. */
 ::view-transition-group(gallery) { animation-duration: 0.28s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
 .numbers { animation: open 0.18s ease-out; transform-origin: bottom left; }

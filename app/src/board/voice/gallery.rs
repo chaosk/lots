@@ -9,7 +9,7 @@ use uuid::Uuid;
 use wasm_bindgen::JsCast;
 
 use super::devices::OwnPicture;
-use super::pictures::{Shown, Theirs, shown};
+use super::pictures::{Shown, Still, Theirs, shown};
 use super::{Voice, part};
 use crate::board::art::{Eyes, Icon, Small};
 use crate::board::desk::Desk;
@@ -228,7 +228,9 @@ fn Tile(voice: Voice, who: Uuid, name: String, seat: Option<Uuid>) -> impl IntoV
             {move || match shown.get() {
                 Shown::Own => view! { <OwnPicture/> }.into_any(),
                 Shown::Theirs(who) => view! { <Theirs who/> }.into_any(),
-                Shown::Nobody => view! { <Small icon=Icon::Person/> }.into_any(),
+                Shown::Nobody => {
+                    view! { <Still who=someone><Small icon=Icon::Person/></Still> }.into_any()
+                }
             }}
             <span class="name">{named}</span>
             {match seat {
