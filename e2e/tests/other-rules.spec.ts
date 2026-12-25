@@ -63,7 +63,7 @@ test("a pack changes how votes go, and names the sides", async ({ page, address,
   await page.goto("/");
   await expect(page.getByText("Ended, Raiders won")).toBeVisible();
   await page.goto("/library");
-  await page.getByRole("link", { name: "Lighthouse" }).click();
+  await page.getByRole("link", { name: "Lighthouse", exact: true }).click();
   await expect(page.getByText("Players, raiders")).toBeVisible();
   const rules = page.locator("section", { has: page.getByRole("heading", { name: "Votes and deaths" }) });
   await expect(rules).toContainText("Each player makes 2 and receives any number a day");

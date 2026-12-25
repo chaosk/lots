@@ -31,8 +31,9 @@ test("the next session starts with the files chosen last, and nothing else", asy
   await expect(page.getByRole("combobox", { name: "Script" })).toBeVisible();
 
   // A file that is gone isn't chosen again.
-  await page.goto("/library");
+  await page.goto("/library#scripts");
   await page.getByRole("button", { name: "Delete Night at Gull Rock" }).click();
+  await page.getByRole("button", { name: "Delete Night at Gull Rock for good" }).click();
   await expect(page.getByText("Nothing here yet.")).toBeVisible();
   await page.goto("/");
   await createSession(page);

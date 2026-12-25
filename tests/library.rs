@@ -304,3 +304,169 @@ async fn nobody_else_can_look_at_a_file() {
     let wrong = format!("/api/packs/{}", files.script);
     assert_eq!(ada.get(&wrong).await.status(), 404);
 }
+
+/// A file kept somewhere else, as a link would lead to.
+async fn elsewhere() -> String {
+    use axum::Router;
+    use axum::routing::get;
+    let big = "[\"cook\"]".to_string() + &" ".repeat(512 * 1024);
+    let routes = Router::new()
+        .route("/gull-rock.json", get(|| async { SCRIPT }))
+        .route(
+            "/page",
+            get(|| async { "<!doctype html><title>A script</title>" }),
+        )
+        .route("/big.json", get(move || async move { big }))
+        .route(
+            "/moved",
+            get(|| async { axum::response::Redirect::temporary("/gull-rock.json") }),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, routes).await.unwrap() });
+    format!("http://{address}")
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_version_takes_the_place_of_a_file() {
+    let app = TestApp::start().await;
+    let ada = app.signed_in("Ada").await;
+    let files = ada.import().await;
+    let session = ada.start_session().await;
+    let mut pack: Value = serde_json::from_str(PACK).unwrap();
+    pack["name"] = json!("Lighthouse, again");
+    let path = format!("/api/packs/{}", files.pack);
+    let new: Imported = ada
+        .put(&path, &json!({ "text": pack.to_string() }))
+        .await
+        .json()
+        .await
+        .unwrap();
+    assert_eq!((new.entry.id, new.unchanged), (files.pack, false));
+    assert!(new.entry.updated_at.is_some());
+    assert!(new.broken.is_empty());
+    let packs = list(&ada, "/api/packs").await;
+    assert_eq!(packs.len(), 1);
+    assert_eq!(packs[0].name, "Lighthouse, again");
+    // Its script is still for it, and the session plays with what it had.
+    assert_eq!(list(&ada, "/api/scripts").await[0].pack, Some(files.pack));
+    let played = format!("{}/content", ada.session(&session).await);
+    let played: Value = ada.get(&played).await.json().await.unwrap();
+    assert_eq!(played["pack"]["name"], "Lighthouse");
+    // Only the text the library and the session keep is left.
+    assert_eq!(contents_kept(&app).await, 3);
+
+    // The same text again changes nothing.
+    let again: Imported = ada
+        .put(&path, &json!({ "text": pack.to_string() }))
+        .await
+        .json()
+        .await
+        .unwrap();
+    assert!(again.unchanged);
+
+    // A pack that no longer has its script's characters says so.
+    pack["characters"] = json!([pack["characters"][0].clone()]);
+    let fewer: Imported = ada
+        .put(&path, &json!({ "text": pack.to_string() }))
+        .await
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(fewer.broken, ["Night at Gull Rock"]);
+
+    // Another file's text is that file.
+    let other = ada
+        .post("/api/packs", &json!({ "text": PACK }))
+        .await
+        .json::<Imported>()
+        .await
+        .unwrap();
+    let refusal = refused(
+        422,
+        ErrorCode::FileRefused,
+        error(ada.put(&path, &json!({ "text": PACK })).await).await,
+    );
+    assert!(refusal.errors[0].message.contains(&other.entry.name));
+
+    // A new version of a script may be for another pack.
+    let script = format!("/api/scripts/{}", files.script);
+    let body = json!({ "text": SCRIPT, "pack": other.entry.id });
+    let moved: Imported = ada.put(&script, &body).await.json().await.unwrap();
+    assert_eq!(moved.entry.pack, Some(other.entry.id));
+    assert!(moved.unchanged);
+    // Nobody else's file can be replaced.
+    let bo = app.signed_in("Bo").await;
+    assert_eq!(bo.put(&script, &body).await.status(), 404);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_script_comes_from_a_link_and_can_be_fetched_again() {
+    let app = TestApp::start_with(&[("LOTS_PRIVATE_LINKS", "true")]).await;
+    let ada = app.signed_in("Ada").await;
+    let files = ada.import().await;
+    ada.delete(&format!("/api/scripts/{}", files.script)).await;
+    let site = elsewhere().await;
+    let link = format!("{site}/gull-rock.json");
+    let body = json!({ "link": link, "pack": files.pack });
+    let imported: Imported = ada.post("/api/scripts", &body).await.json().await.unwrap();
+    assert_eq!(imported.entry.name, "Night at Gull Rock");
+    assert_eq!(imported.entry.link.as_deref(), Some(link.as_str()));
+    assert_eq!(list(&ada, "/api/scripts").await[0].link, Some(link.clone()));
+
+    let path = format!("/api/scripts/{}", imported.entry.id);
+    let again: Imported = ada.put(&path, &body).await.json().await.unwrap();
+    assert!(again.unchanged);
+    // A file from the device is from no link.
+    let body = json!({ "text": SCRIPT, "pack": files.pack });
+    let own: Imported = ada.put(&path, &body).await.json().await.unwrap();
+    assert_eq!(own.entry.link, None);
+    // A link may send you on.
+    let moved = json!({ "link": format!("{site}/moved"), "pack": files.pack });
+    assert_eq!(ada.put(&path, &moved).await.status(), 200);
+
+    for (path, said) in [
+        ("/page", "web page"),
+        ("/big.json", "over 512 KB"),
+        ("/nothing.json", "Nothing is at that link"),
+    ] {
+        let body = json!({ "link": format!("{site}{path}"), "pack": files.pack });
+        let refusal = refused(
+            422,
+            ErrorCode::FileRefused,
+            error(ada.post("/api/scripts", &body).await).await,
+        );
+        assert!(
+            refusal.errors[0].message.contains(said),
+            "{path}: {refusal:?}"
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_cant_reach_into_the_servers_own_network() {
+    let app = TestApp::start().await;
+    let ada = app.signed_in("Ada").await;
+    let files = ada.import().await;
+    let site = elsewhere().await;
+    let local = site.replace("http://127.0.0.1", "https://localhost");
+    for link in [
+        format!("{site}/gull-rock.json"),
+        format!("{local}/gull-rock.json"),
+        "https://169.254.169.254/latest/meta-data".into(),
+        "https://[::1]/gull-rock.json".into(),
+    ] {
+        let body = json!({ "link": link, "pack": files.pack });
+        let refusal = refused(
+            422,
+            ErrorCode::FileRefused,
+            error(ada.post("/api/scripts", &body).await).await,
+        );
+        let said = &refusal.errors[0].message;
+        assert!(
+            said.contains("https") || said.contains("private network"),
+            "{link}: {said}"
+        );
+    }
+    assert_eq!(list(&ada, "/api/scripts").await.len(), 1);
+}

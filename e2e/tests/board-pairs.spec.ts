@@ -57,7 +57,7 @@ test("the library shows all the pair rules a pack has", async ({ page, address }
   await page.goto("/library");
   await page.getByLabel("Import a rules pack from this device").setInputFiles(PACK);
   await expect(page.getByText("Imported “Lighthouse”")).toBeVisible();
-  await page.getByRole("link", { name: "Lighthouse" }).click();
+  await page.getByRole("link", { name: "Lighthouse", exact: true }).click();
   const rules = page.locator("section", { has: page.getByRole("heading", { name: "Pair rules (3)" }) });
   await expect(rules.getByText("Bosun and Fogsinger")).toBeVisible();
   await expect(rules.getByRole("listitem")).toHaveCount(3);

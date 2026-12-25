@@ -46,6 +46,8 @@ const lots = (address: string, database: string, settings: Record<string, string
     LOTS_LIVEKIT_API: "",
     LOTS_LIVEKIT_KEY: "",
     LOTS_LIVEKIT_SECRET: "",
+    // Links in the tests lead to servers of their own, on this computer.
+    LOTS_PRIVATE_LINKS: "true",
     ...settings,
   },
 });

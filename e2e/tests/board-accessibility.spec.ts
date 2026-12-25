@@ -49,11 +49,18 @@ test.describe("at every size", () => {
     await page.goto("/library");
     await expect(page.getByRole("button", { name: "Delete Lighthouse" })).toBeVisible();
     await check(page);
-    for (const file of ["Lighthouse", "Night at Gull Rock"]) {
-      await page.getByRole("link", { name: file }).click();
+    await page.getByRole("button", { name: "Update Lighthouse" }).click();
+    await page.getByRole("button", { name: "Add a rules pack" }).click();
+    await check(page);
+    await page.getByRole("tab", { name: /^Scripts/ }).click();
+    await page.getByRole("button", { name: "Update Night at Gull Rock" }).click();
+    await page.getByRole("button", { name: "Delete Night at Gull Rock" }).click();
+    await check(page);
+    for (const [part, file] of [["packs", "Lighthouse"], ["scripts", "Night at Gull Rock"]]) {
+      await page.goto(`/library#${part}`);
+      await page.getByRole("link", { name: file, exact: true }).click();
       await expect(page.getByRole("heading", { name: "Other nights", level: 2 })).toBeVisible();
       await check(page);
-      await page.getByRole("link", { name: "Back to the library" }).click();
     }
   });
 

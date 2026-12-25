@@ -18,10 +18,14 @@ pub struct NewPack {
     pub text: String,
 }
 
-/// A script to import, with the pack it is for.
+/// A script to import, with the pack it is for: its text, or a link to it.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct NewScript {
+    #[serde(default)]
     pub text: String,
+    /// Fetched by the server when there is no text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
     pub pack: Uuid,
 }
 
@@ -32,9 +36,15 @@ pub struct LibraryEntry {
     pub id: Uuid,
     pub name: String,
     pub added_at: String,
+    /// When a new version last replaced it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<String>,
     /// The pack a script was checked with, while that is in the library.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pack: Option<Uuid>,
+    /// Where this version was fetched from, so it can be fetched again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -42,6 +52,12 @@ pub struct Imported {
     pub entry: LibraryEntry,
     /// What the file asks for that LOTS can't do yet.
     pub unsupported: Vec<String>,
+    /// For a new version that is the same as the one kept.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unchanged: bool,
+    /// For a new version of a pack: the scripts for it that it can't read.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub broken: Vec<String>,
 }
 
 /// A saved file and what is in it.

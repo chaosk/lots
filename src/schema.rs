@@ -89,6 +89,8 @@ diesel::table! {
         pack_id -> Nullable<Uuid>,
         name -> Text,
         added_at -> Timestamptz,
+        updated_at -> Nullable<Timestamptz>,
+        link -> Nullable<Text>,
     }
 }
 
