@@ -177,7 +177,11 @@ async fn packs_and_sessions_from_before_character_types_still_open() {
     .unwrap();
     let found: Column = diesel::sql_query(saved).get_result(&mut db).await.unwrap();
     assert!(found.described.starts_with("5 "), "{}", found.described);
-    assert!(!found.described.contains(r#""team""#), "{}", found.described);
+    assert!(
+        !found.described.contains(r#""team""#),
+        "{}",
+        found.described
+    );
     // As it was imported, so its text is the example's again.
     let example = include_str!("../content/example/lighthouse.pack.json");
     assert!(
