@@ -17,9 +17,9 @@
 | `ExtraHands(u8)` | `vote` / `extra-hands` | `value`: 1 to 9 |
 | `DeadOnly` | `vote` / `dead-only` | |
 | `FinalVotesBack` | `ability` / `ghost-votes` | `time` |
-| `Pointing { team }` | `ability` / `pointing` | `time`, `global`: a team of the pack, or none |
+| `Pointing { character_type }` | `ability` / `pointing` | `time`, `global`: a character type of the pack, or none |
 | `PublicReminders` | `reminder` / `public` | |
-| `ReplaceType(team)` | `reminder` / `replace-type` | `value`: a team of the pack |
+| `ReplaceType(character_type)` | `reminder` / `replace-type` | `value`: a character type of the pack |
 | `TakesTurn { token, when }` | `reminder` / `takes-turn` | `value` and `when`: texts of the character's reminder tokens |
 
 Each also keeps `time: Option<Time>` where the entry has one. Unknown entries, `open-eyes` included, stay in `unsupported` as today.
@@ -48,7 +48,7 @@ Each also keeps `time: Option<Time>` where the entry has one. Unknown entries, `
 |---|---|
 | `id` | |
 | `character` | Whose trait started it |
-| `taking_part: Vec<Uuid>` | Seats, fixed at the start from counted-as teams, or every player |
+| `taking_part: Vec<Uuid>` | Seats, fixed at the start from counted-as character types, or every player |
 | `arrows: BTreeMap<Uuid, Uuid>` | From seat to seat. Missing means not pointing |
 | `frozen_at: Option<i64>` | When the countdown ends. After it, arrows can't change |
 

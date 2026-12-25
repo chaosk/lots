@@ -7,8 +7,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
+use super::character::TypeField;
 use super::fields::{self, Fields, Problems, check_whole};
-use super::{Content, Side, Team};
+use super::{CharacterType, Content, Side};
 use crate::game::Seat;
 use crate::messages::{Block, HIGHEST_NUMBER, LONGEST_TEXT, Look, Picture};
 
@@ -48,7 +49,7 @@ pub enum SideFrom {
 #[serde(rename_all = "camelCase")]
 pub enum PlayersFrom {
     Side(Side),
-    Team(String),
+    CharacterType(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -67,7 +68,8 @@ pub(super) type Mention = (String, String);
 pub(super) fn read(
     from: &Fields,
     most: usize,
-    teams: &[Team],
+    field: TypeField,
+    character_types: &[CharacterType],
     mentions: &mut Vec<Mention>,
     problems: &mut Problems,
 ) -> Vec<Preset> {
@@ -109,7 +111,7 @@ pub(super) fn read(
             .filter_map(|(at, value)| {
                 let path = format!("{}[{at}]", preset.path("blocks"));
                 let from = fields::fields(value, path, problems)?;
-                block(&from, teams, mentions, problems)
+                block(&from, field, character_types, mentions, problems)
             })
             .collect();
         if let (Some(id), Some(name)) = (id, name) {
@@ -138,7 +140,8 @@ fn read_picture(picture: &Value, preset: &Fields, problems: &mut Problems) -> Op
 /// A block has one field, which says what it is. `null` leaves a gap.
 fn block(
     from: &Fields,
-    teams: &[Team],
+    field: TypeField,
+    character_types: &[CharacterType],
     mentions: &mut Vec<Mention>,
     problems: &mut Problems,
 ) -> Option<Ready> {
@@ -185,14 +188,19 @@ fn block(
             (_, Some("good")) => Some(PlayersFrom::Side(Side::Good)),
             (_, Some("evil")) => Some(PlayersFrom::Side(Side::Evil)),
             (Some(value), _) => {
-                let team = value.get("team").and_then(Value::as_str);
-                match team.filter(|id| teams.iter().any(|team| team.id == **id)) {
-                    Some(team) => Some(PlayersFrom::Team(team.into())),
+                let key = field.key();
+                let character_type = value.get(key).and_then(Value::as_str);
+                match character_type.filter(|id| {
+                    character_types
+                        .iter()
+                        .any(|character_type| character_type.id == **id)
+                }) {
+                    Some(character_type) => Some(PlayersFrom::CharacterType(character_type.into())),
                     None => {
-                        return wrong(
-                            "This must be good, evil, null, or a team of this rules pack such as \
-                             { \"team\": \"crew\" }.",
-                        );
+                        return wrong(&format!(
+                            "This must be good, evil, null, or a character type of this rules pack \
+                             such as {{ \"{key}\": \"crew\" }}."
+                        ));
                     }
                 }
             }
@@ -234,9 +242,12 @@ pub(super) fn check_mentions(
     }
 }
 
-/// What is offered when a rules pack has no messages of its own. The teams' names
+/// What is offered when a rules pack has no messages of its own. The character types' names
 /// are all that it says about a game.
-pub(super) fn usual(teams: &[Team], setup: &BTreeMap<u32, BTreeMap<String, u32>>) -> Vec<Preset> {
+pub(super) fn usual(
+    character_types: &[CharacterType],
+    setup: &BTreeMap<u32, BTreeMap<String, u32>>,
+) -> Vec<Preset> {
     let one = |id: &str, name: &str, color: &str, picture, more: Vec<Ready>| {
         let mut blocks = vec![Ready::Text(name.into())];
         blocks.extend(more);
@@ -268,25 +279,37 @@ pub(super) fn usual(teams: &[Team], setup: &BTreeMap<u32, BTreeMap<String, u32>>
             vec![Ready::Characters(Some(CharactersFrom::Bluffs))],
         ),
     ];
-    let evil = teams
-        .iter()
-        .filter(|team| team.kind == super::TeamKind::Player && team.side == Some(Side::Evil));
-    all.extend(evil.map(|team| {
-        let picture = if team.sees_bluffs {
+    let evil = character_types.iter().filter(|character_type| {
+        character_type.kind == super::TypeKind::Player && character_type.side == Some(Side::Evil)
+    });
+    all.extend(evil.map(|character_type| {
+        let picture = if character_type.sees_bluffs {
             Picture::Horns
         } else {
             Picture::Pair
         };
-        let players = Ready::Players(Some(PlayersFrom::Team(team.id.clone())));
-        // Some teams have one player in every game.
-        let most = setup.values().filter_map(|teams| teams.get(&team.id)).max();
+        let players = Ready::Players(Some(PlayersFrom::CharacterType(character_type.id.clone())));
+        // Some character types have one player in every game.
+        let most = setup
+            .values()
+            .filter_map(|character_types| character_types.get(&character_type.id))
+            .max();
         let name = if most == Some(&1) {
-            let one = team.name.strip_suffix('s').unwrap_or(&team.name);
+            let one = character_type
+                .name
+                .strip_suffix('s')
+                .unwrap_or(&character_type.name);
             format!("This is the {one}")
         } else {
-            format!("These are your {}", team.name)
+            format!("These are your {}", character_type.name)
         };
-        one(&team.id, &name, &team.color, picture, vec![players])
+        one(
+            &character_type.id,
+            &name,
+            &character_type.color,
+            picture,
+            vec![players],
+        )
     }));
     all.extend([
         one(
@@ -358,8 +381,10 @@ impl Preset {
         let players = |from: &PlayersFrom| {
             let fits = |seat: &&Seat| match from {
                 PlayersFrom::Side(side) => side_of(seat) == Some(*side),
-                // A token may count the seat as another team.
-                PlayersFrom::Team(team) => seat.counted_team(content).as_ref() == Some(team),
+                // A token may count the seat as another character type.
+                PlayersFrom::CharacterType(character_type) => {
+                    seat.counted_type(content).as_ref() == Some(character_type)
+                }
             };
             let others = seats
                 .iter()

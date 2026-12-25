@@ -1,4 +1,4 @@
-//! What traits come to in a game: in play, having an ability, and the team a seat
+//! What traits come to in a game: in play, having an ability, and the character type a seat
 //! counts as (007, FR-070, FR-110).
 
 mod support;
@@ -79,22 +79,22 @@ fn without_a_list_nothing_takes_an_ability_away() {
 }
 
 #[test]
-fn a_replace_type_token_changes_the_team_a_seat_counts_as() {
+fn a_replace_type_token_changes_the_character_type_a_seat_counts_as() {
     let mut table = Table::by_day(5).traits();
     let content = table.content.clone();
     table.set_character("P1", "crow-a");
     assert_eq!(
-        table.seat("P1").counted_team(&content).as_deref(),
+        table.seat("P1").counted_type(&content).as_deref(),
         Some("crow")
     );
     add(&mut table, "P1", label("mask", "Wears the mask"));
     assert_eq!(
-        table.seat("P1").counted_team(&content).as_deref(),
+        table.seat("P1").counted_type(&content).as_deref(),
         Some("picker")
     );
     turn_last(&mut table, "P1");
     assert_eq!(
-        table.seat("P1").counted_team(&content).as_deref(),
+        table.seat("P1").counted_type(&content).as_deref(),
         Some("crow")
     );
 }

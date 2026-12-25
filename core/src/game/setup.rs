@@ -5,15 +5,15 @@ use uuid::Uuid;
 use super::Seat;
 use super::{Before, MOST_SEATS, Outcome, Phase, Table};
 use crate::command::{Rejection, Warning};
-use crate::content::{Content, Side, TeamKind, Time, Trait};
+use crate::content::{Content, Side, Time, Trait, TypeKind};
 
 /// Whether a character makes its seat a traveller's, or why it can't be on a seat.
 /// None makes it an ordinary one.
 pub(super) fn seat_kind(content: &Content, character: Option<&str>) -> Result<bool, Rejection> {
     match character.map(|character| content.kind_of(character)) {
-        None | Some(Some(TeamKind::Player)) => Ok(false),
-        Some(Some(TeamKind::Traveller)) => Ok(true),
-        Some(Some(TeamKind::Mutator)) => Err(Rejection::WrongKindOfCharacter),
+        None | Some(Some(TypeKind::Player)) => Ok(false),
+        Some(Some(TypeKind::Traveller)) => Ok(true),
+        Some(Some(TypeKind::Mutator)) => Err(Rejection::WrongKindOfCharacter),
         Some(None) => Err(Rejection::NoSuchCharacter),
     }
 }
@@ -36,7 +36,7 @@ fn count(characters: &[String], character: &str) -> usize {
 }
 
 impl Table<'_, '_> {
-    pub(super) fn check_kind(&self, character: &str, kind: TeamKind) -> Outcome {
+    pub(super) fn check_kind(&self, character: &str, kind: TypeKind) -> Outcome {
         match self.content.kind_of(character) {
             None => Err(Rejection::NoSuchCharacter),
             Some(found) if found == kind => Ok(()),
@@ -46,7 +46,7 @@ impl Table<'_, '_> {
 
     pub(super) fn choose_characters(&mut self, characters: &[String]) -> Outcome {
         for character in characters {
-            self.check_kind(character, TeamKind::Player)?;
+            self.check_kind(character, TypeKind::Player)?;
             if self
                 .content
                 .character(character)
@@ -70,7 +70,7 @@ impl Table<'_, '_> {
     }
 
     pub(super) fn add_mutator(&mut self, character: &str) -> Outcome {
-        self.check_kind(character, TeamKind::Mutator)?;
+        self.check_kind(character, TypeKind::Mutator)?;
         if count(&self.game.mutators, character) == 0 {
             self.game.mutators.push(character.into());
         }
@@ -198,7 +198,7 @@ impl Table<'_, '_> {
         }
         let mut bluffs: Vec<String> = Vec::new();
         for character in characters {
-            self.check_kind(character, TeamKind::Player)?;
+            self.check_kind(character, TypeKind::Player)?;
             if bluffs.contains(character) {
                 continue;
             }

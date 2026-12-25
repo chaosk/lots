@@ -8,7 +8,7 @@ It is read together with a [rules pack](rules-pack.md).
 | Entry | Meaning |
 |---|---|
 | `"lampkeeper"` or `{ "id": "lampkeeper" }` | A character defined in the rules pack |
-| Object with `id`, `name`, `team` and `ability` | A complete character, used instead of any pack character with that ID |
+| Object with `id`, `name`, `team` and `ability` | A complete character, used instead of any pack character with that ID. `team` is one of the pack's character types |
 | Object with `"id": "_meta"` | Information about the script. At most one |
 
 An object with some, but not all, of the four character fields is an error.
@@ -55,9 +55,9 @@ Since [feature 007](../../007-traits/spec.md), these are supported too. Their op
 | `vote` / `extra-hands` | A dead player who notes one of its tokens on their own seat may raise up to `value` hands |
 | `vote` / `dead-only` | While its living holder has their ability, only the dead vote in executions, without spending their final vote |
 | `ability` / `ghost-votes` | The storyteller can give every dead player their final vote back |
-| `ability` / `pointing` | The storyteller can start a pointing vote, for everyone or for the team in `global` |
+| `ability` / `pointing` | The storyteller can start a pointing vote, for everyone or for the character type in `global` |
 | `reminder` / `public` | Everyone sees the character's tokens on the seats |
-| `reminder` / `replace-type` | A seat with one of its tokens counts as the team in `value`, in lists of a team's players |
+| `reminder` / `replace-type` | A seat with one of its tokens counts as the character type in `value`, in lists of a character type's players |
 | `reminder` / `takes-turn` | A seat with its `value` token makes the character wake at that seat's character's step |
 | `selection` / `characters-unknown` (LOTS's own) | While the mutator is in play, players are sent no character and no side |
 
@@ -83,5 +83,5 @@ A character can have up to 100 entries. A rule between a character and itself is
 
 ## Refused
 
-Files over 512 KB, unknown character IDs, duplicate IDs, teams the pack does not define, and incomplete
+Files over 512 KB, unknown character IDs, duplicate IDs, character types the pack does not define, and incomplete
 characters. All problems are reported together.

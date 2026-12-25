@@ -6,14 +6,14 @@
     "format",
     "formatVersion",
     "name",
-    "teams"
+    "characterTypes"
   ],
   "properties": {
     "format": {
       "const": "lots-rules-pack"
     },
     "formatVersion": {
-      "const": 1
+      "const": 2
     },
     "name": {
       "type": "string",
@@ -30,7 +30,7 @@
       "minLength": 0,
       "maxLength": 50
     },
-    "teams": {
+    "characterTypes": {
       "type": "array",
       "minItems": 1,
       "maxItems": 20,
@@ -315,7 +315,7 @@
         "required": [
           "id",
           "name",
-          "team",
+          "characterType",
           "ability"
         ],
         "properties": {
@@ -329,7 +329,7 @@
             "minLength": 1,
             "maxLength": 60
           },
-          "team": {
+          "characterType": {
             "type": "string",
             "pattern": "^[a-z0-9_-]+$",
             "maxLength": 50
@@ -584,10 +584,10 @@
                   {
                     "type": "object",
                     "required": [
-                      "team"
+                      "characterType"
                     ],
                     "properties": {
-                      "team": {
+                      "characterType": {
                         "type": "string",
                         "pattern": "^[a-z0-9_-]+$",
                         "maxLength": 50

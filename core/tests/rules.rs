@@ -285,7 +285,7 @@ proptest! {
 
 #[test]
 fn no_game_is_built_in() {
-    // Whatever the packs call their teams, steps and characters, the rules never do.
+    // Whatever the packs call their character types, steps and characters, the rules never do.
     let packs = [
         include_str!("../../content/example/lighthouse.pack.json"),
         include_str!("../../specs/002-storyteller-board/contracts/rules-pack.example.json"),
@@ -293,7 +293,7 @@ fn no_game_is_built_in() {
     let mut ids = Vec::new();
     for pack in packs {
         let pack: serde_json::Value = serde_json::from_str(pack).unwrap();
-        for list in ["teams", "characters", "nightSteps"] {
+        for list in ["characterTypes", "characters", "nightSteps"] {
             let entries = pack[list].as_array().unwrap();
             ids.extend(
                 entries

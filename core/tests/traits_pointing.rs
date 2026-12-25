@@ -126,7 +126,7 @@ fn who_takes_part_is_fixed_as_it_starts() {
 }
 
 #[test]
-fn without_a_team_every_player_takes_part_and_everyone_sees_it() {
+fn without_a_character_type_every_player_takes_part_and_everyone_sees_it() {
     let mut night = Night::new();
     night.table.deal_to("P3", "crowd");
     night.start("crowd");
@@ -162,7 +162,7 @@ fn others_cant_point() {
 }
 
 #[test]
-fn an_outsider_cant_tell_whether_a_team_is_pointing() {
+fn an_outsider_cant_tell_whether_a_character_type_is_pointing() {
     let mut night = Night::new();
     let without = night.point("P3", Some("P1"));
     night.start("flock");
@@ -271,7 +271,7 @@ fn a_mutator_or_a_storytellers_own_character_starts_one_too() {
 }
 
 #[test]
-fn taking_part_follows_the_team_a_seat_counts_as() {
+fn taking_part_follows_the_character_type_a_seat_counts_as() {
     let mut night = Night::new();
     // P2's token counts them as a picker, and so out of the crows' vote.
     night.table.tell(Command::AddReminder {

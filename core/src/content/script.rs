@@ -4,12 +4,12 @@ use std::collections::BTreeSet;
 
 use serde_json::Value;
 
-use super::character::{self, Entry};
+use super::character::{self, Entry, TypeField};
 use super::fields::{self, Fields, Problems};
 use super::ids;
 use super::pack::Pack;
 use super::presets;
-use super::{About, Content, NightStep, PairRule, Problem, SCRIPT_BYTES, TeamKind};
+use super::{About, Content, NightStep, PairRule, Problem, SCRIPT_BYTES, TypeKind};
 
 /// A complete character has all of these.
 const CHARACTER: [&str; 3] = ["name", "team", "ability"];
@@ -106,7 +106,8 @@ impl Content {
                     entries.extend(character::read(
                         id.into(),
                         &from,
-                        &pack.teams,
+                        TypeField::Script,
+                        &pack.character_types,
                         &mut problems,
                     ));
                 }
@@ -192,11 +193,11 @@ fn combine(pack: &Pack, information: Information, mut entries: Vec<Entry>) -> Co
     }
     for entry in &pack.characters {
         let kind = pack
-            .teams
+            .character_types
             .iter()
-            .find(|team| team.id == entry.character.team)
-            .map(|team| team.kind);
-        let extra = matches!(kind, Some(TeamKind::Traveller | TeamKind::Mutator));
+            .find(|character_type| character_type.id == entry.character.character_type)
+            .map(|character_type| character_type.kind);
+        let extra = matches!(kind, Some(TypeKind::Traveller | TypeKind::Mutator));
         if extra
             && !entries
                 .iter()
@@ -218,7 +219,7 @@ fn combine(pack: &Pack, information: Information, mut entries: Vec<Entry>) -> Co
         pack: pack.about.clone(),
         script: about,
         extra_rules,
-        teams: pack.teams.clone(),
+        character_types: pack.character_types.clone(),
         setup: pack.setup.clone(),
         sizes: pack.sizes.clone(),
         votes: pack.votes,

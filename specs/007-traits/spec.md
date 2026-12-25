@@ -62,18 +62,18 @@ A character's reminder tokens change how much a seat's vote counts. The script g
 
 ### User Story 3 - Point at a player together (Priority: P2)
 
-Players of one team, or everyone, point at a player while they talk. Everyone taking part sees the arrows move. The storyteller freezes the result with a countdown.
+Players of one character type, or everyone, point at a player while they talk. Everyone taking part sees the arrows move. The storyteller freezes the result with a countdown.
 
 **Why this priority**: It is a new kind of vote, used by fewer characters than ordinary votes.
 
-**Independent Test**: With a pointing trait for one team, start it from the character. Check that that team's players see each other's arrows live, that nobody else receives anything, and that the countdown freezes the result.
+**Independent Test**: With a pointing trait for one character type, start it from the character. Check that that character type's players see each other's arrows live, that nobody else receives anything, and that the countdown freezes the result.
 
 **Acceptance Scenarios**:
 
-1. **Given** a character with `{ "type": "ability", "name": "pointing", "time": "night", "global": "<team>" }` is in play, **When** it is night, **Then** the storyteller can start a pointing vote from that character. By day they can't.
-2. **Given** a pointing vote has started, **When** a player of that team looks at the circle, **Then** they see every taking part player's arrow, and in the middle the player with the most arrows, and how many.
+1. **Given** a character with `{ "type": "ability", "name": "pointing", "time": "night", "global": "<character type>" }` is in play, **When** it is night, **Then** the storyteller can start a pointing vote from that character. By day they can't.
+2. **Given** a pointing vote has started, **When** a player of that character type looks at the circle, **Then** they see every taking part player's arrow, and in the middle the player with the most arrows, and how many.
 3. **Given** a pointing vote, **When** a player points, **Then** they may point at anyone, themselves included, change their arrow as often as they like, or take it back. Dead players take part too, without spending a final vote.
-4. **Given** a pointing vote for one team, **When** anyone else looks, other players and spectators included, **Then** they receive nothing about it, not even that it happens.
+4. **Given** a pointing vote for one character type, **When** anyone else looks, other players and spectators included, **Then** they receive nothing about it, not even that it happens.
 5. **Given** an entry without `global`, **When** a pointing vote starts, **Then** every player points, and everyone sees it.
 6. **Given** a pointing vote, **When** the storyteller presses the countdown, **Then** everyone taking part sees 3, 2, 1, and then the arrows are frozen. The storyteller sees the result and decides what follows.
 
@@ -142,17 +142,17 @@ Every trait, old and new, is defined the same way in the core. Adding one doesn'
 
 ---
 
-### User Story 8 - Counted as another team (Priority: P2)
+### User Story 8 - Counted as another character type (Priority: P2)
 
-A player is dealt this character. On the board, the storyteller then gives their seat another team's character, whose ability they use, and puts this character's token there. At the reveal, `replace-character` shows them as this character again. Until then, the app must count them in the automatic team lists as the team the entry names, because they aren't really on the board character's team. This is a separate trait from `replace-character`, which is only about the reveal.
+A player is dealt this character. On the board, the storyteller then gives their seat another character type's character, whose ability they use, and puts this character's token there. At the reveal, `replace-character` shows them as this character again. Until then, the app must count them in the automatic character type lists as the character type the entry names, because they aren't really on the board character's character type. This is a separate trait from `replace-character`, which is only about the reveal.
 
 **Why this priority**: Without it, night messages and pointing votes include someone the storyteller has to take out by hand every time.
 
-**Independent Test**: Deal a player this character, then give their seat a character of another team on the board and add this character's token. Check that a message naming the board character's team, and a pointing vote for that team, both leave the seat out, that lists of the named team include it, and that the player's own screen still shows what they were dealt.
+**Independent Test**: Deal a player this character, then give their seat a character of another character type on the board and add this character's token. Check that a message naming the board character's character type, and a pointing vote for that character type, both leave the seat out, that lists of the named character type include it, and that the player's own screen still shows what they were dealt.
 
 **Acceptance Scenarios**:
 
-1. **Given** a character with `{ "type": "reminder", "name": "replace-type", "value": "<team id>" }`, **When** one of its tokens lies face up on a seat, **Then** messages that fill in a team's players, and pointing votes for a team (User Story 3), count that seat as the team in `value`, whatever character the board gives it.
+1. **Given** a character with `{ "type": "reminder", "name": "replace-type", "value": "<character type id>" }`, **When** one of its tokens lies face up on a seat, **Then** messages that fill in a character type's players, and pointing votes for a character type (User Story 3), count that seat as the character type in `value`, whatever character the board gives it.
 2. **Given** such a seat, **When** a storyteller writes a message, **Then** they can still add or remove that player by hand.
 3. **Given** the token is turned upside down or removed, **When** a list is filled in again, **Then** the seat is counted as before.
 
@@ -240,10 +240,10 @@ The rules pack lists the reminder token texts that mean a character has no abili
 - **Two pointing traits in play**: each is started from its own character, one at a time.
 - **A public token's character leaves play**: the token stays public, as tokens stay until removed (002).
 - **`time` values**: the ones the format uses, such as `pregame`, `day` and `night`. An unknown value is reported, and the action is never offered.
-- **`global` naming no team of the pack**: reported on import, and the trait isn't offered.
+- **`global` naming no character type of the pack**: reported on import, and the trait isn't offered.
 - **`value` or `when` naming no token of the character**: reported on import, and the trait isn't offered.
-- **`replace-type` naming no team of the pack**: reported on import, and the trait isn't offered.
-- **Two `replace-type` tokens on one seat that name different teams**: the one placed last counts.
+- **`replace-type` naming no character type of the pack**: reported on import, and the trait isn't offered.
+- **Two `replace-type` tokens on one seat that name different character types**: the one placed last counts.
 - **Extra hands while the vote is secret**: the storyteller sees the hands counted as User Story 9 says. The player sees their own hands in grey.
 - **Extra hands and a multiplier on one seat**: the hands are counted first, then multiplied.
 - **A dead player with extra hands votes in an exile vote**: it is an ordinary vote, as dead players vote freely in exiles.
@@ -276,7 +276,7 @@ The rules pack lists the reminder token texts that mean a character has no abili
 **Pointing votes**
 
 - **FR-030**: While a character with `ability` / `pointing` is in play, a storyteller MUST be able to start a pointing vote from that character, at the times its `time` allows.
-- **FR-031**: The players of the team named by `global` MUST take part, dead or alive. Without `global`, every player takes part.
+- **FR-031**: The players of the character type named by `global` MUST take part, dead or alive. Without `global`, every player takes part.
 - **FR-032**: Taking part players MUST be able to point at any player, themselves included, change their arrow, or take it back, until the result is frozen.
 - **FR-033**: Everyone taking part, and storytellers, MUST see every arrow as it changes, and in the middle the player with the most arrows and how many. There is no minimum.
 - **FR-034**: Anyone not taking part MUST NOT receive anything about a pointing vote, not even that one is running. That those taking part see each other's arrows is a deliberate signal of this trait.
@@ -295,9 +295,9 @@ The rules pack lists the reminder token texts that mean a character has no abili
 
 - **FR-060**: While a mutator with `ability` / `distribute-roles` is in play, its popover MUST have "Send everyone their character", at the times its `time` allows. It sends each player their current character, as at the start (003), and nothing about anyone else's.
 
-**Counted as another team**
+**Counted as another character type**
 
-- **FR-070**: While a face-up token of a character with `reminder` / `replace-type` lies on a seat, automatic lists of a team's players, in messages and in pointing votes, MUST count that seat as the team named in `value`. Storytellers can still change the list by hand. It changes nothing else, the reveal included.
+- **FR-070**: While a face-up token of a character with `reminder` / `replace-type` lies on a seat, automatic lists of a character type's players, in messages and in pointing votes, MUST count that seat as the character type named in `value`. Storytellers can still change the list by hand. It changes nothing else, the reveal included.
 
 **Extra hands**
 
@@ -341,4 +341,4 @@ The rules pack lists the reminder token texts that mean a character has no abili
 - A traveller's vote can be multiplied like any other.
 - An exiled traveller is marked dead, so "dead" covers exiled for User Story 11.
 - Players can already put a character's reminder tokens on seats in their notes (003), which User Story 9 relies on.
-- Entry names are those of the publicly documented script format, which 002 already reads. Tests and examples use our own pack's teams and characters.
+- Entry names are those of the publicly documented script format, which 002 already reads. Tests and examples use our own pack's character types and characters.

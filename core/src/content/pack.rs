@@ -4,13 +4,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 
-use super::character::{self, Entry};
+use super::character::{self, Entry, TypeField};
 use super::fields::{self, Fields, Problems, check_whole};
 use super::ids;
 use super::presets::{self, Preset};
 use super::{
-    About, Counted, DeadVotes, PACK_BYTES, PackReminder, Problem, Side, Sides, Size, Team,
-    TeamKind, Terms, Ties, Votes,
+    About, CharacterType, Counted, DeadVotes, PACK_BYTES, PackReminder, Problem, Side, Sides, Size,
+    Terms, Ties, TypeKind, Votes,
 };
 use crate::talk::{LOCATION_LONGEST, MOST_LOCATIONS};
 
@@ -18,7 +18,7 @@ use crate::talk::{LOCATION_LONGEST, MOST_LOCATIONS};
 #[derive(Debug)]
 pub struct Pack {
     pub(super) about: About,
-    pub(super) teams: Vec<Team>,
+    pub(super) character_types: Vec<CharacterType>,
     pub(super) setup: BTreeMap<u32, BTreeMap<String, u32>>,
     pub(super) sizes: Vec<Size>,
     pub(super) votes: Votes,
@@ -141,13 +141,17 @@ pub(super) struct Step {
     pub other: Option<f64>,
 }
 
+/// The version of the rules pack format this release reads. Version 1 called
+/// character types teams.
+pub const FORMAT_VERSION: u64 = 2;
+
 const KNOWN: [&str; 18] = [
     "format",
     "formatVersion",
     "name",
     "author",
     "version",
-    "teams",
+    "characterTypes",
     "setup",
     "sizes",
     "votes",
@@ -182,18 +186,28 @@ impl Pack {
             );
             return Err(problems.0);
         }
-        if file.get("formatVersion") != Some(&json!(1)) {
+        if file.get("formatVersion") == Some(&json!(1)) {
             problems.add(
                 "formatVersion",
-                "This version of LOTS reads only format version 1.",
+                "This rules pack is in format version 1, which called character types teams. \
+                 To read it, set \"formatVersion\" to 2, rename \"teams\" to \"characterTypes\", \
+                 and rename each character's \"team\" to \"characterType\", as well as \"team\" \
+                 in the players of its messages.",
+            );
+            return Err(problems.0);
+        }
+        if file.get("formatVersion") != Some(&json!(FORMAT_VERSION)) {
+            problems.add(
+                "formatVersion",
+                format!("This version of LOTS reads only format version {FORMAT_VERSION}."),
             );
             return Err(problems.0);
         }
         let name = file.name("name", 100, &mut problems);
         let author = file.text("author", 100, &mut problems);
         let version = file.text("version", 50, &mut problems);
-        let teams = teams(&file, &mut problems);
-        let setup = setup(&file, &teams, &mut problems);
+        let character_types = character_types(&file, &mut problems);
+        let setup = setup(&file, &character_types, &mut problems);
         let sizes = sizes(&file, &mut problems);
         let votes = votes(&file, &mut problems);
         let sides = sides(&file, &mut problems);
@@ -204,9 +218,16 @@ impl Pack {
         let no_ability = file.texts("noAbility", 20, 60, &mut problems);
         let locations = locations(&file, &mut problems);
         let footnote = file.text("footnote", 200, &mut problems);
-        let characters = characters(&file, &teams, &steps, &mut problems);
+        let characters = characters(&file, &character_types, &steps, &mut problems);
         let mut mentions = Vec::new();
-        let messages = presets::read(&file, 50, &teams, &mut mentions, &mut problems);
+        let messages = presets::read(
+            &file,
+            50,
+            TypeField::Pack,
+            &character_types,
+            &mut mentions,
+            &mut problems,
+        );
         mentions.extend(characters.iter().flat_map(|one| one.mentions.clone()));
         let exists = |id: &str| characters.iter().any(|one| one.character.id == id);
         presets::check_mentions(&mentions, exists, &mut problems);
@@ -226,7 +247,7 @@ impl Pack {
                     author,
                     version,
                 },
-                teams,
+                character_types,
                 setup,
                 sizes,
                 votes,
@@ -290,58 +311,67 @@ fn new_id(from: &Fields, taken: &mut BTreeSet<String>, problems: &mut Problems) 
     None
 }
 
-fn teams(file: &Fields, problems: &mut Problems) -> Vec<Team> {
+fn character_types(file: &Fields, problems: &mut Problems) -> Vec<CharacterType> {
     let before = problems.0.len();
     let mut taken = BTreeSet::new();
-    let mut teams = Vec::new();
-    for team in each(file, "teams", 20, problems) {
-        let id = new_id(&team, &mut taken, problems);
-        let name = team.name("name", 60, problems);
-        let color = team.color("color", problems);
-        let kind = match team.get("kind").and_then(Value::as_str) {
-            Some("player") => Some(TeamKind::Player),
-            Some("traveller") => Some(TeamKind::Traveller),
-            Some("mutator") => Some(TeamKind::Mutator),
+    let mut character_types = Vec::new();
+    for character_type in each(file, "characterTypes", 20, problems) {
+        let id = new_id(&character_type, &mut taken, problems);
+        let name = character_type.name("name", 60, problems);
+        let color = character_type.color("color", problems);
+        let kind = match character_type.get("kind").and_then(Value::as_str) {
+            Some("player") => Some(TypeKind::Player),
+            Some("traveller") => Some(TypeKind::Traveller),
+            Some("mutator") => Some(TypeKind::Mutator),
             _ => {
                 problems.add(
-                    team.path("kind"),
+                    character_type.path("kind"),
                     "This must be player, traveller or mutator.",
                 );
                 None
             }
         };
-        let side = match (kind, team.get("side").and_then(Value::as_str)) {
-            (Some(TeamKind::Player), Some("good")) => Some(Side::Good),
-            (Some(TeamKind::Player), Some("evil")) => Some(Side::Evil),
-            (Some(TeamKind::Player), _) => {
+        let side = match (kind, character_type.get("side").and_then(Value::as_str)) {
+            (Some(TypeKind::Player), Some("good")) => Some(Side::Good),
+            (Some(TypeKind::Player), Some("evil")) => Some(Side::Evil),
+            (Some(TypeKind::Player), _) => {
                 problems.add(
-                    team.path("side"),
-                    "A team of players needs a side: good or evil.",
+                    character_type.path("side"),
+                    "A player character type needs a side: good or evil.",
                 );
                 None
             }
-            _ if team.get("side").is_some() => {
-                problems.add(team.path("side"), "Only teams of players have a side.");
+            _ if character_type.get("side").is_some() => {
+                problems.add(
+                    character_type.path("side"),
+                    "Only player character types have a side.",
+                );
                 None
             }
             _ => None,
         };
-        let sees_bluffs = match team.get("seesBluffs") {
+        let sees_bluffs = match character_type.get("seesBluffs") {
             None => false,
-            Some(Value::Bool(sees)) if !sees || kind != Some(TeamKind::Player) => {
+            Some(Value::Bool(sees)) if !sees || kind != Some(TypeKind::Player) => {
                 if *sees && kind.is_some() {
-                    problems.add(team.path("seesBluffs"), "Only teams of players see bluffs.");
+                    problems.add(
+                        character_type.path("seesBluffs"),
+                        "Only player character types see bluffs.",
+                    );
                 }
                 false
             }
             Some(Value::Bool(_)) => true,
             Some(_) => {
-                problems.add(team.path("seesBluffs"), "This must be true or false.");
+                problems.add(
+                    character_type.path("seesBluffs"),
+                    "This must be true or false.",
+                );
                 false
             }
         };
         if let (Some(id), Some(name), Some(kind)) = (id, name, kind) {
-            teams.push(Team {
+            character_types.push(CharacterType {
                 id,
                 name,
                 color: color.unwrap_or_default(),
@@ -351,15 +381,18 @@ fn teams(file: &Fields, problems: &mut Problems) -> Vec<Team> {
             });
         }
     }
-    if teams.is_empty() && problems.0.len() == before {
-        problems.add("teams", "A rules pack needs at least one team.");
+    if character_types.is_empty() && problems.0.len() == before {
+        problems.add(
+            "characterTypes",
+            "A rules pack needs at least one character type.",
+        );
     }
-    teams
+    character_types
 }
 
 fn setup(
     file: &Fields,
-    teams: &[Team],
+    character_types: &[CharacterType],
     problems: &mut Problems,
 ) -> BTreeMap<u32, BTreeMap<String, u32>> {
     let mut setup = BTreeMap::new();
@@ -382,24 +415,27 @@ fn setup(
             );
             continue;
         };
-        let Some(per_team) = fields::fields(value, path.clone(), problems) else {
+        let Some(per_type) = fields::fields(value, path.clone(), problems) else {
             continue;
         };
         let before = problems.0.len();
         let mut numbers = BTreeMap::new();
-        for (team, number) in per_team.object {
-            let path = per_team.path(team);
-            match teams.iter().find(|defined| defined.id == *team) {
+        for (character_type, number) in per_type.object {
+            let path = per_type.path(character_type);
+            match character_types
+                .iter()
+                .find(|defined| defined.id == *character_type)
+            {
                 None => problems.add(
                     path,
-                    format!("No team called \"{team}\" in this rules pack."),
+                    format!("No character type called \"{character_type}\" in this rules pack."),
                 ),
-                Some(defined) if defined.kind != TeamKind::Player => {
-                    problems.add(path, "Only teams of players have setup numbers.");
+                Some(defined) if defined.kind != TypeKind::Player => {
+                    problems.add(path, "Only player character types have setup numbers.");
                 }
                 Some(_) => {
                     if let Some(number) = check_whole(number, path, 0..=20, problems) {
-                        numbers.insert(team.clone(), number);
+                        numbers.insert(character_type.clone(), number);
                     }
                 }
             }
@@ -596,7 +632,7 @@ fn steps(file: &Fields, problems: &mut Problems) -> Vec<Step> {
 
 fn characters(
     file: &Fields,
-    teams: &[Team],
+    character_types: &[CharacterType],
     steps: &[Step],
     problems: &mut Problems,
 ) -> Vec<Entry> {
@@ -613,7 +649,13 @@ fn characters(
             );
         }
         // The other fields are checked even without a usable ID.
-        let character = character::read(id.clone().unwrap_or_default(), &from, teams, problems);
+        let character = character::read(
+            id.clone().unwrap_or_default(),
+            &from,
+            TypeField::Pack,
+            character_types,
+            problems,
+        );
         if id.is_some() {
             characters.extend(character);
         }

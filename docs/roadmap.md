@@ -23,9 +23,9 @@ pack has a character for each.
 
 - Secret votes, vote multipliers, extra hands for the dead, votes only the dead take part in, and returning spent
   final votes
-- Group votes that point at a player, for everyone or for one team
+- Group votes that point at a player, for everyone or for one character type
 - Replacing a player's character at the final reveal
-- Public reminder tokens, tokens that count a seat as another team, and tokens that wake a character at another's step
+- Public reminder tokens, tokens that count a seat as another character type, and tokens that wake a character at another's step
 - Chosen assignments that wait on the board until the storyteller sends them out (`distribute-roles`)
 - A mutator that keeps players from their characters (`characters-unknown`, LOTS's own)
 
@@ -55,7 +55,7 @@ Extra preset phrases and player replies were dropped. Night peeking (`open-eyes`
 | Storyteller | The person running the game. A game can have several |
 | Board | The storytellers' shared private view of the whole game. It holds the true state |
 | Player's screen | What one player has been told or believes. It can differ from the board |
-| Rules pack | Imported JSON describing a game: teams, setup numbers, game sizes and character library |
+| Rules pack | Imported JSON describing a game: character types, setup numbers, game sizes and character library |
 | Script | Imported JSON listing the characters available in one game |
 | Game size | A named range of player counts with its own setup rules |
 | Trait | A special feature that a character or mutator can have |

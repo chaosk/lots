@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use super::{Outcome, Session};
 use crate::command::{Command, Rejection, Says};
-use crate::content::{Character, Content, Side, TeamKind};
+use crate::content::{Character, Content, Side, TypeKind};
 use crate::game::{Game, Given};
 use crate::part::Part;
 
@@ -253,7 +253,7 @@ impl Session {
                 }
                 screen.bluffs.clear();
                 for character in characters {
-                    if content.kind_of(character) != Some(TeamKind::Player) {
+                    if content.kind_of(character) != Some(TypeKind::Player) {
                         return Err(Rejection::NoSuchCharacter);
                     }
                     if !screen.bluffs.contains(character) {

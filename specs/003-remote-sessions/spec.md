@@ -111,7 +111,7 @@ Players record what they believe about themselves and others. Nobody else sees i
 3. **Given** a player adds a reminder token, **When** they choose it, **Then** they can pick one belonging to any character on the script, or write their own.
 4. **Given** a storyteller moves, swaps, shuffles or removes seats, **When** players look at the circle, **Then** they see the change, and their private notes have moved with the seats.
 5. **Given** a player opens the game on another device, **When** it loads, **Then** their notes are there.
-6. **Given** a player whose own character is of a team that sees bluffs, **When** they look at their screen, **Then** they have an empty list for bluffs, and can fill it in themselves with what they are told at night.
+6. **Given** a player whose own character is of a character type that sees bluffs, **When** they look at their screen, **Then** they have an empty list for bluffs, and can fill it in themselves with what they are told at night.
 
 ---
 
@@ -258,7 +258,7 @@ Spectators see no characters. One can ask to see the board, and then watches the
 - **FR-028**: Players MUST be able to set the character and alignment on their own screen, and mark other seats with a suspected character, alignment and reminder tokens, with the same popover and reminder tokens as storytellers (002, FR-013), but without shrouds.
 - **FR-029**: Nobody else, including storytellers, MUST receive a player's private notes. They MUST never change the board.
 - **FR-030**: Private notes MUST be saved and follow the player between devices. They are cleared when a new game starts.
-- **FR-048**: While the character on a player's own screen is of a team that sees bluffs according to the rules pack, and the game size has bluffs, that player MUST have a list for bluffs beside the circle, like the storytellers' list in 002 (FR-067). It MUST start empty and MUST only be filled in by the player, from all characters on the script. It MUST NOT show which characters are in play, or that the storyteller has chosen or sent bluffs. It is a private note (FR-029, FR-030).
+- **FR-048**: While the character on a player's own screen is of a character type that sees bluffs according to the rules pack, and the game size has bluffs, that player MUST have a list for bluffs beside the circle, like the storytellers' list in 002 (FR-067). It MUST start empty and MUST only be filled in by the player, from all characters on the script. It MUST NOT show which characters are in play, or that the storyteller has chosen or sent bluffs. It is a private note (FR-029, FR-030).
 
 **Storytellers**
 

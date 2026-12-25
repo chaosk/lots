@@ -65,6 +65,7 @@ async fn sessions_from_before_there_were_people_still_open() {
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     let mut db = app.db().await;
     for step in [
+        include_str!("../migrations/20261231090000_character_types/down.sql"),
         include_str!("../migrations/20261227090000_night_messages/down.sql"),
         include_str!("../migrations/20261222090000_texts/down.sql"),
         include_str!("../migrations/20261221090000_sessions/down.sql"),
@@ -73,6 +74,7 @@ async fn sessions_from_before_there_were_people_still_open() {
         include_str!("../migrations/20261221090000_sessions/up.sql"),
         include_str!("../migrations/20261222090000_texts/up.sql"),
         include_str!("../migrations/20261227090000_night_messages/up.sql"),
+        include_str!("../migrations/20261231090000_character_types/up.sql"),
     ] {
         db.batch_execute(step).await.unwrap();
     }
@@ -121,11 +123,12 @@ async fn night_messages_from_before_they_were_apart_still_open() {
     board.leave().await;
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     let mut db = app.db().await;
-    db.batch_execute(include_str!(
-        "../migrations/20261227090000_night_messages/down.sql"
-    ))
-    .await
-    .unwrap();
+    for step in [
+        include_str!("../migrations/20261231090000_character_types/down.sql"),
+        include_str!("../migrations/20261227090000_night_messages/down.sql"),
+    ] {
+        db.batch_execute(step).await.unwrap();
+    }
     let found: Column =
         diesel::sql_query("SELECT format_version || ' ' || state AS described FROM sessions")
             .get_result(&mut db)
@@ -133,13 +136,65 @@ async fn night_messages_from_before_they_were_apart_still_open() {
             .unwrap();
     assert!(found.described.starts_with("3 "), "{}", found.described);
     assert!(found.described.contains("Kept apart"));
+    for step in [
+        include_str!("../migrations/20261227090000_night_messages/up.sql"),
+        include_str!("../migrations/20261231090000_character_types/up.sql"),
+    ] {
+        db.batch_execute(step).await.unwrap();
+    }
+    let board = ada.open(&session).await;
+    assert_eq!(board.board, before);
+}
+
+/// Before format version 2, rules packs called character types teams, and before
+/// format 5, so did a session's pointing votes.
+#[tokio::test(flavor = "multi_thread")]
+async fn packs_and_sessions_from_before_character_types_still_open() {
+    use diesel_async::SimpleAsyncConnection;
+    let app = TestApp::start().await;
+    let ada = app.signed_in("Ada").await;
+    let session = ada.start_session().await;
+    let board = ada.open(&session).await;
+    let before = board.board.clone();
+    board.leave().await;
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    let mut db = app.db().await;
+    let saved = "SELECT string_agg(format_version || ' ' || body, ' ') AS described
+        FROM sessions JOIN content ON hash = pack_hash";
     db.batch_execute(include_str!(
-        "../migrations/20261227090000_night_messages/up.sql"
+        "../migrations/20261231090000_character_types/down.sql"
     ))
     .await
     .unwrap();
+    let found: Column = diesel::sql_query(saved).get_result(&mut db).await.unwrap();
+    assert!(found.described.starts_with("4 "), "{}", found.described);
+    assert!(found.described.contains(r#""teams": ["#));
+    assert!(!found.described.contains("characterType"));
+    db.batch_execute(include_str!(
+        "../migrations/20261231090000_character_types/up.sql"
+    ))
+    .await
+    .unwrap();
+    let found: Column = diesel::sql_query(saved).get_result(&mut db).await.unwrap();
+    assert!(found.described.starts_with("5 "), "{}", found.described);
+    assert!(!found.described.contains(r#""team""#), "{}", found.described);
+    // As it was imported, so its text is the example's again.
+    let example = include_str!("../content/example/lighthouse.pack.json");
+    assert!(
+        found.described.ends_with(example),
+        "the pack's text changed"
+    );
     let board = ada.open(&session).await;
     assert_eq!(board.board, before);
+    let packs: serde_json::Value = ada.get("/api/packs").await.json().await.unwrap();
+    let pack = &packs[0]["id"].as_str().unwrap();
+    let details: serde_json::Value = ada
+        .get(&format!("/api/packs/{pack}"))
+        .await
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(details["problems"], serde_json::json!([]));
 }
 
 /// An older LOTS can still be running while a deploy goes on, and write its own
@@ -201,7 +256,7 @@ async fn what_an_older_lots_wrote_after_the_migrations_still_opens() {
     .get_result(&mut db)
     .await
     .unwrap();
-    assert!(found.described.starts_with("4 ["), "{}", found.described);
+    assert!(found.described.starts_with("5 ["), "{}", found.described);
     assert!(found.described.contains("Kept apart"));
     let board = ada.open(&session).await;
     assert_eq!(board.board.messages, before.messages);

@@ -1,7 +1,7 @@
 //! Reading rules packs and scripts. See `contracts/rules-pack.md` and
 //! `contracts/script.md` in `specs/002-storyteller-board`.
 
-use lots_core::content::{Content, DeadVotes, Limits, Pack, Problem, Side, TeamKind, Ties, Votes};
+use lots_core::content::{Content, DeadVotes, Limits, Pack, Problem, Side, Ties, TypeKind, Votes};
 use serde_json::{Value, json};
 
 const PACK: &str = include_str!("../../content/example/lighthouse.pack.json");
@@ -9,8 +9,8 @@ const SCRIPT: &str = include_str!("../../content/example/gull-rock.script.json")
 
 fn pack() -> Value {
     json!({
-        "format": "lots-rules-pack", "formatVersion": 1, "name": "Orchard",
-        "teams": [
+        "format": "lots-rules-pack", "formatVersion": 2, "name": "Orchard",
+        "characterTypes": [
             { "id": "picker", "name": "Pickers", "color": "#2f6fb3", "kind": "player", "side": "good" },
             { "id": "crow", "name": "Crows", "color": "#b3402f", "kind": "player", "side": "evil" },
             { "id": "guest", "name": "Guests", "color": "#7a5fa8", "kind": "traveller" },
@@ -21,11 +21,11 @@ fn pack() -> Value {
             { "id": "owl", "name": "Owl hoots", "reminder": "Hoot.", "firstNight": 1 }
         ],
         "characters": [
-            { "id": "beekeeper", "name": "Beekeeper", "team": "picker", "ability": "Bees.", "firstNight": 2, "otherNight": 3, "otherNightReminder": "Wake the Beekeeper." },
-            { "id": "grafter", "name": "Grafter", "team": "picker", "ability": "Grafts.", "firstNight": 1.5 },
-            { "id": "magpie", "name": "Magpie", "team": "crow", "ability": "Steals.", "firstNight": 0, "otherNight": 2, "reminders": ["Stolen"], "remindersGlobal": ["Shiny"] },
-            { "id": "pedlar", "name": "Pedlar", "team": "guest", "ability": "Sells." },
-            { "id": "harvest", "name": "Harvest", "team": "season", "ability": "Choose.", "special": [{ "type": "ability", "name": "distribute-roles" }] }
+            { "id": "beekeeper", "name": "Beekeeper", "characterType": "picker", "ability": "Bees.", "firstNight": 2, "otherNight": 3, "otherNightReminder": "Wake the Beekeeper." },
+            { "id": "grafter", "name": "Grafter", "characterType": "picker", "ability": "Grafts.", "firstNight": 1.5 },
+            { "id": "magpie", "name": "Magpie", "characterType": "crow", "ability": "Steals.", "firstNight": 0, "otherNight": 2, "reminders": ["Stolen"], "remindersGlobal": ["Shiny"] },
+            { "id": "pedlar", "name": "Pedlar", "characterType": "guest", "ability": "Sells." },
+            { "id": "harvest", "name": "Harvest", "characterType": "season", "ability": "Choose.", "special": [{ "type": "ability", "name": "distribute-roles" }] }
         ]
     })
 }
@@ -77,9 +77,9 @@ fn the_example_files_are_accepted() {
     assert_eq!(content.footnote.as_deref(), Some("* Not the first night"));
     assert_eq!(
         content
-            .teams
+            .character_types
             .iter()
-            .filter(|t| t.kind == TeamKind::Mutator)
+            .filter(|t| t.kind == TypeKind::Mutator)
             .count(),
         2
     );
@@ -130,21 +130,24 @@ fn travellers_and_mutators_come_from_the_pack_too() {
 }
 
 #[test]
-fn a_pack_says_which_teams_see_bluffs() {
+fn a_pack_says_which_character_types_see_bluffs() {
     let mut with = pack();
-    with["teams"][1]["seesBluffs"] = json!(true);
+    with["characterTypes"][1]["seesBluffs"] = json!(true);
     let content = read(&with, &json!(["magpie"])).unwrap();
-    let sees = |id: &str| content.team(id).unwrap().sees_bluffs;
+    let sees = |id: &str| content.character_type(id).unwrap().sees_bluffs;
     assert!(sees("crow"));
     assert!(!sees("picker"));
     let problems = pack_problems(|pack| {
-        pack["teams"][0]["seesBluffs"] = json!("yes");
-        pack["teams"][2]["seesBluffs"] = json!(true);
-        pack["teams"][3]["seesBluffs"] = json!(false);
+        pack["characterTypes"][0]["seesBluffs"] = json!("yes");
+        pack["characterTypes"][2]["seesBluffs"] = json!(true);
+        pack["characterTypes"][3]["seesBluffs"] = json!(false);
     });
     assert_eq!(
         paths(&problems),
-        ["teams[0].seesBluffs", "teams[2].seesBluffs"]
+        [
+            "characterTypes[0].seesBluffs",
+            "characterTypes[2].seesBluffs"
+        ]
     );
 }
 
@@ -257,23 +260,54 @@ fn files_over_the_limit_are_refused() {
 fn other_formats_are_refused_before_anything_else() {
     let problems = pack_problems(|pack| {
         pack["format"] = json!("something-else");
-        pack["teams"] = json!([]);
+        pack["characterTypes"] = json!([]);
     });
     assert_eq!(paths(&problems), ["format"]);
     assert_eq!(
-        paths(&pack_problems(|pack| pack["formatVersion"] = json!(2))),
+        paths(&pack_problems(|pack| pack["formatVersion"] = json!(3))),
         ["formatVersion"]
     );
+}
+
+#[test]
+fn a_pack_in_format_version_1_says_what_to_rename() {
+    let problems = pack_problems(|pack| {
+        pack["formatVersion"] = json!(1);
+        pack["teams"] = pack["characterTypes"].take();
+    });
+    assert_eq!(paths(&problems), ["formatVersion"]);
+    let message = &problems[0].1;
+    assert!(
+        message.contains("\"teams\" to \"characterTypes\""),
+        "{message}"
+    );
+    assert!(
+        message.contains("\"team\" to \"characterType\""),
+        "{message}"
+    );
+}
+
+#[test]
+fn a_pack_calls_a_characters_type_its_character_type_and_a_script_its_team() {
+    // A pack's character with a script's key has no type, and says so.
+    let problems = pack_problems(|pack| {
+        let character = &mut pack["characters"][0];
+        character["team"] = character["characterType"].take();
+        character.as_object_mut().unwrap().remove("characterType");
+    });
+    assert_eq!(paths(&problems), ["characters[0].characterType"]);
+    let own = json!([{ "id": "odd", "name": "Odd", "characterType": "crow", "ability": "" }]);
+    assert_eq!(paths(&script_problems(own)), ["[0]"]);
 }
 
 #[test]
 fn every_problem_in_a_pack_is_listed() {
     let problems = pack_problems(|pack| {
         pack["name"] = json!("");
-        pack["teams"][1]["color"] = json!("red");
-        pack["teams"][2]["side"] = json!("good");
-        pack["teams"][3]["id"] = json!("crow");
-        pack["characters"][0]["team"] = json!("bee");
+        pack["characterTypes"][1]["color"] = json!("red");
+        pack["characterTypes"][2]["side"] = json!("good");
+        pack["characterTypes"][3]["id"] = json!("crow");
+        pack["characters"][0]["characterType"] = json!("bee");
         pack["characters"][1]["name"] = json!("x".repeat(61));
         pack["characters"][2]["id"] = json!("beekeeper");
         pack["characters"][3]["firstNight"] = json!("early");
@@ -283,26 +317,29 @@ fn every_problem_in_a_pack_is_listed() {
         paths(&problems),
         [
             "name",
-            "teams[1].color",
-            "teams[2].side",
-            "teams[3].id",
-            "characters[0].team",
+            "characterTypes[1].color",
+            "characterTypes[2].side",
+            "characterTypes[3].id",
+            "characters[0].characterType",
             "characters[1].name",
             "characters[2].id",
             "characters[3].image",
             "characters[3].firstNight",
-            // Its team's ID was taken.
-            "characters[4].team",
+            // Its character type's ID was taken.
+            "characters[4].characterType",
         ]
     );
 }
 
 #[test]
-fn player_teams_need_a_side() {
+fn player_character_types_need_a_side() {
     let problems = pack_problems(|pack| {
-        pack["teams"][0].as_object_mut().unwrap().remove("side");
+        pack["characterTypes"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("side");
     });
-    assert_eq!(paths(&problems), ["teams[0].side"]);
+    assert_eq!(paths(&problems), ["characterTypes[0].side"]);
 }
 
 #[test]
@@ -511,7 +548,7 @@ fn a_pack_can_be_looked_at_without_a_script() {
     let content = pack.contents();
     assert_eq!(content.pack.name, "Lighthouse");
     assert_eq!(content.script.name, "");
-    // Every character, whatever its team, in the file's order.
+    // Every character, whatever its character type, in the file's order.
     let ids: Vec<&str> = content
         .characters
         .iter()
@@ -524,7 +561,10 @@ fn a_pack_can_be_looked_at_without_a_script() {
         .map(|character| character["id"].as_str().unwrap())
         .collect();
     assert_eq!(ids, in_file);
-    assert_eq!(content.teams.len(), file["teams"].as_array().unwrap().len());
+    assert_eq!(
+        content.character_types.len(),
+        file["characterTypes"].as_array().unwrap().len()
+    );
     assert_eq!(content.setup[&5]["crew"], 4);
     assert_eq!(steps(&content, true)[0], "lampsout");
     assert_eq!(steps(&content, false).last(), Some(&"sunrise"));
@@ -775,11 +815,11 @@ fn trait_entries_are_read_with_their_options() {
             Trait::FinalVotesBack { time: Time::Day },
             Trait::Pointing {
                 time: Time::Night,
-                team: crow
+                character_type: crow
             },
             Trait::PublicReminders,
             Trait::ReplaceType {
-                team: "picker".into()
+                character_type: "picker".into()
             },
             Trait::TakesTurn {
                 token: "Stolen".into(),
@@ -814,8 +854,8 @@ fn wrong_trait_options_are_reported_and_do_nothing() {
     let notes = content.unsupported.join("\n");
     for part in [
         "\"ghost-votes\" has a time LOTS doesn't know, \"dusk\"",
-        "\"pointing\" names a team the pack doesn't have, \"owls\"",
-        "\"replace-type\" names a team the pack doesn't have, \"owls\"",
+        "\"pointing\" names a character type the pack doesn't have, \"owls\"",
+        "\"replace-type\" names a character type the pack doesn't have, \"owls\"",
         "\"multiplier\" needs a whole number",
         "\"extra-hands\" needs a whole number from 1 to 9",
         "\"takes-turn\" names a reminder token it doesn't have, \"Gone\"",

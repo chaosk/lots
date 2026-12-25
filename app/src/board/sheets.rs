@@ -6,7 +6,7 @@ use leptos::ev::MouseEvent;
 use leptos::html::{Div, Section};
 use leptos::prelude::*;
 use leptos::web_sys::Element;
-use lots_types::sessions::content::{Character, Content, NightStep, TeamKind};
+use lots_types::sessions::content::{Character, Content, NightStep, TypeKind};
 use lots_types::sessions::game::{Change, Phase, TakenTurn, turns_taken};
 use lots_types::sessions::view::Board;
 use uuid::Uuid;
@@ -308,16 +308,18 @@ fn CharacterSheet() -> impl IntoView {
     let desk: Desk = expect_context();
     let wide = desk.sheets.wide;
     let footnote = desk.content().footnote.clone();
-    let teams = [TeamKind::Player, TeamKind::Traveller, TeamKind::Mutator];
-    let teams = teams.into_iter().flat_map(|kind| desk.teams(kind));
-    let teams = teams
-        .map(|(team, mut characters)| {
+    let character_types = [TypeKind::Player, TypeKind::Traveller, TypeKind::Mutator];
+    let character_types = character_types
+        .into_iter()
+        .flat_map(|kind| desk.character_types(kind));
+    let character_types = character_types
+        .map(|(character_type, mut characters)| {
             characters.retain(|character| character.on_script);
-            view! { <Named team characters wide/> }
+            view! { <Named character_type characters wide/> }
         })
         .collect_view();
     view! {
-        {teams}
+        {character_types}
         <ScriptPairs wide/>
         // It is about the characters' text, which only the wide sheet has.
         {footnote.map(|text| view! {
@@ -330,15 +332,19 @@ fn CharacterSheet() -> impl IntoView {
 
 /// Characters by name, with their text once the sheet is wide.
 #[component]
-fn Named(team: String, characters: Vec<Character>, wide: RwSignal<bool>) -> impl IntoView {
+fn Named(
+    character_type: String,
+    characters: Vec<Character>,
+    wide: RwSignal<bool>,
+) -> impl IntoView {
     let desk: Desk = expect_context();
     let content = desk.content();
     let character = |character: Character| {
         let color = content
-            .team_of(&character.id)
-            .map(|team| team.color.clone());
+            .type_of(&character.id)
+            .map(|character_type| character_type.color.clone());
         view! {
-            <li style:--team=super::look::tint(color)>
+            <li style:--type=super::look::tint(color)>
                 <Portrait character=character.clone()/>
                 <strong>{character.name}</strong>
                 <Show when=move || wide.get()>
@@ -349,7 +355,7 @@ fn Named(team: String, characters: Vec<Character>, wide: RwSignal<bool>) -> impl
     };
     (!characters.is_empty()).then(|| {
         view! {
-            <h2>{team}</h2>
+            <h2>{character_type}</h2>
             <ul>{characters.into_iter().map(character).collect_view()}</ul>
         }
     })
@@ -435,7 +441,9 @@ fn lines(board: &Board, content: &Content, night: Sheet, turns: bool) -> Vec<Lin
                 seat: seat.map(|seat| seat.id),
                 name: step.name.clone(),
                 reminder: step.reminder.clone(),
-                color: content.team_of(&step.id).map(|team| team.color.clone()),
+                color: content
+                    .type_of(&step.id)
+                    .map(|character_type| character_type.color.clone()),
                 here,
                 mutator,
                 dead: seat.is_some_and(|seat| seat.dead),
@@ -491,8 +499,8 @@ fn taken_turn(
         name: character.name.clone(),
         reminder: own.and_then(|step| step.reminder.clone()),
         color: content
-            .team_of(&character.id)
-            .map(|team| team.color.clone()),
+            .type_of(&character.id)
+            .map(|character_type| character_type.color.clone()),
         here: true,
         mutator: false,
         dead: seat.is_some_and(|seat| seat.dead),
@@ -555,7 +563,7 @@ fn Step(line: Line) -> impl IntoView {
         Mark::Letter => own(view! { <span class="letter">{initial(&line.name)}</span> }.into_any()),
     };
     view! {
-        <li class:absent=!line.here style:--team=super::look::tint(line.color)>
+        <li class:absent=!line.here style:--type=super::look::tint(line.color)>
             {mark}
             <div class="what">
                 <strong>{line.name}</strong>

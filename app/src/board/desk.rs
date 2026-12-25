@@ -6,7 +6,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use lots_types::sessions::VoteSettings;
 use lots_types::sessions::command::{Command, Sign};
-use lots_types::sessions::content::{Character, Content, Side, TeamKind, Terms};
+use lots_types::sessions::content::{Character, Content, Side, Terms, TypeKind};
 use lots_types::sessions::game::{Before, Held, Nomination, Phase, Reminder, Seat, VoteState};
 use lots_types::sessions::session::SEAT_KEPT_MS;
 use lots_types::sessions::view::{Board, Sitter};
@@ -454,19 +454,19 @@ impl Desk {
         self.content().sides.name(side).to_string()
     }
 
-    /// Characters of a kind, a team at a time.
-    pub fn teams(self, kind: TeamKind) -> Vec<(String, Vec<Character>)> {
+    /// Characters of a kind, a character type at a time.
+    pub fn character_types(self, kind: TypeKind) -> Vec<(String, Vec<Character>)> {
         let content = self.content();
         content
-            .teams
+            .character_types
             .iter()
-            .filter(|team| team.kind == kind)
-            .map(|team| {
+            .filter(|character_type| character_type.kind == kind)
+            .map(|character_type| {
                 let characters = content
                     .characters
                     .iter()
-                    .filter(|character| character.team == team.id);
-                (team.name.clone(), characters.cloned().collect())
+                    .filter(|character| character.character_type == character_type.id);
+                (character_type.name.clone(), characters.cloned().collect())
             })
             .filter(|(_, characters): &(String, Vec<Character>)| !characters.is_empty())
             .collect()

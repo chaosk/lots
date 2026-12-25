@@ -160,7 +160,7 @@ the pages in T011 and T021. "Games" became "sessions" wherever the lasting thing
 - [x] T081 [US2] Say "character" instead of "role" everywhere, and "assign" instead of "deal" on the screen (FR-070), with a migration for stored files and sessions in `migrations/20261219090000_characters/`
 - [x] T082 [US2] Show bluffs and mutators in sheets on the left of the circle (FR-067, FR-068) in `app/src/board/sheets.rs`, instead of in the controls and the middle of the circle
 - [x] T083 [US2] Choose bluffs in the same view as characters (FR-067) in `app/src/board/setup.rs`, with tests in `e2e/tests/board-setup.spec.ts`
-- [x] T084 [US2] Let a rules pack say which teams see bluffs (FR-069), with failing tests first in `core/tests/content.rs`
+- [x] T084 [US2] Let a rules pack say which character types see bluffs (FR-069), with failing tests first in `core/tests/content.rs`
 
 ## Phase 10j: Simpler votes (US5, added after the fourth try-out)
 
@@ -203,11 +203,11 @@ the pages in T011 and T021. "Games" became "sessions" wherever the lasting thing
 
 ## Phase 10q: Characters to choose from as tokens (US2, added after the eighth try-out)
 
-- [x] T103 [US2] Show the characters to choose from as tokens, at most seven in a row, with a button that shuffles each team (FR-055), in `app/src/board/setup.rs`, with a test in `e2e/tests/board-setup.spec.ts`
+- [x] T103 [US2] Show the characters to choose from as tokens, at most seven in a row, with a button that shuffles each character type (FR-055), in `app/src/board/setup.rs`, with a test in `e2e/tests/board-setup.spec.ts`
 
 ## Phase 11: Finish
 
-- [x] T043 [P] Check generated games against every rule listed in data-model.md, and the core against built-in team or character IDs, in `core/tests/rules.rs`
+- [x] T043 [P] Check generated games against every rule listed in data-model.md, and the core against built-in character type or character IDs, in `core/tests/rules.rs`
 - [x] T044 [P] Pass automated accessibility checks and keyboard-only use in light and dark, at desktop, tablet and phone size, in `e2e/tests/board-accessibility.spec.ts`
 - [x] T045 Update contracts/, quickstart.md and `SELF-HOSTING.md` to match what was built
 - [x] T046 Run the quickstart in Chromium and WebKit, and look at the board in light and dark at each size

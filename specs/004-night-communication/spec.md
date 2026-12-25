@@ -28,7 +28,7 @@ The storyteller opens a player's window from their token, builds a message from 
 4. **Given** a message is sent, **When** other players and spectators look at their screens, **Then** nothing has been sent to them and nothing has changed.
 5. **Given** a message names a character or side, **When** the player reads it, **Then** nothing changes on their own screen or on the board.
 6. **Given** it is not night, **When** the storyteller looks for a way to write to a player, **Then** sending is not available.
-7. **Given** a part that is a player, **When** the storyteller adds it, **Then** they press that player's token on the circle itself. A character is chosen from a grid by team.
+7. **Given** a part that is a player, **When** the storyteller adds it, **Then** they press that player's token on the circle itself. A character is chosen from a grid by character type.
 
 ---
 
@@ -65,7 +65,7 @@ The storyteller picks a preset that fills in the likely blocks, then adjusts it.
 2. **Given** a character on the script with its own presets, **When** the storyteller starts a message, **Then** those are offered too, marked with the character.
 3. **Given** a preset for characters not in play, **When** it is chosen, **Then** the recorded bluffs are filled in. One for the player's character fills in the character on the board.
 4. **Given** a preset is filled in, **When** the storyteller changes, adds or removes any block, **Then** nothing stops them.
-5. **Given** a rules pack without presets, **When** the storyteller writes a message, **Then** there are general ones that fit any game: using an ability, making a choice, characters that nobody has, who is on each evil team, what the player is, what another player is, and which character chose them.
+5. **Given** a rules pack without presets, **When** the storyteller writes a message, **Then** there are general ones that fit any game: using an ability, making a choice, characters that nobody has, who is on each evil character type, what the player is, what another player is, and which character chose them.
 6. **Given** the night order, **When** the storyteller opens it, **Then** no message is opened, filled in or sent.
 
 ---
@@ -159,8 +159,8 @@ The storyteller edits a copy of the board and sends it to a player whose charact
 
 **Presets**
 
-- **FR-011**: A rules pack MUST be able to define presets, each with a name and the blocks it fills in. A character MUST be able to define its own in the same way. A preset can have a colour and one of the pictures that LOTS draws. If a pack has none of its own, LOTS MUST offer general ones, with the names that the pack gives its evil teams.
-- **FR-012**: A preset MUST be able to ask for values from the board: the recorded bluffs, the recipient's character or side, or the players of a side or team. Anything else that it needs, such as a player and then a character, MUST be asked for in order. The storyteller sees and can change all of it before sending.
+- **FR-011**: A rules pack MUST be able to define presets, each with a name and the blocks it fills in. A character MUST be able to define its own in the same way. A preset can have a colour and one of the pictures that LOTS draws. If a pack has none of its own, LOTS MUST offer general ones, with the names that the pack gives its evil character types.
+- **FR-012**: A preset MUST be able to ask for values from the board: the recorded bluffs, the recipient's character or side, or the players of a side or character type. Anything else that it needs, such as a player and then a character, MUST be asked for in order. The storyteller sees and can change all of it before sending.
 - **FR-013**: LOTS MUST NOT contain presets from other publishers. The example rules pack MUST have a few original ones.
 
 **Who sees what**

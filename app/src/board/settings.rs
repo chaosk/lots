@@ -314,7 +314,7 @@ fn DisplaySettings() -> impl IntoView {
         <h3 class="heading">"Colours"</h3>
         <div class="group">
             <label class="setting">
-                <span>"Teams and sides"</span>
+                <span>"Character types and sides"</span>
                 <select on:change=colors>
                     {Colors::ALL
                         .into_iter()
@@ -333,8 +333,8 @@ fn DisplaySettings() -> impl IntoView {
             </label>
         </div>
         <p class="note">
-            "Teams, good and evil take colours that are easier to tell apart for those who \
-             see red and green, or blue and yellow, less well. Each team keeps one of its own."
+            "Character types, good and evil take colours that are easier to tell apart for those who \
+             see red and green, or blue and yellow, less well. Each character type keeps one of its own."
         </p>
         <p class="note">"These stay with this browser."</p>
     }

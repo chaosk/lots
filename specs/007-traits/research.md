@@ -10,7 +10,7 @@ No open questions remain from the spec. These are the design decisions, taken af
 
 ## When a trait counts
 
-- **Decision**: `core/src/game/traits.rs` answers, from the game and content: which characters are on the script, in play as a mutator, or dealt to someone; whether a seat's character has its ability (no face-up `noAbility` token on it); which face-up tokens of a character lie on a seat; and a seat's counted-as team (`replace-type`).
+- **Decision**: `core/src/game/traits.rs` answers, from the game and content: which characters are on the script, in play as a mutator, or dealt to someone; whether a seat's character has its ability (no face-up `noAbility` token on it); which face-up tokens of a character lie on a seat; and a seat's counted-as character type (`replace-type`).
 - **Rationale**: every new trait needs some of these, and they must agree between votes, views and messages.
 
 ## `time`
@@ -41,7 +41,7 @@ No open questions remain from the spec. These are the design decisions, taken af
 
 ## Pointing votes
 
-- **Decision**: `Game.pointing: Option<PointingVote>`, with the character, who takes part (fixed at the start from the counted-as teams), arrows, and when the countdown ends. Commands `StartPointing`, `Point`, `FreezePointing`, `EndPointing`. Player views get it only if they take part; storytellers always. It can't start while a vote is open, nor a vote while it runs.
+- **Decision**: `Game.pointing: Option<PointingVote>`, with the character, who takes part (fixed at the start from the counted-as character types), arrows, and when the countdown ends. Commands `StartPointing`, `Point`, `FreezePointing`, `EndPointing`. Player views get it only if they take part; storytellers always. It can't start while a vote is open, nor a vote while it runs.
 - **Rationale**: FR-030 to FR-035. One at a time keeps the circle readable.
 
 ## Public reminder tokens
@@ -49,9 +49,9 @@ No open questions remain from the spec. These are the design decisions, taken af
 - **Decision**: `PublicSeat.reminders` holds the face-up and upside-down tokens of characters with `reminder` / `public`, in the order they lie.
 - **Rationale**: FR-040, FR-041. Others' tokens are left out entirely, so their number doesn't show.
 
-## Counted as another team
+## Counted as another character type
 
-- **Decision**: `Preset::fill` and pointing participation ask `traits::team_of_seat`, which returns the `replace-type` team of the last such face-up token on the seat, or the seat's character's team. Side lists keep using the seat's alignment, which the storyteller sets.
+- **Decision**: `Preset::fill` and pointing participation ask `traits::type_of_seat`, which returns the `replace-type` character type of the last such face-up token on the seat, or the seat's character's character type. Side lists keep using the seat's alignment, which the storyteller sets.
 - **Rationale**: FR-070.
 
 ## Waking at another's step

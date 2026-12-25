@@ -32,6 +32,6 @@
 ## Notes
 
 - Author's own review; the owner has not reviewed the spec yet.
-- Team counts are no longer part of the spec. They come from the rules pack.
+- Character type counts are no longer part of the spec. They come from the rules pack.
 - Acceptance tests and edge-case outcomes were completed on 2026-12-16 from the owner's answers.
 - JSON is named because it is the user's required file type, not an implementation choice.

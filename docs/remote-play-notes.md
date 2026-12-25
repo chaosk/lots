@@ -41,7 +41,7 @@ Items marked *(assumed)* were not stated and need confirming.
 - Mutators in play are visible to everyone.
 - The rules pack decides, by game size, how many bluffs are given out. Storytellers send
   them through night communication.
-- The rules pack also says which teams see bluffs. A player with a character of such a team has a
+- The rules pack also says which character types see bluffs. A player with a character of such a character type has a
   list for them on their own screen. They fill it in themselves after they are told. The app never does.
 - There is no general undo. Storytellers can cancel an unfinished vote or final reveal,
   and return to the previous phase shortly after changing it.
@@ -147,7 +147,7 @@ Items marked *(assumed)* were not stated and need confirming.
 
 - A message is a row of building blocks in any order: preset phrases, good or evil, yes or
   no, an acknowledgement, numbers, players, characters and custom text.
-- Preset phrases cover needs such as asking for a choice, naming the evil team, listing
+- Preset phrases cover needs such as asking for a choice, naming the evil character type, listing
   characters not in play, and telling a player what they or someone else now is. They come from
   the rules pack, so each game can have its own. Characters on the script can add more. A pack without
   any gets general ones.

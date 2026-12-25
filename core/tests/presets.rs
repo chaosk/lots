@@ -11,14 +11,14 @@ use uuid::Uuid;
 
 fn pack(messages: &Value, of_character: &Value) -> Result<Pack, Vec<Problem>> {
     let pack = json!({
-        "format": "lots-rules-pack", "formatVersion": 1, "name": "Orchard",
-        "teams": [
+        "format": "lots-rules-pack", "formatVersion": 2, "name": "Orchard",
+        "characterTypes": [
             { "id": "picker", "name": "Pickers", "color": "#2f6fb3", "kind": "player", "side": "good" },
             { "id": "crow", "name": "Crows", "color": "#b3402f", "kind": "player", "side": "evil" }
         ],
         "characters": [
-            { "id": "picker-a", "name": "Picker a", "team": "picker", "ability": "", "messages": of_character },
-            { "id": "crow-a", "name": "Crow a", "team": "crow", "ability": "" }
+            { "id": "picker-a", "name": "Picker a", "characterType": "picker", "ability": "", "messages": of_character },
+            { "id": "crow-a", "name": "Crow a", "characterType": "crow", "ability": "" }
         ],
         "messages": messages
     });
@@ -106,7 +106,7 @@ fn every_mistake_in_a_preset_is_named() {
             "messages[0].blocks[0].players",
         ),
         (
-            one(json!([{ "players": { "team": "bees" } }])),
+            one(json!([{ "players": { "characterType": "bees" } }])),
             "messages[0].blocks[0].players",
         ),
         (
@@ -213,11 +213,11 @@ fn a_look_belongs_to_the_first_words() {
 fn packs_without_messages_get_the_usual_ones() {
     let content = support::content();
     let names: Vec<_> = content.starts().into_iter().map(|one| one.name).collect();
-    // Each evil team has one, with the name that the pack gives it.
-    let evil = content.teams.iter();
-    let evil = evil.filter(|team| team.side == Some(Side::Evil));
-    for team in evil {
-        let name = format!("These are your {}", team.name);
+    // Each evil character type has one, with the name that the pack gives it.
+    let evil = content.character_types.iter();
+    let evil = evil.filter(|character_type| character_type.side == Some(Side::Evil));
+    for character_type in evil {
+        let name = format!("These are your {}", character_type.name);
         assert!(names.contains(&name), "{names:?}");
     }
     assert!(names.contains(&"You are".to_string()));
@@ -263,7 +263,7 @@ fn the_board_fills_in_the_rest() {
     assert_eq!(crows.len(), 2);
     let blocks = json!([
         { "characters": "bluffs" }, { "characters": "recipient" }, { "side": "recipient" },
-        { "players": "evil" }, { "players": { "team": "crow" } }
+        { "players": "evil" }, { "players": { "characterType": "crow" } }
     ]);
     let one = filled(&table, &blocks, &crows[..1]);
     let own = seats.iter().find(|seat| seat.id == crows[0]).unwrap();
@@ -296,17 +296,17 @@ fn the_board_fills_in_the_rest() {
     assert_eq!(both[4..6], [player(crows[0]), player(crows[1])]);
 }
 
-/// A face-up token that counts its seat as another team moves the seat from one
-/// team's list to the other (007, User Story 8).
+/// A face-up token that counts its seat as another character type moves the seat from one
+/// character type's list to the other (007, User Story 8).
 #[test]
-fn a_seat_counted_as_another_team_is_listed_with_it() {
+fn a_seat_counted_as_another_character_type_is_listed_with_it() {
     let mut table = Table::by_day(5).traits();
     let dealt = ["crow-a", "crow-b", "picker-a", "picker-b", "picker-c"];
     for (number, character) in dealt.iter().enumerate() {
         table.deal_to(&format!("P{}", number + 1), character);
     }
-    let listed = |table: &Table, team: &str| -> Vec<Uuid> {
-        let blocks = json!([{ "players": { "team": team } }]);
+    let listed = |table: &Table, character_type: &str| -> Vec<Uuid> {
+        let blocks = json!([{ "players": { "characterType": character_type } }]);
         let filled = filled(table, &blocks, &[]);
         // One block each, so that a storyteller can still take anyone out.
         filled

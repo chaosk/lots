@@ -7,7 +7,7 @@ use leptos::prelude::*;
 use leptos::web_sys::{Element, HtmlElement};
 use lots_types::sessions::Talk;
 use lots_types::sessions::command::Command;
-use lots_types::sessions::content::{Character, DeadVotes, NightStep, Side, TeamKind};
+use lots_types::sessions::content::{Character, DeadVotes, NightStep, Side, TypeKind};
 use lots_types::sessions::game::{Change, Nomination, Seat};
 use lots_types::sessions::view::{Board, Sitter};
 use uuid::Uuid;
@@ -244,10 +244,12 @@ fn Holding(teller: Uuid) -> impl IntoView {
         let id = id.get()?;
         let content = desk.content();
         let character = content.character(&id)?.clone();
-        let team = content.team_of(&id);
+        let character_type = content.type_of(&id);
         Some((
             character,
-            team.map(|team| team.color.clone()).unwrap_or_default(),
+            character_type
+                .map(|character_type| character_type.color.clone())
+                .unwrap_or_default(),
         ))
     });
     let title = Signal::derive(move || {
@@ -286,7 +288,7 @@ fn Holding(teller: Uuid) -> impl IntoView {
                     }
                 }
             >
-                <span class="disc" style:--team=super::look::tint_with(move || character.get().map(|(_, color)| color))>
+                <span class="disc" style:--type=super::look::tint_with(move || character.get().map(|(_, color)| color))>
                     <Design character title/>
                 </span>
             </button>
@@ -557,7 +559,7 @@ fn presence(desk: Desk, id: Uuid) -> Option<&'static str> {
 
 /// Worth a word only when the character alone would suggest otherwise.
 /// How a seat's token looks: its character, with the picture for its side, and the
-/// colour of its team.
+/// colour of its character type.
 #[derive(Clone, PartialEq)]
 struct Looks {
     character: lots_types::sessions::content::Character,
@@ -757,10 +759,12 @@ fn looks(desk: Desk, seat: &Seat) -> Option<Looks> {
     let content = desk.content();
     let id = seat.character.as_ref()?;
     let character = content.character(id)?;
-    let team = content.team_of(id);
+    let character_type = content.type_of(id);
     Some(Looks {
         character: on_side(desk, character, seat.alignment),
-        color: team.map(|team| team.color.clone()).unwrap_or_default(),
+        color: character_type
+            .map(|character_type| character_type.color.clone())
+            .unwrap_or_default(),
     })
 }
 
@@ -769,8 +773,9 @@ pub fn on_side(desk: Desk, character: &Character, side: Option<Side>) -> Charact
     let content = desk.content();
     let mut character = character.clone();
     let id = &character.id;
-    let team = content.team_of(id);
-    let traveller = team.is_some_and(|team| team.kind == TeamKind::Traveller);
+    let character_type = content.type_of(id);
+    let traveller =
+        character_type.is_some_and(|character_type| character_type.kind == TypeKind::Traveller);
     let usual = content.side_of(id);
     // A traveller's pictures are its own and then one for each side. Anyone
     // else's are their side's and then the other side's.
@@ -827,8 +832,10 @@ fn Face(id: Uuid) -> impl IntoView {
         looks.or_else(|| {
             let id = masked.get()?;
             let content = desk.content();
-            let team = content.team_of(&id);
-            let color = team.map(|team| team.color.clone()).unwrap_or_default();
+            let character_type = content.type_of(&id);
+            let color = character_type
+                .map(|character_type| character_type.color.clone())
+                .unwrap_or_default();
             Some((content.character(&id)?.clone(), color))
         })
     });
@@ -902,7 +909,7 @@ fn Face(id: Uuid) -> impl IntoView {
         </Show>
         <span class="flip" class:arrives=move || arrives.get()>
             <span class="front">
-                <span class="disc" style:--team=super::look::tint_with(color)>
+                <span class="disc" style:--type=super::look::tint_with(color)>
                     <Design character title=Signal::derive(title)/>
                 </span>
                 <Shroud seat=id announced=Signal::derive(move || shown.get().is_some())/>
@@ -1062,7 +1069,7 @@ pub fn TokenOf(seat: Uuid) -> impl IntoView {
                 >
                     <span class="flip">
                         <span class="front">
-                            <span class="disc" style:--team=super::look::tint_with(move || character.get().map(|(_, color)| color))>
+                            <span class="disc" style:--type=super::look::tint_with(move || character.get().map(|(_, color)| color))>
                                 <Design character title=Signal::derive(title)/>
                             </span>
                             <Shroud seat=id announced=Signal::derive(move || shown.get().is_some())/>
@@ -1224,7 +1231,7 @@ pub fn Picture(#[prop(into)] character: Signal<Option<(Character, String)>>) -> 
             let public = desk.is_some_and(|desk| {
                 matches!(
                     desk.content().kind_of(&character.id),
-                    Some(TeamKind::Traveller | TeamKind::Mutator)
+                    Some(TypeKind::Traveller | TypeKind::Mutator)
                 )
             });
             let safe = sees_all || character.on_script || public;
@@ -1241,8 +1248,8 @@ pub fn Picture(#[prop(into)] character: Signal<Option<(Character, String)>>) -> 
             let image = character.image.as_ref()?;
             let at = character.images.iter().position(|one| one == image);
             let traveller = content
-                .team_of(&character.id)
-                .is_some_and(|team| team.kind == TeamKind::Traveller);
+                .type_of(&character.id)
+                .is_some_and(|character_type| character_type.kind == TypeKind::Traveller);
             let usual = content.side_of(&character.id);
             let other = |side: Side| match side {
                 Side::Good => Side::Evil,
@@ -1381,15 +1388,16 @@ pub fn Standing() -> impl IntoView {
                 .into_any();
         };
         let content = desk.content();
-        let teams = content.teams.iter();
-        let teams = teams.filter(|team| team.kind == TeamKind::Player);
-        let pills = teams.enumerate().map(|(at, team)| {
-            let count = usual.get(&team.id).copied().unwrap_or_default();
+        let character_types = content.character_types.iter();
+        let character_types =
+            character_types.filter(|character_type| character_type.kind == TypeKind::Player);
+        let pills = character_types.enumerate().map(|(at, character_type)| {
+            let count = usual.get(&character_type.id).copied().unwrap_or_default();
             view! {
                 {(at > 0).then_some(" / ")}
-                <strong class="pill" style:--team=super::look::tint(team.color.clone())>
+                <strong class="pill" style:--type=super::look::tint(character_type.color.clone())>
                     {count}
-                    <span class="unseen">{format!(" {}", team.name)}</span>
+                    <span class="unseen">{format!(" {}", character_type.name)}</span>
                 </strong>
             }
         });

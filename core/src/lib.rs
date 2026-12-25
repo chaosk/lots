@@ -1,7 +1,7 @@
 //! The rules of LOTS: reading rules packs and scripts, and running a game.
 //!
 //! Nothing here touches a network, a database, a clock or random numbers.
-//! Whoever calls supplies the time and the chance. No game is built in: teams,
+//! Whoever calls supplies the time and the chance. No game is built in: character types,
 //! numbers and characters all come from files.
 
 pub mod command;

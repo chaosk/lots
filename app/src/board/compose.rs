@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, VecDeque};
 use leptos::html::{Input, Section};
 use leptos::prelude::*;
 use lots_types::sessions::command::Command;
-use lots_types::sessions::content::{Character, Filled, Gap, Preset, Side, TeamKind};
+use lots_types::sessions::content::{Character, Filled, Gap, Preset, Side, TypeKind};
 use lots_types::sessions::messages::{Block, BoardCopy, LONGEST_TEXT, MOST_BLOCKS};
 use lots_types::sessions::view::Board;
 use uuid::Uuid;
@@ -432,9 +432,9 @@ fn Prepared() -> impl IntoView {
     });
     let own = move || {
         let content = desk.content();
-        let team_color = |character: &Character| {
-            let team = content.team(&character.team);
-            team.map(|team| team.color.clone())
+        let type_color = |character: &Character| {
+            let character_type = content.character_type(&character.character_type);
+            character_type.map(|character_type| character_type.color.clone())
         };
         let characters = content.characters.iter();
         let characters = characters.filter(|one| here.with(|here| here.contains(&one.id)));
@@ -444,7 +444,7 @@ fn Prepared() -> impl IntoView {
         });
         all.map(|(character, preset)| {
             let mut look = preset.look.clone();
-            look.color = look.color.or_else(|| team_color(&character));
+            look.color = look.color.or_else(|| type_color(&character));
             let name = preset.name.clone();
             view! { <Card look name character=Some(character) press=move || start(&preset)/> }
         })
@@ -530,8 +530,8 @@ pub fn PickCharacter() -> impl IntoView {
         let mut seats = board.seats.iter();
         seats.any(|seat| seat.character.as_ref() == Some(id))
     };
-    let players = desk.teams(TeamKind::Player).into_iter();
-    let teams = players.chain(desk.teams(TeamKind::Traveller));
+    let players = desk.character_types(TypeKind::Player).into_iter();
+    let character_types = players.chain(desk.character_types(TypeKind::Traveller));
     // Typing narrows them down, and Enter takes the first that is left.
     let query = RwSignal::new(String::new());
     let matches = move |name: &str| {
@@ -579,21 +579,24 @@ pub fn PickCharacter() -> impl IntoView {
             </li>
         }
     };
-    let teams = teams.filter_map(|(name, mut characters)| {
+    let character_types = character_types.filter_map(|(name, mut characters)| {
         characters.retain(|one| one.on_script || in_play(&one.id));
-        let team = characters.first()?.team.clone();
-        let color = desk.content().team(&team).map(|team| team.color.clone());
+        let character_type = characters.first()?.character_type.clone();
+        let color = desk
+            .content()
+            .character_type(&character_type)
+            .map(|character_type| character_type.color.clone());
         let names: Vec<String> = characters.iter().map(|one| one.name.clone()).collect();
         let none = move || !names.iter().any(|name| matches(name));
         let tiles = characters.into_iter().map(tile).collect_view();
         Some(view! {
-            <section class="team" style:--team=super::look::tint(color) hidden=none>
+            <section class="character-type" style:--type=super::look::tint(color) hidden=none>
                 <h3>{name}</h3>
                 <ul class="tiles">{tiles}</ul>
             </section>
         })
     });
-    let teams = teams.collect_view();
+    let character_types = character_types.collect_view();
     view! {
         <Place title="Select a character">
             <input
@@ -607,7 +610,7 @@ pub fn PickCharacter() -> impl IntoView {
                 on:input=move |event| query.set(event_target_value(&event))
                 on:keydown=first
             />
-            <div class="all-teams">{teams}</div>
+            <div class="all-types">{character_types}</div>
             <Show when=move || order.with_value(|order| !order.iter().any(|(_, name)| matches(name)))>
                 <p class="note">"No character has that name."</p>
             </Show>

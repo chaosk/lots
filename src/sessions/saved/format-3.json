@@ -24,6 +24,25 @@
    "number": 1,
    "type": "night"
   },
+  "pointed": [
+   {
+    "arrows": {
+     "d3da88d6-b12f-4ab9-80b7-3d0a2a6a3f9f": "e7d63300-6ae9-4c51-a751-01c6c9921740"
+    },
+    "character": "saboteur",
+    "frozenAt": null,
+    "id": "5b7a1d0e-6f3c-4e2a-9d81-2c4b0f6e7a93",
+    "phase": {
+     "number": 1,
+     "type": "night"
+    },
+    "takingPart": [
+     "d3da88d6-b12f-4ab9-80b7-3d0a2a6a3f9f",
+     "e7d63300-6ae9-4c51-a751-01c6c9921740"
+    ],
+    "team": "wrecker"
+   }
+  ],
   "reveal": null,
   "seats": [
    {

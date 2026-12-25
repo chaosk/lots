@@ -1,10 +1,10 @@
 {
   "format": "lots-rules-pack",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "name": "Lighthouse",
   "author": "LOTS contributors",
   "version": "1.0",
-  "teams": [
+  "characterTypes": [
     {
       "id": "crew",
       "name": "Crew",
@@ -194,7 +194,7 @@
         },
         {
           "players": {
-            "team": "wrecker"
+            "characterType": "wrecker"
           }
         }
       ]
@@ -226,7 +226,7 @@
     {
       "id": "lampkeeper",
       "name": "Lampkeeper",
-      "team": "crew",
+      "characterType": "crew",
       "ability": "Each night, pick a player. Learn whether they left their cabin.",
       "firstNight": 20,
       "firstNightReminder": "The Lampkeeper picks a player. Show yes or no.",
@@ -253,7 +253,7 @@
     {
       "id": "cook",
       "name": "Cook",
-      "team": "crew",
+      "characterType": "crew",
       "ability": "Once per game, at night, choose a player. They cannot die tonight.",
       "firstNight": 10,
       "firstNightReminder": "Ask whether the Cook wants to use their galley tonight.",
@@ -267,7 +267,7 @@
     {
       "id": "mapmaker",
       "name": "Mapmaker",
-      "team": "crew",
+      "characterType": "crew",
       "ability": "On the first night, learn how many seats apart two Wreckers are.",
       "firstNight": 30,
       "firstNightReminder": "Hold up fingers for the number of seats.",
@@ -289,7 +289,7 @@
     {
       "id": "bellringer",
       "name": "Bellringer",
-      "team": "crew",
+      "characterType": "crew",
       "ability": "Once per game, ring the bell by day. The next vote is taken with eyes closed.",
       "reminders": [
         "Bell rung"
@@ -304,7 +304,7 @@
     {
       "id": "ferrier",
       "name": "Ferrier",
-      "team": "crew",
+      "characterType": "crew",
       "ability": "Each night, choose two players to share a boat. Learn if they are on the same side.",
       "firstNight": 25,
       "firstNightReminder": "The Ferrier picks two players. Nod or shake your head.",
@@ -340,7 +340,7 @@
     {
       "id": "netmender",
       "name": "Netmender",
-      "team": "crew",
+      "characterType": "crew",
       "ability": "If you are lost at sea, learn the character of one living player.",
       "otherNight": 40,
       "otherNightReminder": "If the Netmender was lost tonight, show them a character.",
@@ -365,7 +365,7 @@
     {
       "id": "signaller",
       "name": "Signaller",
-      "team": "crew",
+      "characterType": "crew",
       "ability": "On the first night, learn one true and one false thing about a neighbour.",
       "firstNight": 35,
       "firstNightReminder": "Tell the Signaller two things about a neighbour."
@@ -373,7 +373,7 @@
     {
       "id": "diver",
       "name": "Diver",
-      "team": "crew",
+      "characterType": "crew",
       "ability": "Once per game, at night, look for someone lost at sea. They may come back.",
       "otherNight": 45,
       "otherNightReminder": "Ask whether the Diver wants to go down tonight.",
@@ -391,7 +391,7 @@
     {
       "id": "logkeeper",
       "name": "Logbook Keeper",
-      "team": "crew",
+      "characterType": "crew",
       "ability": "Each dawn, learn how many players were chosen during the night.",
       "otherNight": 80,
       "otherNightReminder": "Show the number of players who were chosen tonight.",
@@ -413,7 +413,7 @@
     {
       "id": "bosun",
       "name": "Bosun",
-      "team": "crew",
+      "characterType": "crew",
       "ability": "While you live, your neighbours know that you are Crew.",
       "firstNight": 15,
       "firstNightReminder": "Wake the neighbours and point at the Bosun.",
@@ -427,7 +427,7 @@
     {
       "id": "deckhand",
       "name": "Deckhand",
-      "team": "crew",
+      "characterType": "crew",
       "ability": "Several players can be Deckhands. On the first night, Deckhands see each other.",
       "firstNight": 12,
       "firstNightReminder": "Wake the Deckhands together.",
@@ -441,7 +441,7 @@
     {
       "id": "understudy",
       "name": "Understudy",
-      "team": "crew",
+      "characterType": "crew",
       "ability": "You think you have another Crew character, but its ability does nothing.",
       "remindersGlobal": [
         "Is the Understudy"
@@ -460,7 +460,7 @@
     {
       "id": "saboteur",
       "name": "Saboteur",
-      "team": "wrecker",
+      "characterType": "wrecker",
       "ability": "Each night*, choose a player. They are lost at sea.",
       "otherNight": 30,
       "otherNightReminder": "The Saboteur picks a player.",
@@ -471,7 +471,7 @@
     {
       "id": "fogsinger",
       "name": "Fogsinger",
-      "team": "wrecker",
+      "characterType": "wrecker",
       "ability": "Each night, choose a player. What they learn tonight may be wrong.",
       "firstNight": 12,
       "firstNightReminder": "The Fogsinger picks a player.",
@@ -484,7 +484,7 @@
     {
       "id": "smuggler",
       "name": "Smuggler",
-      "team": "wrecker",
+      "characterType": "wrecker",
       "ability": "Each night, see the storyteller's board. Once per game, swap the characters of two players.",
       "special": [
         {
@@ -508,7 +508,7 @@
     {
       "id": "falselight",
       "name": "False Light",
-      "team": "wrecker",
+      "characterType": "wrecker",
       "ability": "If you are executed, choose a player. They are lost at sea.",
       "reminders": [
         "Lost"
@@ -517,20 +517,20 @@
     {
       "id": "recruiter",
       "name": "Recruiter",
-      "team": "wrecker",
+      "characterType": "wrecker",
       "ability": "There is one Wrecker more than usual, and one Crew less.",
       "setup": true
     },
     {
       "id": "stowaway",
       "name": "Stowaway",
-      "team": "castaway",
-      "ability": "Once per day, you may publicly guess another player's team."
+      "characterType": "castaway",
+      "ability": "Once per day, you may publicly guess another player's character type."
     },
     {
       "id": "drifter",
       "name": "Drifter",
-      "team": "castaway",
+      "characterType": "castaway",
       "ability": "Each night, move one player's reminder token to another player.",
       "firstNight": 50,
       "firstNightReminder": "The Drifter points at a reminder token, then at a player.",
@@ -543,7 +543,7 @@
     {
       "id": "purser",
       "name": "Purser",
-      "team": "castaway",
+      "characterType": "castaway",
       "ability": "Each day, the storyteller may put your Weighed token on a player. Their vote counts twice.",
       "reminders": [
         "Weighed"
@@ -559,7 +559,7 @@
     {
       "id": "wakekeeper",
       "name": "Wakekeeper",
-      "team": "castaway",
+      "characterType": "castaway",
       "ability": "While you live, only players lost at sea vote for executions, and it costs them nothing.",
       "special": [
         {
@@ -571,7 +571,7 @@
     {
       "id": "herald",
       "name": "Herald",
-      "team": "castaway",
+      "characterType": "castaway",
       "ability": "Each day, the storyteller may hang your Flag on a player, for everyone to see.",
       "reminders": [
         "Flag"
@@ -586,7 +586,7 @@
     {
       "id": "shadow",
       "name": "Shadow",
-      "team": "castaway",
+      "characterType": "castaway",
       "ability": "Each night, put your Following token on a player. You wake when their character does.",
       "reminders": [
         "Following"
@@ -602,7 +602,7 @@
     {
       "id": "calmseas",
       "name": "Calm Seas",
-      "team": "weather",
+      "characterType": "weather",
       "ability": "The storyteller may choose who gets which character.",
       "special": [
         {
@@ -614,13 +614,13 @@
     {
       "id": "heavyfog",
       "name": "Heavy Fog",
-      "team": "weather",
+      "characterType": "weather",
       "ability": "Nobody may whisper until the first vote of the day."
     },
     {
       "id": "crowdedberths",
       "name": "Crowded Berths",
-      "team": "weather",
+      "characterType": "weather",
       "ability": "Several players can have the same Crew character.",
       "special": [
         {
@@ -632,7 +632,7 @@
     {
       "id": "restlesssea",
       "name": "Restless Sea",
-      "team": "weather",
+      "characterType": "weather",
       "ability": "A player lost at sea who notes the Restless token on themselves may vote with up to two hands.",
       "reminders": [
         "Restless"
@@ -648,7 +648,7 @@
     {
       "id": "ghostlights",
       "name": "Ghost Lights",
-      "team": "weather",
+      "characterType": "weather",
       "ability": "Once per game, by day, everyone lost at sea gets their last vote back.",
       "special": [
         {
@@ -661,7 +661,7 @@
     {
       "id": "whiteout",
       "name": "Whiteout",
-      "team": "weather",
+      "characterType": "weather",
       "ability": "Nobody is shown their character. The storyteller tells each player only what they need.",
       "special": [
         {
@@ -673,7 +673,7 @@
     {
       "id": "springtide",
       "name": "Spring Tide",
-      "team": "tide",
+      "characterType": "tide",
       "ability": "Every second night, two players are lost instead of one.",
       "otherNight": 8,
       "otherNightReminder": "Remember whether tonight is a spring tide."
@@ -681,7 +681,7 @@
     {
       "id": "darkmoon",
       "name": "Dark Moon",
-      "team": "tide",
+      "characterType": "tide",
       "ability": "Each night, the Wreckers may point at a player together. Only they see the arrows. A player with the Turned token points with them.",
       "reminders": [
         "Turned"
@@ -703,7 +703,7 @@
     {
       "id": "squall",
       "name": "Squall",
-      "team": "tide",
+      "characterType": "tide",
       "ability": "Once per day, everyone points at a player at the same moment.",
       "special": [
         {

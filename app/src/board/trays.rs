@@ -4,7 +4,7 @@
 
 use leptos::html::{Div, Section};
 use leptos::prelude::*;
-use lots_types::sessions::content::TeamKind;
+use lots_types::sessions::content::TypeKind;
 
 use super::actions::{Abilities, has_abilities};
 use super::desk::{Desk, Picking, Tab, in_sentence};
@@ -255,8 +255,8 @@ fn Mutators() -> impl IntoView {
     let reading = RwSignal::new(None::<String>);
     let changes = Memo::new(move |_| desk.runs());
     let ordered = move || {
-        let teams = desk.teams(TeamKind::Mutator).into_iter();
-        let characters = teams.flat_map(|(_, characters)| characters);
+        let character_types = desk.character_types(TypeKind::Mutator).into_iter();
+        let characters = character_types.flat_map(|(_, characters)| characters);
         here.with(|here| {
             characters
                 .map(|character| character.id)
@@ -336,11 +336,11 @@ fn Token(
     let desk: Desk = expect_context();
     let content = desk.content();
     let character = content.character(&id)?.clone();
-    let team = content.team_of(&id);
-    let color = team.map(|team| team.color.clone());
-    let about = match team {
-        Some(team) if team.kind == TeamKind::Mutator => {
-            format!("{}: {}", team.name, character.ability)
+    let character_type = content.type_of(&id);
+    let color = character_type.map(|character_type| character_type.color.clone());
+    let about = match character_type {
+        Some(character_type) if character_type.kind == TypeKind::Mutator => {
+            format!("{}: {}", character_type.name, character.ability)
         }
         _ => character.ability.clone(),
     };
@@ -353,7 +353,7 @@ fn Token(
                 disabled=fixed
                 title=about
                 aria-label=format!("{name}, {does}")
-                style:--team=super::look::tint(color)
+                style:--type=super::look::tint(color)
                 on:click=move |_| press()
             >
                 <Printed character/>

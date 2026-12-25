@@ -19,8 +19,9 @@ pub struct PointingVote {
     pub id: Uuid,
     /// Whose trait started it.
     pub character: String,
-    /// The team taking part. Without one, every player does, and everyone sees it.
-    pub team: Option<String>,
+    /// The character type taking part. Without one, every player does, and everyone
+    /// sees it.
+    pub character_type: Option<String>,
     /// When it started, for the history.
     pub phase: Phase,
     /// Seats, fixed as it starts.
@@ -38,7 +39,7 @@ impl PointingVote {
 
     /// Whether whoever sits in this seat, or nobody's seat, receives it.
     pub fn seen_from(&self, seat: Option<Uuid>) -> bool {
-        self.team.is_none() || seat.is_some_and(|seat| self.taking_part.contains(&seat))
+        self.character_type.is_none() || seat.is_some_and(|seat| self.taking_part.contains(&seat))
     }
 
     /// The seats with the most arrows, and how many that is. Nobody, without any.
@@ -66,7 +67,7 @@ impl Game {
             return Err(Rejection::NoSuchSeat);
         }
         let mut game = self.clone();
-        // Those outside a team's pointing hear what they would with none, or the
+        // Those outside a character type's pointing hear what they would with none, or the
         // answer would tell them it runs.
         let pointing = (game.pointing.as_mut())
             .filter(|pointing| pointing.taking_part.contains(&seat))
@@ -96,10 +97,13 @@ impl Table<'_, '_> {
         let found = self.content.character(character);
         let found = found.ok_or(Rejection::NoSuchCharacter)?;
         let pointing = found.traits.iter().find_map(|one| match one {
-            Trait::Pointing { time, team } => Some((*time, team.clone())),
+            Trait::Pointing {
+                time,
+                character_type,
+            } => Some((*time, character_type.clone())),
             _ => None,
         });
-        let (time, team) = pointing.ok_or(Rejection::NoSuchTrait)?;
+        let (time, character_type) = pointing.ok_or(Rejection::NoSuchTrait)?;
         if !self.game.in_play(character) {
             return Err(Rejection::NotInPlay);
         }
@@ -113,15 +117,17 @@ impl Table<'_, '_> {
             return Err(Rejection::PointingOpen);
         }
         let seats = self.game.seats.iter();
-        let taking_part = seats.filter(|seat| match &team {
-            Some(team) => seat.counted_team(self.content).as_ref() == Some(team),
+        let taking_part = seats.filter(|seat| match &character_type {
+            Some(character_type) => {
+                seat.counted_type(self.content).as_ref() == Some(character_type)
+            }
             None => true,
         });
         let taking_part = taking_part.map(|seat| seat.id).collect();
         self.game.pointing = Some(PointingVote {
             id: self.new_id(),
             character: character.into(),
-            team,
+            character_type,
             phase: self.game.phase,
             taking_part,
             arrows: BTreeMap::new(),

@@ -15,9 +15,9 @@ Entries go in a character's `special` list, as in the public script format. `typ
 | `vote` / `extra-hands` | `value`: 1 to 9 | `value` in range |
 | `vote` / `dead-only` | | |
 | `ability` / `ghost-votes` | `time` | `time` |
-| `ability` / `pointing` | `time`, `global`: team id | `time`; `global` is a team of the pack |
+| `ability` / `pointing` | `time`, `global`: character type id | `time`; `global` is a character type of the pack |
 | `reminder` / `public` | | |
-| `reminder` / `replace-type` | `value`: team id | `value` is a team of the pack |
+| `reminder` / `replace-type` | `value`: character type id | `value` is a character type of the pack |
 | `reminder` / `takes-turn` | `value`, `when`: token texts | both are reminder token texts of the same character |
 
 `time` is `pregame`, `day` or `night`. Without it, the action is offered at any time.
@@ -36,7 +36,7 @@ A problem with an entry never rejects the script. Instead the import report list
 
 - `Not supported yet: <type>/<name>` for unknown entries, as today. `open-eyes` is one of them.
 - `<character>: <type>/<name> has an unknown time "<value>"`. The action is never offered.
-- `<character>: <type>/<name> names a team the pack doesn't have: "<value>"`. The trait does nothing.
+- `<character>: <type>/<name> names a character type the pack doesn't have: "<value>"`. The trait does nothing.
 - `<character>: <type>/<name> needs a value`, or `... has a value out of range`. The trait does nothing.
 - `<character>: takes-turn names a token it doesn't have: "<text>"`. The trait does nothing.
 

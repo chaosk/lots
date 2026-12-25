@@ -12,8 +12,8 @@ Use a new account and the files in `content/example/`.
 1. **Create a session** without touching the code. It opens without files. Choose "Use the example",
    then delete the session. Create another: it starts with the example files and says so.
 2. **Change the files** inside the session: import the example pack and script from the device, then a
-   script with an unknown ID, a duplicate and an undefined team. All three problems are listed and
-   nothing is saved. Characters show the right teams and colours.
+   script with an unknown ID, a duplicate and an undefined character type. All three problems are listed and
+   nothing is saved. Characters show the right character types and colours.
 3. **Seat eight players.** With the circle's controls (1) open, add seats, and select each to name it. Drop
    one seat on the bottom of another (they swap), one on the top of another (it sits after them), and
    shuffle. Open another part of the controls and confirm that dragging does nothing.

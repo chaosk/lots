@@ -11,7 +11,7 @@ description: "Tasks for 007 traits"
 - Server tests check what each kind of viewer receives (Principle II, FR-005).
 - Playwright tests cover the board.
 
-**Content**: Tests use only our own characters, teams and token words, such as the pickers and crows in `core/tests/support/mod.rs` or the example pack. No third-party names anywhere (Principle I).
+**Content**: Tests use only our own characters, character types and token words, such as the pickers and crows in `core/tests/support/mod.rs` or the example pack. No third-party names anywhere (Principle I).
 
 ## Format: `[ID] [P?] [Story] Description`
 
@@ -36,11 +36,11 @@ description: "Tasks for 007 traits"
 
 These block every story.
 
-- [X] T003 Write failing tests in `core/tests/traits.rs` for in play, having an ability, and the counted-as team. Cover:
+- [X] T003 Write failing tests in `core/tests/traits.rs` for in play, having an ability, and the counted-as character type. Cover:
   - which characters are on the script, in play as a mutator, or dealt to someone;
   - a seat's face-up tokens of a character, upside-down tokens counting as absent;
   - a seat's character has an ability unless one of its face-up tokens has a `noAbility` text;
-  - the counted-as team.
+  - the counted-as character type.
 - [X] T004 Create `core/src/game/traits.rs` with the helpers these tests need, exported from `core/src/game/mod.rs`.
 
 ## Phase 3: User Story 7, one shape for all traits (P1)
@@ -54,7 +54,7 @@ Blocks every other story.
 - [X] T005 [US7] Write failing tests in `core/tests/content.rs`:
   - every entry in [contracts/script.md](./contracts/script.md) is read with its options;
   - `open-eyes` and other unknown entries are reported as not supported;
-  - an unknown `time`, an unknown team in `global` or `replace-type`, a missing or out-of-range `value`, and a `takes-turn` token the character doesn't have are each reported once and change nothing;
+  - an unknown `time`, an unknown character type in `global` or `replace-type`, a missing or out-of-range `value`, and a `takes-turn` token the character doesn't have are each reported once and change nothing;
   - `noAbility` is read from the pack.
 - [X] T006 [US7] Create `core/src/content/traits.rs` with `Trait` and `Time` as in data-model.md "Trait", the reading of an entry, and the problem reports. Export it from `core/src/content/mod.rs`.
 - [X] T007 [US7] In `core/src/content/character.rs`:
@@ -160,7 +160,7 @@ Comes before US11, which uses it.
 
 - [X] T031 [P] [US3] Write failing core tests in `core/tests/traits_pointing.rs`:
   - `StartPointing` is refused when the character isn't in play, at the wrong `time`, or during a vote;
-  - who takes part is fixed at the start: the `global` team, dead or alive, or every player;
+  - who takes part is fixed at the start: the `global` character type, dead or alive, or every player;
   - `Point` sets, changes and takes back an arrow, and pointing at oneself is allowed;
   - non-participants are refused;
   - `FreezePointing` then refuses changes once the countdown ends;
@@ -178,16 +178,16 @@ Comes before US11, which uses it.
   - the 3-2-1 button for storytellers.
 - [X] T037 [US3] Add to `e2e/tests/traits.spec.ts`: two crows and a picker. The crows see each other's arrows and the middle count. The picker sees no arrows. After the countdown, arrows don't move.
 
-## Phase 10: User Story 8, counted as another team (P2)
+## Phase 10: User Story 8, counted as another character type (P2)
 
-**Goal**: a face-up `replace-type` token makes automatic team lists count the seat as the named team.
+**Goal**: a face-up `replace-type` token makes automatic character type lists count the seat as the named character type.
 
 **Independent test**: a crow with the token isn't in the crow message's player list or the crows' pointing vote, and is in the pickers'.
 
 - [X] T038 [P] [US8] Write failing tests:
-  - in `core/tests/presets.rs`: `PlayersFrom::Team` leaves out the crow with the token and includes them in the picker list; upside down it doesn't; the storyteller can still edit the list;
-  - in `core/tests/traits_pointing.rs`: pointing participation follows the counted-as team.
-- [X] T039 [US8] Use `team_of_seat` from `core/src/game/traits.rs` in `core/src/content/presets.rs` `Preset::fill` and in `core/src/game/pointing.rs`.
+  - in `core/tests/presets.rs`: `PlayersFrom::CharacterType` leaves out the crow with the token and includes them in the picker list; upside down it doesn't; the storyteller can still edit the list;
+  - in `core/tests/traits_pointing.rs`: pointing participation follows the counted-as character type.
+- [X] T039 [US8] Use `type_of_seat` from `core/src/game/traits.rs` in `core/src/content/presets.rs` `Preset::fill` and in `core/src/game/pointing.rs`.
 
 ## Phase 11: User Story 4, public reminder tokens (P2)
 
