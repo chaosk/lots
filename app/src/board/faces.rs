@@ -462,7 +462,6 @@ fn describe(desk: Desk, id: Uuid) -> String {
     }
     said.extend(presence(desk, id).map(|presence| presence.to_lowercase()));
     said.extend(unusual_side(desk, seat).map(|side| desk.side_name(side).to_lowercase()));
-    said.extend(reveal::played_as(desk, id).map(|played| format!("played as {played}")));
     if seat.dead {
         let votes = desk.content().votes;
         let may_vote = votes.may_vote(true, seat.final_vote_spent);
@@ -927,11 +926,6 @@ fn Face(id: Uuid) -> impl IntoView {
                     .filter(|_| shown.get().is_none())
                     .filter(|presence| *presence != EMPTY || !pictures.get())
                     .map(|presence| view! { <span class="tag presence">{presence}</span> })
-            }}
-            {move || {
-                reveal::played_as(desk, id)
-                    .filter(|_| shown.get() != Some(false))
-                    .map(|played| view! { <span class="tag played">{format!("Played as {played}")}</span> })
             }}
         </Plate>
         <Show when=move || skull.get()>

@@ -268,7 +268,7 @@ Spectators see no characters. One can ask to see the board, and then watches the
 
 **Reveal and next game**
 
-- **FR-034**: Each step of the final reveal MUST appear to everyone as it happens. The winner and unrevealed characters MUST NOT be sent early. Tokens MUST look as they do on the board, in the same places. One that has not been revealed MUST be empty, but a storyteller MUST be able to look at it by pointing at it. Storytellers MUST be able to reveal everyone who is left, one after the other, and to pause that. Someone with a reminder token that says they really are another character (the script format's `replace-character`) MUST be shown as that one, with the one they played as below it. Until then only storytellers can know. Once it is finished, everyone MUST return to the normal screen, with the true characters in place of what players guessed.
+- **FR-034**: Each step of the final reveal MUST appear to everyone as it happens. The winner and unrevealed characters MUST NOT be sent early. Tokens MUST look as they do on the board, in the same places. One that has not been revealed MUST be empty, but a storyteller MUST be able to look at it by pointing at it. Storytellers MUST be able to reveal everyone who is left, one after the other, and to pause that. Someone with a reminder token that says they really are another character (the script format's `replace-character`) MUST be shown as that one, and only as that one. Until then only storytellers can know. Once it is finished, everyone MUST return to the normal screen, with the true characters in place of what players guessed.
 - **FR-035**: Storytellers MUST be able to start another game with the same people, places and link.
 
 **Text**

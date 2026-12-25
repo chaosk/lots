@@ -1181,7 +1181,6 @@ body:has(.board.revealing) { --ground: #0a0e1c; --card: #151b31; --line: #39426a
 .tag { display: inline-block; padding: 0 0.5em; border: 1px solid var(--text); border-radius: 1em; background: var(--card); color: var(--text); font-size: 0.7rem; font-weight: 700; line-height: 1.5; white-space: nowrap; }
 .tag.end { background: var(--text); color: var(--ground); }
 .tag.mark { background: var(--trouble); border-color: var(--trouble); color: var(--ground); animation: pop 0.25s; }
-.tag.played { max-width: calc(var(--token) * 1.35); overflow: hidden; text-overflow: ellipsis; border-color: var(--line); font-size: max(0.65rem, calc(var(--token) * 0.1)); animation: appear 0.5s 0.4s backwards; }
 .tag.presence { border-style: dashed; border-color: var(--soft); color: var(--soft); }
 .seat.free .tag.presence { border-color: var(--accent); color: var(--accent); }
 .seat.traveller .disc { border-style: double; }
@@ -1514,7 +1513,7 @@ label.setting { transition: background-color 0.15s; }
   .gallery, .gallery.going, .numbers, .loader .dot, .loader .eyes, .flip.arrives, .flip.arrives .disc, .call-back.called, .reverse .count, .ask.called-back { animation: none; }
   ::view-transition-group(gallery) { animation: none; }
   .ring.moves, .tellers, .player, .seat, .flip, .shroud, .reminder, .reminders :is(li, .add), .does, .hint, dialog, dialog::backdrop, button, .button, .hands button, .talk-to button, .board::before, .board::after, .board > :is(.side, .sheets), .stage > .standing, .choosing-over, .board .tray, .places .place, .seat.covered .front, .reverse.blank, .reverse.dead, .reverse.dead::before, .reverse.dead::after, body:has(.board) { transition: none; }
-  .seat, .ring .seat, .seat-sheet .popover, .hand, .hand-up, .count, .raised, .eye, .popover, .tip, .ask, .notices > *, .waiting .notice, .state > *, .reminders li, .take-away, .tag.played, .tag.mark, .skull, .points, .talk-to, .tellers li, .hands svg, .seat.fresh .flare, .wakes, .nameable, .finale .winner, .finale .winner + span { animation: none; }
+  .seat, .ring .seat, .seat-sheet .popover, .hand, .hand-up, .count, .raised, .eye, .popover, .tip, .ask, .notices > *, .waiting .notice, .state > *, .reminders li, .take-away, .tag.mark, .skull, .points, .talk-to, .tellers li, .hands svg, .seat.fresh .flare, .wakes, .nameable, .finale .winner, .finale .winner + span { animation: none; }
   .passing { left: var(--x5); top: var(--y5); opacity: 1; animation: none; }
 }
 @media (max-width: 80rem) and (min-width: 62.01rem) {
