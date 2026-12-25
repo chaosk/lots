@@ -9,7 +9,9 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use lots_types::sessions::Preferences;
 
+use crate::Person;
 use crate::api;
+use crate::pages::account::{PictureChooser, ProfileForm};
 
 use super::desk::Desk;
 use super::dialogs::Ask;
@@ -19,6 +21,7 @@ use super::voice::SoundSettings;
 /// A tab of the settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pane {
+    Profile,
     Game,
     Display,
     Storyteller,
@@ -29,6 +32,7 @@ pub enum Pane {
 impl Pane {
     fn name(self) -> &'static str {
         match self {
+            Pane::Profile => "Profile",
             Pane::Game => "Game",
             Pane::Display => "Display",
             Pane::Storyteller => "Storyteller",
@@ -182,6 +186,42 @@ pub fn save(desk: Desk) {
             }
         }
     });
+}
+
+/// What others see of this person, changed without leaving the game. How they
+/// sign in is on their account page, which opens beside it.
+#[component]
+fn ProfileSettings() -> impl IntoView {
+    let Person(person) = expect_context();
+    let guest = move || person.with(|me| me.as_ref().is_some_and(|me| me.guest));
+    let account = || {
+        view! {
+            <a href="/account" target="_blank" rel="noopener">
+                "your account page"
+            </a>
+        }
+    };
+    view! {
+        <h3 class="heading">"Name and pronouns"</h3>
+        <div class="profile">
+            <ProfileForm/>
+        </div>
+        <h3 class="heading">"Picture"</h3>
+        <div class="profile">
+            <PictureChooser/>
+        </div>
+        <p class="note">
+            {move || {
+                if guest() {
+                    "Signing out, which deletes a guest, is on "
+                } else {
+                    "Ways to sign in, signed-in devices and deleting your account are on "
+                }
+            }}
+            {account}
+            "."
+        </p>
+    }
 }
 
 /// How a storyteller runs the game: votes and the board.
@@ -382,6 +422,7 @@ pub fn Settings() -> impl IntoView {
                 <nav>
                     <h2>"Settings"</h2>
                     <div class="tabs" role="tablist" aria-label="Settings">
+                        {tab(Pane::Profile)}
                         {tab(Pane::Game)}
                         {tab(Pane::Display)}
                         {tab(Pane::Storyteller)}
@@ -400,6 +441,7 @@ pub fn Settings() -> impl IntoView {
                             }
                                 .into_any()
                         }
+                        Some(Pane::Profile) => view! { <ProfileSettings/> }.into_any(),
                         Some(Pane::Game) => view! { <GameSettings/> }.into_any(),
                         Some(Pane::Display) => view! { <DisplaySettings/> }.into_any(),
                         Some(Pane::Storyteller) => view! { <StorytellerSettings/> }.into_any(),

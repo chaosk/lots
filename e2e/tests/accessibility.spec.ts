@@ -19,7 +19,25 @@ test("every page passes automated checks", async ({ page, address }) => {
   await expectAccessible(page);
 
   await page.goto("/account");
+  // Each tab once it has what it shows.
+  const loaded: Record<string, string> = {
+    Profile: "Choose a picture",
+    "In every game": "Use hotkeys",
+    "Ways to sign in": "Your only way in",
+    "Signed-in devices": "This device",
+    "Delete account": "What deleting does",
+  };
+  for (const [tab, shown] of Object.entries(loaded)) {
+    await page.getByRole("tab", { name: tab }).click();
+    await expect(page.getByRole("heading", { name: tab, level: 2 })).toBeVisible();
+    await expect(page.getByText(shown, { exact: true }).last()).toBeVisible();
+    await expect(page.locator(".waits")).toHaveCount(0);
+    await expectAccessible(page);
+  }
+  await expect(page.getByRole("tab", { name: "Delete account" })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("tab", { name: "Signed-in devices" }).click();
   await expect(page.getByText("This device")).toBeVisible();
+  await page.getByRole("tab", { name: "Delete account" }).click();
   await page.getByText("What deleting does").click();
   await expectAccessible(page);
   await page.goto("/account/email#code");
@@ -53,6 +71,10 @@ test("signing up, renaming and deleting need only a keyboard", async ({ page, ad
   await page.keyboard.type("Robina");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("banner")).toContainText("Robina");
+
+  await tabTo(page, "tab", "Delete account");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "Delete account", level: 2 })).toBeVisible();
 
   const summary = page.getByText("What deleting does");
   for (let i = 0; i < 30 && !(await summary.evaluate((e) => e === document.activeElement)); i++) {

@@ -4,11 +4,12 @@
 use lots_types::VoiceTraffic;
 #[cfg(feature = "hydrate")]
 use lots_types::sessions::{
-    Entered, Files, NewFiles, Preferences, VoteSettings, content::Content, messages::Message,
+    Entered, Files, NewFiles, content::Content, messages::Message,
     random_session_code as clear_session_code,
 };
 use lots_types::sessions::{
-    FileDetails, Imported, LibraryEntry, NewPack, NewScript, NewSession, SessionSummary,
+    FileDetails, Imported, LibraryEntry, NewPack, NewScript, NewSession, Preferences,
+    SessionSummary, VoteSettings,
 };
 use lots_types::{
     ConfirmLinkRequest, Device, EmailLinkRequest, ErrorBody, ErrorCode, LinkFor, LinkUsed, Me,
@@ -198,23 +199,19 @@ pub async fn change_code(id: Uuid, code: String) -> Answer<()> {
 }
 
 /// How this person likes the votes they run.
-#[cfg(feature = "hydrate")]
 pub async fn vote_settings() -> Answer<VoteSettings> {
     send_empty("GET", "/api/me/vote-settings").await
 }
 
 /// What this person chose for the board, if they ever did.
-#[cfg(feature = "hydrate")]
 pub async fn preferences() -> Answer<Option<Preferences>> {
     send_empty("GET", "/api/me/preferences").await
 }
 
-#[cfg(feature = "hydrate")]
 pub async fn change_preferences(chosen: Preferences) -> Answer<Preferences> {
     send("PATCH", "/api/me/preferences", Some(&chosen)).await
 }
 
-#[cfg(feature = "hydrate")]
 pub async fn change_vote_settings(settings: VoteSettings) -> Answer<VoteSettings> {
     send("PATCH", "/api/me/vote-settings", Some(&settings)).await
 }
@@ -428,6 +425,21 @@ pub fn take_code() -> Option<String> {
     }
     #[cfg(not(feature = "hydrate"))]
     None
+}
+
+/// Puts `part` after `#` in the address bar, in place of what was there, so
+/// that opening the address again opens that part of the page.
+pub fn mark_part(part: &str) {
+    #[cfg(feature = "hydrate")]
+    {
+        let window = leptos::prelude::window();
+        if let (Ok(path), Ok(history)) = (window.location().pathname(), window.history()) {
+            let marked = format!("{path}#{part}");
+            let _ = history.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&marked));
+        }
+    }
+    #[cfg(not(feature = "hydrate"))]
+    let _ = part;
 }
 
 /// A time from the server as an hour and minute.
