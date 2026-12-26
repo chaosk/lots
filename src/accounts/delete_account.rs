@@ -51,6 +51,6 @@ pub async fn erase(web: &Web, id: Uuid) -> Result<()> {
             Ok::<_, Error>(left)
         })
         .await?;
-    sessions::tell_left(web, &left);
+    sessions::tell_left(web, &left).await;
     Ok(())
 }

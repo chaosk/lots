@@ -135,8 +135,8 @@ Principle V asks that growth mean more servers, not a redesign. Most of that is 
 
 - Every confirmed change is saved, so any server can open a session where another left it
   (`tests/restart.rs`, `tests/many_servers.rs`).
-- Sign-outs, new names and pictures, and chat reach every server through Postgres `LISTEN` and
-  `NOTIFY` (`src/sessions/notices.rs`).
+- Sign-outs, new names and pictures, chat, and changes to a session made beside it reach every
+  server through Postgres `LISTEN` and `NOTIFY` (`src/sessions/notices.rs`).
 - Limits on requests are counted in the database, so servers share them.
 - Countdowns and the daily cleanup work with any number of servers (`held_until`, `sweep`).
 - A save that another server got to first is refused, and everyone in that session connects again
@@ -168,9 +168,9 @@ invitation, and the ID isn't secret enough to stand in for it. These are the way
   balancer works unchanged, at the cost of more code and an extra hop for whatever arrives at the
   wrong server.
 
-A is the smaller change. B suits hosting where the load balancer can't be configured.
+Chosen: A, on 2026-12-26. It is the smaller change; B would suit hosting where the load balancer
+can't be configured.
 
 Changing a session's code, choosing other files for it, deleting it, or someone leaving every
-session is written to the database and noticed by the server that runs the session at its next
-look, within 3 seconds. With more than one server, they should go through `NOTIFY` as well, so
-that they are noticed at once.
+session reaches the server that runs the session through `NOTIFY` too (`notices::nudge`), so it
+is noticed at once rather than at that server's next look.
