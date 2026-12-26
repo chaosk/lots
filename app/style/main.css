@@ -310,7 +310,8 @@ body:has(.entrance) :is(header.site, footer.site) { display: none; }
 .way-in .button.discord { background: #5865f2; border-color: #5865f2; color: #ffffff; }
 .way-in .or { display: flex; align-items: center; gap: 0.75rem; margin: 1rem 0; font-size: 0.9rem; }
 .way-in .or::before, .way-in .or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
-.paused { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.75rem; margin: 0; padding: 0.9rem 1rem; border: 1px solid color-mix(in srgb, var(--warn) 50%, transparent); border-radius: 0.75rem; background: color-mix(in srgb, var(--warn) 12%, var(--card)); }
+.way-in .or + form { margin-top: 0; }
+.paused { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.75rem; margin: 0 0 1.25rem; padding: 0.9rem 1rem; border: 1px solid color-mix(in srgb, var(--warn) 50%, transparent); border-radius: 0.75rem; background: color-mix(in srgb, var(--warn) 12%, var(--card)); }
 .paused svg { width: 1.4rem; height: 1.4rem; fill: none; stroke: var(--warn); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .paused p { margin: 0; color: var(--text); font-size: 0.95rem; }
 .paused .paused-title { margin-bottom: 0.15rem; color: var(--warn); font-weight: 700; }

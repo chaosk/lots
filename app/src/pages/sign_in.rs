@@ -88,7 +88,13 @@ pub fn GitHubMark() -> impl IntoView {
 
 /// While sign-ups are paused, before anyone tries.
 #[component]
-fn Paused() -> impl IntoView {
+fn Paused(
+    /// What someone can do instead.
+    instead: &'static str,
+    /// The page's heading says so already.
+    #[prop(optional)]
+    untitled: bool,
+) -> impl IntoView {
     view! {
         <div class="paused">
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -96,11 +102,8 @@ fn Paused() -> impl IntoView {
                 <path d="M8 11V8a4 4 0 0 1 8 0v3"></path>
             </svg>
             <div>
-                <p class="paused-title">"Sign-ups are closed"</p>
-                <p>
-                    "This server isn't taking new people at the moment. If you already have an \
-                     account, sign in as usual."
-                </p>
+                {(!untitled).then(|| view! { <p class="paused-title">"Sign-ups are closed"</p> })}
+                <p>"This server isn't taking new people at the moment. " {instead}</p>
             </div>
         </div>
     }
@@ -122,7 +125,7 @@ fn Choose(address: RwSignal<String>, sent_to: RwSignal<Option<String>>) -> impl 
         // Everyone here is a guest, and nobody new comes in.
         return view! {
             <h1>"Sign-ups are closed"</h1>
-            <p>"This server isn't taking new people at the moment. Come back later, or run your own."</p>
+            <Paused instead="Come back later, or run your own." untitled=true/>
         }
         .into_any();
     }
@@ -135,7 +138,10 @@ fn Choose(address: RwSignal<String>, sent_to: RwSignal<Option<String>>) -> impl 
     };
     view! {
         <h1>{title}</h1>
-        {sign_ups_paused.then(|| view! { <Paused/> })}
+        {sign_ups_paused
+            .then(|| {
+                view! { <Paused instead="If you already have an account, sign in as usual."/> }
+            })}
         <ReturnTrouble/>
         {discord
             .then(|| {
