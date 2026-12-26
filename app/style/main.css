@@ -226,7 +226,12 @@ main:has(> .home) { padding-top: 0; }
 .home .hero h1 { margin: 0; font-size: clamp(2.1rem, 3.2vw + 1rem, 3.5rem); line-height: 1.05; }
 .home .hero p { margin: 0.45rem 0 0; font-size: clamp(1.05rem, 0.5vw + 0.9rem, 1.25rem); }
 .home .loader { --size: clamp(4.5rem, 7vw, 6.5rem); --dot: calc(var(--size) * 0.16); flex: none; }
-.home .loader .dot { animation-duration: 4s; animation-delay: calc(var(--at) * 0.5s); }
+.home .loader .dot { animation: glimmer 12s calc(var(--at) * 1.5s) ease-in-out infinite; }
+/* On the front page a seat only warms a little, with no jump, and the eyes blink now and then. */
+@keyframes glimmer { 0%, 16%, 100% { border-color: var(--line); box-shadow: none; } 8% { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); box-shadow: 0 0 0.4rem color-mix(in srgb, var(--accent) 30%, transparent); } }
+.home .loader .eyes { animation: blink-rarely 11s 4s infinite; }
+@keyframes blink-rarely { 0%, 97%, 100% { transform: scaleY(1); } 98.5% { transform: scaleY(0.12); } }
+@media (prefers-reduced-motion: reduce) { .home .loader :is(.dot, .eyes) { animation: none; } }
 .home .doors { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(25rem, 100%), 1fr)); gap: 1.25rem; }
 .home .door { position: relative; isolation: isolate; overflow: hidden; container-type: inline-size; padding: clamp(1.5rem, 3vw, 2.25rem); border-radius: 1.25rem; overflow-wrap: anywhere; }
 .home .door h2 { margin: 0 0 0.3rem; padding-right: 3.5rem; font-size: clamp(1.5rem, 1vw + 1.1rem, 1.9rem); line-height: 1.15; }
