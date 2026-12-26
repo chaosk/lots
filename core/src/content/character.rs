@@ -7,12 +7,11 @@ use serde_json::Value;
 use super::fields::{self, Fields, Problems};
 use super::presets::{self, Mention};
 use super::traits::{self, Read};
-use super::{Character, PairRule, Team};
+use super::{Character, CharacterType, PairRule};
 
-const KNOWN: [&str; 15] = [
+const KNOWN: [&str; 14] = [
     "id",
     "name",
-    "team",
     "ability",
     "image",
     "firstNight",
@@ -52,17 +51,45 @@ pub enum Unsupported {
     Wrong(String),
 }
 
+/// Where a file keeps a character's type. Scripts follow the format other tools
+/// write, which calls it a team.
+#[derive(Clone, Copy, Debug)]
+pub enum TypeField {
+    /// `characterType`, in a rules pack.
+    Pack,
+    /// `team`, in a script.
+    Script,
+}
+
+impl TypeField {
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Pack => "characterType",
+            Self::Script => "team",
+        }
+    }
+}
+
 /// Reads a character. `id` was read already, because the two kinds of file are not
 /// equally strict about it.
-pub fn read(id: String, from: &Fields, teams: &[Team], problems: &mut Problems) -> Option<Entry> {
+pub fn read(
+    id: String,
+    from: &Fields,
+    field: TypeField,
+    character_types: &[CharacterType],
+    problems: &mut Problems,
+) -> Option<Entry> {
     let name = from.name("name", 60, problems);
-    let team = from.name("team", 50, problems);
-    if let Some(team) = &team
-        && !teams.iter().any(|defined| defined.id == *team)
+    let key = field.key();
+    let character_type = from.name(key, 50, problems);
+    if let Some(character_type) = &character_type
+        && !character_types
+            .iter()
+            .any(|defined| defined.id == *character_type)
     {
         problems.add(
-            from.path("team"),
-            format!("No team called \"{team}\" in this rules pack."),
+            from.path(key),
+            format!("No character type called \"{character_type}\" in this rules pack."),
         );
     }
     if from.get("ability").is_none() {
@@ -93,6 +120,7 @@ pub fn read(id: String, from: &Fields, teams: &[Team], problems: &mut Problems) 
     let mut unsupported: Vec<Unsupported> = from
         .unknown(&KNOWN)
         .into_iter()
+        .filter(|unknown| unknown != key)
         .map(Unsupported::Field)
         .collect();
     let changes_setup = match from.get("setup") {
@@ -111,7 +139,14 @@ pub fn read(id: String, from: &Fields, teams: &[Team], problems: &mut Problems) 
             continue;
         };
         let first_global = first_global.as_ref();
-        match traits::read(&special, called, &labels, first_global, teams, problems) {
+        match traits::read(
+            &special,
+            called,
+            &labels,
+            first_global,
+            character_types,
+            problems,
+        ) {
             Read::Trait(one) if !found.contains(&one) => found.push(one),
             Read::Trait(_) | Read::Nothing => {}
             Read::Unknown(name) => unsupported.push(Unsupported::Special(name)),
@@ -120,12 +155,12 @@ pub fn read(id: String, from: &Fields, teams: &[Team], problems: &mut Problems) 
     }
     let pair_rules = pair_rules(&id, from, problems);
     let mut mentions = Vec::new();
-    let messages = presets::read(from, 10, teams, &mut mentions, problems);
+    let messages = presets::read(from, 10, field, character_types, &mut mentions, problems);
     Some(Entry {
         character: Character {
             id,
             name: name?,
-            team: team?,
+            character_type: character_type?,
             ability: ability?,
             image,
             images,

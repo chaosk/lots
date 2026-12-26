@@ -3,7 +3,7 @@
 //! as what suits one screen doesn't suit another.
 
 use leptos::prelude::*;
-use lots_types::sessions::content::{Side, TeamKind};
+use lots_types::sessions::content::{Side, TypeKind};
 use serde::{Deserialize, Serialize};
 
 use super::desk::Desk;
@@ -46,7 +46,7 @@ impl Colors {
         }
     }
 
-    /// Colours for teams of each kind, in the order the pack lists them. They
+    /// Colours for character types of each kind, in the order the pack lists them. They
     /// are from Okabe and Ito's set, which is made to be told apart, or near
     /// them.
     fn of(self, kind: Kind) -> &'static [&'static str] {
@@ -131,7 +131,7 @@ impl Look {
     }
 }
 
-/// A team's colour as this browser shows it: the pack's, or in other colours
+/// A character type's colour as this browser shows it: the pack's, or in other colours
 /// one of the same kind, good, evil, travellers or the rest, in its order.
 fn shown(desk: Desk, color: &str) -> String {
     let colors = desk.look.with(|look| look.colors);
@@ -139,21 +139,28 @@ fn shown(desk: Desk, color: &str) -> String {
         return color.to_string();
     }
     let content = desk.content();
-    let kind = |team: &lots_types::sessions::content::Team| match (team.kind, team.side) {
-        (TeamKind::Player, Some(Side::Good)) => Kind::Good,
-        (TeamKind::Player, Some(Side::Evil)) => Kind::Evil,
-        (TeamKind::Traveller, _) => Kind::Traveller,
+    let kind = |character_type: &lots_types::sessions::content::CharacterType| match (
+        character_type.kind,
+        character_type.side,
+    ) {
+        (TypeKind::Player, Some(Side::Good)) => Kind::Good,
+        (TypeKind::Player, Some(Side::Evil)) => Kind::Evil,
+        (TypeKind::Traveller, _) => Kind::Traveller,
         _ => Kind::Other,
     };
-    let Some(team) = content.teams.iter().find(|team| team.color == color) else {
+    let Some(character_type) = content
+        .character_types
+        .iter()
+        .find(|character_type| character_type.color == color)
+    else {
         return color.to_string();
     };
-    let this = kind(team);
+    let this = kind(character_type);
     let at = content
-        .teams
+        .character_types
         .iter()
         .filter(|other| kind(other) == this)
-        .position(|other| other.id == team.id)
+        .position(|other| other.id == character_type.id)
         .unwrap_or_default();
     let choices = colors.of(this);
     choices
@@ -161,7 +168,7 @@ fn shown(desk: Desk, color: &str) -> String {
         .map_or_else(|| color.to_string(), |chosen| (*chosen).to_string())
 }
 
-/// A team colour for a style, which follows the colours chosen here.
+/// A character type colour for a style, which follows the colours chosen here.
 pub fn tint(color: impl Into<Option<String>>) -> impl Fn() -> Option<String> + Clone + 'static {
     let color = color.into();
     let desk = use_context::<Desk>();

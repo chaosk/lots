@@ -1,6 +1,6 @@
 # Data Model: Storyteller Board
 
-IDs are random UUIDs unless stated. Character, team and night step IDs are text from the files.
+IDs are random UUIDs unless stated. Character, character type and night step IDs are text from the files.
 
 ## Content
 
@@ -20,7 +20,7 @@ Deleting a library entry leaves the content in place while any session uses it (
 
 The result of combining one pack with one script:
 
-- **Teams**: from the pack.
+- **Character types**: from the pack.
 - **Characters**: the script's definition if complete, otherwise the pack's.
 - **Pair rules**: two character IDs and a text. The script's, then the pack's for pairs the script has no rule for.
   Only pairs with both characters on the script.

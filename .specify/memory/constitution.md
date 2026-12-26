@@ -20,7 +20,7 @@ social deduction games. It supplies the mechanics. Groups supply the content.
 - Behaviour MUST be specified from public documentation and first-hand play. Contributors
   MUST NOT decompile, or copy code from, proprietary apps.
 - The visual design, layout and vocabulary MUST be our own.
-- Game-specific data, such as team names, setup numbers and character libraries, MUST come from
+- Game-specific data, such as character type names, setup numbers and character libraries, MUST come from
   a rules pack supplied by the storyteller. Any pack shipped with LOTS MUST be original.
 - Code and assets from other projects MUST NOT be added without a licence check.
 - Planning documents MAY name other products where needed to state a fact.

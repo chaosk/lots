@@ -1,10 +1,10 @@
 {
   "format": "lots-rules-pack",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "name": "Lighthouse",
   "author": "LOTS contributors",
   "version": "0.1",
-  "teams": [
+  "characterTypes": [
     { "id": "crew", "name": "Crew", "color": "#2f6fb3", "kind": "player", "side": "good" },
     { "id": "wrecker", "name": "Wreckers", "color": "#b3402f", "kind": "player", "side": "evil", "seesBluffs": true },
     { "id": "castaway", "name": "Castaways", "color": "#7a5fa8", "kind": "traveller" },
@@ -34,7 +34,7 @@
     {
       "id": "lampkeeper",
       "name": "Lampkeeper",
-      "team": "crew",
+      "characterType": "crew",
       "ability": "Each night, pick a player. Learn whether they left their cabin.",
       "firstNight": 20,
       "firstNightReminder": "The Lampkeeper picks a player. Show yes or no.",
@@ -45,7 +45,7 @@
     {
       "id": "cook",
       "name": "Cook",
-      "team": "crew",
+      "characterType": "crew",
       "ability": "Once per game, at night, choose a player. They cannot die tonight.",
       "firstNight": 10,
       "otherNight": 10,
@@ -55,7 +55,7 @@
     {
       "id": "saboteur",
       "name": "Saboteur",
-      "team": "wrecker",
+      "characterType": "wrecker",
       "ability": "Each night except the first, choose a player. They are lost at sea.",
       "otherNight": 30,
       "reminders": ["Lost"]
@@ -63,13 +63,13 @@
     {
       "id": "stowaway",
       "name": "Stowaway",
-      "team": "castaway",
-      "ability": "Once per day, you may publicly guess another player's team."
+      "characterType": "castaway",
+      "ability": "Once per day, you may publicly guess another player's character type."
     },
     {
       "id": "calmseas",
       "name": "Calm Seas",
-      "team": "weather",
+      "characterType": "weather",
       "ability": "The storyteller may choose who gets which character.",
       "special": [{ "type": "ability", "name": "distribute-roles" }]
     }

@@ -3,7 +3,7 @@
 use leptos::html::Input;
 use leptos::prelude::*;
 use lots_types::sessions::command::Command;
-use lots_types::sessions::content::{Character, Side, TeamKind};
+use lots_types::sessions::content::{Character, Side, TypeKind};
 use lots_types::sessions::game::Phase;
 use uuid::Uuid;
 
@@ -55,16 +55,16 @@ fn Characters(seat: Uuid) -> impl IntoView {
     let dealt = found.is_some_and(|seat| seat.dealt.is_some());
     let waiting =
         !teller && desk.runs() && board.phase == Phase::Setup && !dealt && !board.may_assign;
-    let mut teams = Vec::new();
+    let mut character_types = Vec::new();
     if !waiting {
-        teams.extend(desk.teams(TeamKind::Player));
+        character_types.extend(desk.character_types(TypeKind::Player));
     }
     // A player can note another traveller for a traveller's seat.
     if desk.runs() || traveller {
-        teams.extend(desk.teams(TeamKind::Traveller));
+        character_types.extend(desk.character_types(TypeKind::Traveller));
     }
     if teller {
-        teams.extend(desk.teams(TeamKind::Mutator));
+        character_types.extend(desk.character_types(TypeKind::Mutator));
     }
     let available = {
         let (now, here) = (now.clone(), here.clone());
@@ -78,19 +78,19 @@ fn Characters(seat: Uuid) -> impl IntoView {
     if !desk.runs() {
         let content = desk.content();
         let kind = |one: &Character| content.kind_of(&one.id);
-        for (_, characters) in &mut teams {
+        for (_, characters) in &mut character_types {
             characters.retain(|one| {
-                available(one) || (traveller && kind(one) == Some(TeamKind::Traveller))
+                available(one) || (traveller && kind(one) == Some(TypeKind::Traveller))
             });
         }
     }
-    teams.retain(|(_, characters)| !characters.is_empty());
+    character_types.retain(|(_, characters)| !characters.is_empty());
     let tab_of = move |one: &Character| {
         if available(one) {
             return Some(Listed::Available);
         }
         let kind = desk.content().kind_of(&one.id);
-        (kind == Some(TeamKind::Traveller)).then_some(Listed::Travellers)
+        (kind == Some(TypeKind::Traveller)).then_some(Listed::Travellers)
     };
 
     // Without one, it is the usual one of whichever character is chosen.
@@ -151,7 +151,9 @@ fn Characters(seat: Uuid) -> impl IntoView {
         }
     });
 
-    let all = teams.iter().flat_map(|(_, characters)| characters);
+    let all = character_types
+        .iter()
+        .flat_map(|(_, characters)| characters);
     let all = all.map(|one| (one.name.to_lowercase(), tab_of(one)));
     let all = StoredValue::new(all.collect::<Vec<_>>());
     let shows = move |name: &str, tab: Option<Listed>| {
@@ -199,14 +201,17 @@ fn Characters(seat: Uuid) -> impl IntoView {
             </li>
         }
     };
-    let team = |(name, characters): (String, Vec<Character>)| {
+    let character_type = |(name, characters): (String, Vec<Character>)| {
         let content = desk.content();
-        let team = characters.first().and_then(|one| content.team(&one.team));
-        let color = team.map(|team| team.color.clone());
-        let either = team.is_some_and(|team| team.kind == TeamKind::Traveller);
+        let character_type = characters
+            .first()
+            .and_then(|one| content.character_type(&one.character_type));
+        let color = character_type.map(|character_type| character_type.color.clone());
+        let either =
+            character_type.is_some_and(|character_type| character_type.kind == TypeKind::Traveller);
         let tiles = characters.into_iter().map(&tile).collect_view();
         view! {
-            <ul class="tiles" class:either=either aria-label=name style:--team=super::look::tint(color)>
+            <ul class="tiles" class:either=either aria-label=name style:--type=super::look::tint(color)>
                 {tiles}
             </ul>
         }
@@ -273,7 +278,7 @@ fn Characters(seat: Uuid) -> impl IntoView {
                 <p class="note" role="status">
                     {move || nothing.get().then_some("Nobody to choose from here.")}
                 </p>
-                {teams.into_iter().map(team).collect_view()}
+                {character_types.into_iter().map(character_type).collect_view()}
                 {may_clear
                     .then(|| {
                         view! {

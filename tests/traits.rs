@@ -123,7 +123,7 @@ async fn a_storytellers_token_of_extra_hands_sends_its_player_nothing() {
     }
 }
 
-/// User Story 3 (FR-033): a pointing vote for one team reaches those taking part and
+/// User Story 3 (FR-033): a pointing vote for one character type reaches those taking part and
 /// storytellers. Nobody else receives anything while it starts, arrows change, and
 /// it ends.
 #[tokio::test(flavor = "multi_thread")]

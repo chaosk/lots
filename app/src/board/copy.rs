@@ -9,7 +9,7 @@ use leptos::ev::KeyboardEvent;
 use leptos::prelude::*;
 use leptos::web_sys::Element;
 use lots_types::sessions::command::{Command, Says};
-use lots_types::sessions::content::{Content, TeamKind};
+use lots_types::sessions::content::{Content, TypeKind};
 use lots_types::sessions::game::{Phase, Reminder, Seat, change_copy};
 use lots_types::sessions::messages::BoardCopy;
 use lots_types::sessions::view::Board;
@@ -74,8 +74,8 @@ fn reminder(says: Says) -> Reminder {
 }
 
 fn is_traveller(content: &Content, character: Option<&String>) -> bool {
-    let team = character.and_then(|id| content.team_of(id));
-    team.is_some_and(|team| team.kind == TeamKind::Traveller)
+    let character_type = character.and_then(|id| content.type_of(id));
+    character_type.is_some_and(|character_type| character_type.kind == TypeKind::Traveller)
 }
 
 /// Does to a copy what the server does to the board, by the same rules, or says

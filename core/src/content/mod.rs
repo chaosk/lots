@@ -23,7 +23,7 @@ pub const SCRIPT_BYTES: usize = 512 * 1024;
 /// Something wrong with a file, and where.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Problem {
-    /// Such as `characters[3].team`. Empty for the whole file.
+    /// Such as `characters[3].characterType`. Empty for the whole file.
     pub path: String,
     pub message: String,
 }
@@ -36,8 +36,8 @@ pub struct Content {
     pub script: About,
     /// Rules the script adds, for the storyteller to read out.
     pub extra_rules: Vec<String>,
-    pub teams: Vec<Team>,
-    /// Player count to characters per team.
+    pub character_types: Vec<CharacterType>,
+    /// Player count to characters per character type.
     pub setup: BTreeMap<u32, BTreeMap<String, u32>>,
     pub sizes: Vec<Size>,
     pub votes: Votes,
@@ -100,13 +100,13 @@ pub fn is_color(color: &str) -> bool {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Team {
+pub struct CharacterType {
     pub id: String,
     pub name: String,
     /// `#rrggbb`
     pub color: String,
-    pub kind: TeamKind,
-    /// Only player teams have one.
+    pub kind: TypeKind,
+    /// Only player character types have one.
     pub side: Option<Side>,
     /// Whether its players are told bluffs, and so have somewhere to note them.
     pub sees_bluffs: bool,
@@ -114,7 +114,7 @@ pub struct Team {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum TeamKind {
+pub enum TypeKind {
     Player,
     Traveller,
     Mutator,
@@ -288,7 +288,7 @@ impl Requirement {
 pub struct Character {
     pub id: String,
     pub name: String,
-    pub team: String,
+    pub character_type: String,
     pub ability: String,
     pub image: Option<String>,
     /// Every picture it has. Besides the first, the format allows one for the
@@ -301,7 +301,7 @@ pub struct Character {
     /// There is one of every other.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub copies: std::collections::BTreeMap<String, usize>,
-    /// It changes how many characters each team gets. Its ability says how.
+    /// It changes how many characters each character type gets. Its ability says how.
     pub changes_setup: bool,
     /// What its `special` entries make it do, each once.
     #[serde(default)]
@@ -403,10 +403,10 @@ impl Character {
         })
     }
 
-    /// The team its face-up token makes a seat count as, if it does.
+    /// The character type its face-up token makes a seat count as, if it does.
     pub fn replace_type(&self) -> Option<&String> {
         self.traits.iter().find_map(|one| match one {
-            Trait::ReplaceType { team } => Some(team),
+            Trait::ReplaceType { character_type } => Some(character_type),
             _ => None,
         })
     }
@@ -445,7 +445,7 @@ pub struct NightStep {
 }
 
 impl Content {
-    /// What a session has before its files are chosen: no teams and no
+    /// What a session has before its files are chosen: no character types and no
     /// characters.
     pub fn none() -> Self {
         Self::default()
@@ -460,7 +460,7 @@ impl Content {
     /// ones if it has none.
     pub fn starts(&self) -> Vec<Preset> {
         if self.messages.is_empty() {
-            presets::usual(&self.teams, &self.setup)
+            presets::usual(&self.character_types, &self.setup)
         } else {
             self.messages.clone()
         }
@@ -470,20 +470,22 @@ impl Content {
         self.characters.iter().find(|character| character.id == id)
     }
 
-    pub fn team(&self, id: &str) -> Option<&Team> {
-        self.teams.iter().find(|team| team.id == id)
+    pub fn character_type(&self, id: &str) -> Option<&CharacterType> {
+        self.character_types
+            .iter()
+            .find(|character_type| character_type.id == id)
     }
 
-    pub fn team_of(&self, character: &str) -> Option<&Team> {
-        self.team(&self.character(character)?.team)
+    pub fn type_of(&self, character: &str) -> Option<&CharacterType> {
+        self.character_type(&self.character(character)?.character_type)
     }
 
-    pub fn kind_of(&self, character: &str) -> Option<TeamKind> {
-        Some(self.team_of(character)?.kind)
+    pub fn kind_of(&self, character: &str) -> Option<TypeKind> {
+        Some(self.type_of(character)?.kind)
     }
 
     pub fn side_of(&self, character: &str) -> Option<Side> {
-        self.team_of(character)?.side
+        self.type_of(character)?.side
     }
 
     /// Whether several players can have this character, with these in play.

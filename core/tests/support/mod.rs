@@ -21,41 +21,41 @@ pub fn content() -> Content {
 /// away. Only our own words.
 pub fn traits_content() -> Content {
     let extra = vec![
-        json!({ "id": "hush", "name": "Hush", "team": "picker", "ability": "", "reminders": ["Quiet"],
+        json!({ "id": "hush", "name": "Hush", "characterType": "picker", "ability": "", "reminders": ["Quiet"],
             "special": [{ "type": "vote", "name": "hidden" }] }),
-        json!({ "id": "echo", "name": "Echo", "team": "picker", "ability": "", "reminders": ["Loud"],
+        json!({ "id": "echo", "name": "Echo", "characterType": "picker", "ability": "", "reminders": ["Loud"],
             "special": [{ "type": "vote", "name": "multiplier", "value": 3 }] }),
-        json!({ "id": "twin", "name": "Twin", "team": "picker", "ability": "", "reminders": ["Twice"],
+        json!({ "id": "twin", "name": "Twin", "characterType": "picker", "ability": "", "reminders": ["Twice"],
             "special": [{ "type": "vote", "name": "multiplier", "value": "2" }] }),
-        json!({ "id": "mirror", "name": "Mirror", "team": "crow", "ability": "", "reminders": ["Backwards"],
+        json!({ "id": "mirror", "name": "Mirror", "characterType": "crow", "ability": "", "reminders": ["Backwards"],
             "special": [{ "type": "vote", "name": "multiplier", "value": -1 }] }),
-        json!({ "id": "still", "name": "Still", "team": "picker", "ability": "", "reminders": ["Silent"],
+        json!({ "id": "still", "name": "Still", "characterType": "picker", "ability": "", "reminders": ["Silent"],
             "special": [{ "type": "vote", "name": "multiplier", "value": 0 }] }),
-        json!({ "id": "chorus", "name": "Chorus", "team": "picker", "ability": "", "reminders": ["Has voice"],
+        json!({ "id": "chorus", "name": "Chorus", "characterType": "picker", "ability": "", "reminders": ["Has voice"],
             "special": [{ "type": "vote", "name": "extra-hands", "value": 2 }] }),
-        json!({ "id": "elder", "name": "Elder", "team": "guest", "ability": "",
+        json!({ "id": "elder", "name": "Elder", "characterType": "guest", "ability": "",
             "special": [{ "type": "vote", "name": "dead-only" }] }),
-        json!({ "id": "rain", "name": "Rain", "team": "season", "ability": "",
+        json!({ "id": "rain", "name": "Rain", "characterType": "season", "ability": "",
             "special": [{ "type": "ability", "name": "ghost-votes", "time": "day" }] }),
-        json!({ "id": "flock", "name": "Flock", "team": "crow", "ability": "",
+        json!({ "id": "flock", "name": "Flock", "characterType": "crow", "ability": "",
             "special": [{ "type": "ability", "name": "pointing", "time": "day", "global": "crow" }] }),
-        json!({ "id": "crowd", "name": "Crowd", "team": "picker", "ability": "",
+        json!({ "id": "crowd", "name": "Crowd", "characterType": "picker", "ability": "",
             "special": [{ "type": "ability", "name": "pointing" }] }),
-        json!({ "id": "gust", "name": "Gust", "team": "wind", "ability": "",
+        json!({ "id": "gust", "name": "Gust", "characterType": "wind", "ability": "",
             "special": [{ "type": "ability", "name": "pointing" }] }),
-        json!({ "id": "veil", "name": "Veil", "team": "season", "ability": "",
+        json!({ "id": "veil", "name": "Veil", "characterType": "season", "ability": "",
             "special": [{ "type": "selection", "name": "characters-unknown" }] }),
-        json!({ "id": "keeper", "name": "Keeper", "team": "picker", "ability": "", "reminders": ["Kept", "Kept"] }),
-        json!({ "id": "lantern", "name": "Lantern", "team": "picker", "ability": "", "reminders": ["Lit"],
+        json!({ "id": "keeper", "name": "Keeper", "characterType": "picker", "ability": "", "reminders": ["Kept", "Kept"] }),
+        json!({ "id": "lantern", "name": "Lantern", "characterType": "picker", "ability": "", "reminders": ["Lit"],
             "special": [{ "type": "reminder", "name": "public" }] }),
-        json!({ "id": "mask", "name": "Mask", "team": "picker", "ability": "", "remindersGlobal": ["Wears the mask"],
+        json!({ "id": "mask", "name": "Mask", "characterType": "picker", "ability": "", "remindersGlobal": ["Wears the mask"],
             "special": [{ "type": "reminder", "name": "replace-type", "value": "picker" }] }),
-        json!({ "id": "sleeper", "name": "Sleeper", "team": "picker", "ability": "", "otherNight": 7,
+        json!({ "id": "sleeper", "name": "Sleeper", "characterType": "picker", "ability": "", "otherNight": 7,
             "reminders": ["Dreaming"], "special": [{ "type": "reminder", "name": "takes-turn", "value": "Dreaming" }] }),
-        json!({ "id": "sprite", "name": "Sprite", "team": "picker", "ability": "", "otherNight": 8,
+        json!({ "id": "sprite", "name": "Sprite", "characterType": "picker", "ability": "", "otherNight": 8,
             "reminders": ["Charmed", "Awake"],
             "special": [{ "type": "reminder", "name": "takes-turn", "value": "Charmed", "when": "Awake" }] }),
-        json!({ "id": "blight", "name": "Blight", "team": "crow", "ability": "", "reminders": ["Weakened"] }),
+        json!({ "id": "blight", "name": "Blight", "characterType": "crow", "ability": "", "reminders": ["Weakened"] }),
     ];
     content_with(extra, &["Weakened"])
 }
@@ -64,12 +64,12 @@ fn content_with(extra: Vec<Value>, no_ability: &[&str]) -> Content {
     let mut characters: Vec<_> = ('a'..='j')
         .map(|letter| {
             json!({ "id": format!("picker-{letter}"), "name": format!("Picker {letter}"),
-                    "team": "picker", "ability": "", "reminders": ["Ripe"] })
+                    "characterType": "picker", "ability": "", "reminders": ["Ripe"] })
         })
         .collect();
     characters.extend(('a'..='c').map(|letter| {
         json!({ "id": format!("crow-{letter}"), "name": format!("Crow {letter}"),
-                "team": "crow", "ability": "", "otherNight": 5, "reminders": ["Pecked"] })
+                "characterType": "crow", "ability": "", "otherNight": 5, "reminders": ["Pecked"] })
     }));
     characters[0]["firstNight"] = json!(3);
     characters[0]["otherNight"] = json!(3);
@@ -77,30 +77,30 @@ fn content_with(extra: Vec<Value>, no_ability: &[&str]) -> Content {
     // It changes the numbers, it is never dealt, and several can have it.
     characters[2]["setup"] = json!(true);
     characters.push(
-        json!({ "id": "scarecrow", "name": "Scarecrow", "team": "picker", "ability": "",
+        json!({ "id": "scarecrow", "name": "Scarecrow", "characterType": "picker", "ability": "",
         "reminders": ["Straw"], "remindersGlobal": ["Is the Scarecrow"],
         "special": [{ "type": "selection", "name": "bag-disabled" }, { "type": "reveal", "name": "replace-character" },
             { "type": "ability", "name": "gives-bluffs" }] }),
     );
     characters.push(
-        json!({ "id": "bee", "name": "Bee", "team": "picker", "ability": "",
+        json!({ "id": "bee", "name": "Bee", "characterType": "picker", "ability": "",
         "special": [{ "type": "selection", "name": "bag-duplicate" }] }),
     );
-    characters.push(json!({ "id": "pedlar", "name": "Pedlar", "team": "guest", "ability": "", "otherNight": 4 }));
+    characters.push(json!({ "id": "pedlar", "name": "Pedlar", "characterType": "guest", "ability": "", "otherNight": 4 }));
     characters.push(
-        json!({ "id": "harvest", "name": "Harvest", "team": "season", "ability": "",
+        json!({ "id": "harvest", "name": "Harvest", "characterType": "season", "ability": "",
         "special": [{ "type": "ability", "name": "distribute-roles" }] }),
     );
-    characters.push(json!({ "id": "drought", "name": "Drought", "team": "season", "ability": "", "otherNight": 9 }));
+    characters.push(json!({ "id": "drought", "name": "Drought", "characterType": "season", "ability": "", "otherNight": 9 }));
     characters.push(
-        json!({ "id": "orchardist", "name": "Orchardist", "team": "picker", "ability": "",
+        json!({ "id": "orchardist", "name": "Orchardist", "characterType": "picker", "ability": "",
         "special": [{ "type": "selection", "name": "good-duplicate" }] }),
     );
-    characters.push(json!({ "id": "swarm", "name": "Swarm", "team": "season", "ability": "",
+    characters.push(json!({ "id": "swarm", "name": "Swarm", "characterType": "season", "ability": "",
         "special": [{ "type": "selection", "name": "good-duplicate" }, { "type": "selection", "name": "evil-duplicate" }] }));
     // At any number of players, there are bluffs while it is in play.
     characters.push(
-        json!({ "id": "gale", "name": "Gale", "team": "wind", "ability": "",
+        json!({ "id": "gale", "name": "Gale", "characterType": "wind", "ability": "",
         "special": [{ "type": "ability", "name": "gives-bluffs" }] }),
     );
     characters.extend(extra);
@@ -109,8 +109,8 @@ fn content_with(extra: Vec<Value>, no_ability: &[&str]) -> Content {
         .map(|character| character["id"].clone())
         .collect();
     let pack = json!({
-        "format": "lots-rules-pack", "formatVersion": 1, "name": "Orchard",
-        "teams": [
+        "format": "lots-rules-pack", "formatVersion": 2, "name": "Orchard",
+        "characterTypes": [
             { "id": "picker", "name": "Pickers", "color": "#2f6fb3", "kind": "player", "side": "good" },
             { "id": "crow", "name": "Crows", "color": "#b3402f", "kind": "player", "side": "evil" },
             { "id": "guest", "name": "Guests", "color": "#7a5fa8", "kind": "traveller" },

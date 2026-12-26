@@ -28,11 +28,11 @@ Use one storyteller and three players in separate browsers.
 4. **Dead-only**: with that character dealt to a living player, only the dead and that player can raise a hand, and the vote says no majority is needed. With a `noAbility` token on that seat, it's an ordinary vote.
 5. **Final votes back**: from the mutator's popover, by day, every dead player has their final vote again.
 6. **Pointing**: start it from the character's popover.
-   - The players of the `global` team see each other's arrows, and the most-pointed-at player in the middle.
+   - The players of the `global` character type see each other's arrows, and the most-pointed-at player in the middle.
    - The others see nothing.
    - The 3-2-1 countdown freezes it.
 7. **Public tokens**: a public token on a seat appears for everyone, with its words and picture. Other tokens don't appear.
-8. **Counted as another team**: a `replace-type` token on a seat takes that player out of the team's automatic message list and out of the pointing vote, and puts them in the named team.
+8. **Counted as another character type**: a `replace-type` token on a seat takes that player out of the character type's automatic message list and out of the pointing vote, and puts them in the named character type.
 9. **Night order**: a `takes-turn` token puts its character into the night order at the step of the seat's character, and only while the `when` token lies on the holder's seat, if there is one.
 10. **Characters again**: "Send everyone their character" changes each player's own screen to their current character.
 

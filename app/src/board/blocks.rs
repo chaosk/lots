@@ -107,8 +107,8 @@ fn part(desk: Desk, block: Block, take_out: Option<(usize, Callback<usize>)>) ->
         Block::Characters { characters } => {
             let content = desk.content();
             let first = characters.first();
-            let team = first.and_then(|id| content.team_of(id));
-            let color = team.map(|team| team.color.clone());
+            let character_type = first.and_then(|id| content.type_of(id));
+            let color = character_type.map(|character_type| character_type.color.clone());
             let first = first.and_then(|id| content.character(id)).cloned();
             let picture = match first.filter(|first| first.image.is_some()) {
                 Some(character) => pictured(character),

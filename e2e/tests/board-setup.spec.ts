@@ -253,17 +253,17 @@ test("assigning right after choosing the last character shows the circle", async
   for (const name of EIGHT) await expect(seat(page, name)).toHaveAttribute("aria-label", /, \w/);
 });
 
-test("characters are tokens, at most seven in a row, and shuffle within their team", async ({ page, address }) => {
+test("characters are tokens, at most seven in a row, and shuffle within their character type", async ({ page, address }) => {
   await sessionFor(page, address);
   await showTab(page, "Characters");
   const picker = page.getByRole("region", { name: "Choose characters" });
-  const names = () => picker.locator(".team").evaluateAll((teams) =>
-    teams.map((team) => [...team.querySelectorAll(".tile .character")].map((name) => name.textContent!)));
+  const names = () => picker.locator(".character-type").evaluateAll((types) =>
+    types.map((type) => [...type.querySelectorAll(".tile .character")].map((name) => name.textContent!)));
   await picker.getByRole("button", { name: "Cook", exact: true }).click();
   const before = await names();
-  const rows = await picker.locator(".tiles").evaluateAll((teams) =>
-    teams.flatMap((team) => {
-      const tops = [...team.children].map((one) => Math.round(one.getBoundingClientRect().top));
+  const rows = await picker.locator(".tiles").evaluateAll((types) =>
+    types.flatMap((type) => {
+      const tops = [...type.children].map((one) => Math.round(one.getBoundingClientRect().top));
       return [...new Set(tops)].map((top) => tops.filter((one) => one === top).length);
     }));
   expect(Math.max(...rows)).toBeLessThanOrEqual(7);
@@ -277,7 +277,7 @@ test("characters are tokens, at most seven in a row, and shuffle within their te
     await picker.getByRole("button", { name: "Shuffle" }).click();
     expect(await names()).not.toEqual(before);
   }).toPass();
-  const sorted = (teams: string[][]) => teams.map((team) => [...team].sort());
+  const sorted = (types: string[][]) => types.map((type) => [...type].sort());
   expect(sorted(await names())).toEqual(sorted(before));
   await expect(picker.getByRole("button", { name: "Cook", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expectAccessible(page);

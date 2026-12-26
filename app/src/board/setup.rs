@@ -5,7 +5,7 @@ use leptos::html::{Button, Section};
 use leptos::prelude::*;
 use leptos::web_sys::Element;
 use lots_types::sessions::command::Command;
-use lots_types::sessions::content::{Character, TeamKind, Trait};
+use lots_types::sessions::content::{Character, Trait, TypeKind};
 use lots_types::sessions::game::Phase;
 use wasm_bindgen::JsCast;
 
@@ -243,20 +243,20 @@ pub fn Picker(picking: Picking) -> impl IntoView {
             let _ = picker.focus();
         }
     });
-    let mut teams = desk.teams(TeamKind::Player);
-    for (_, characters) in &mut teams {
+    let mut character_types = desk.character_types(TypeKind::Player);
+    for (_, characters) in &mut character_types {
         characters.retain(|character| character.on_script);
     }
-    teams.retain(|(_, characters)| !characters.is_empty());
+    character_types.retain(|(_, characters)| !characters.is_empty());
     // The tokens are as large as lets all of them fit.
-    let rows = teams.iter();
+    let rows = character_types.iter();
     let rows: usize = rows
         .map(|(_, characters)| characters.len().div_ceil(ROW))
         .sum();
     let shuffles = RwSignal::new(0);
-    let teams = teams.into_iter();
-    let teams = teams
-        .map(|(team, characters)| view! { <Team team characters picking chosen draft shuffles/> })
+    let character_types = character_types.into_iter();
+    let character_types = character_types
+        .map(|(character_type, characters)| view! { <CharacterType character_type characters picking chosen draft shuffles/> })
         .collect_view();
     // For a storyteller who would rather not choose by habit. Opening this again
     // brings the script's order back.
@@ -265,7 +265,7 @@ pub fn Picker(picking: Picking) -> impl IntoView {
             <button
                 type="button"
                 class="quiet"
-                title="Put each team in a random order"
+                title="Put each character type in a random order"
                 on:click=move |_| shuffles.update(|count| *count += 1)
             >
                 "Shuffle"
@@ -288,13 +288,13 @@ pub fn Picker(picking: Picking) -> impl IntoView {
                 </button>
             </header>
             <fieldset disabled=move || !desk.live() style:--rows=rows.to_string()>
-                {teams}
+                {character_types}
             </fieldset>
         </section>
     }
 }
 
-/// How many of each team there are and should be, always in view.
+/// How many of each character type there are and should be, always in view.
 #[component]
 fn Tally(chosen: Memo<Vec<String>>) -> impl IntoView {
     let desk: Desk = expect_context();
@@ -343,8 +343,8 @@ fn Tally(chosen: Memo<Vec<String>>) -> impl IntoView {
 }
 
 #[component]
-fn Team(
-    team: String,
+fn CharacterType(
+    character_type: String,
     characters: Vec<Character>,
     picking: Picking,
     chosen: Memo<Vec<String>>,
@@ -355,9 +355,9 @@ fn Team(
     let desk: Desk = expect_context();
     let id = characters
         .first()
-        .map(|character| character.team.clone())
+        .map(|character| character.character_type.clone())
         .unwrap_or_default();
-    let team_id = StoredValue::new(id.clone());
+    let type_id = StoredValue::new(id.clone());
     let usual = desk.part(move |board| board.usual.as_ref()?.get(&id).copied());
     let ids: Vec<String> = characters
         .iter()
@@ -372,15 +372,15 @@ fn Team(
         })
     };
     let count = move || match (picking, usual.get()) {
-        // Bluffs can be of any team.
+        // Bluffs can be of any character type.
         (Picking::Bluff(_), _) => String::new(),
         (_, Some(usual)) => format!("{} of {usual}", count()),
         (_, None) => count().to_string(),
     };
     let color = desk
         .content()
-        .team(&team_id.get_value())
-        .map(|team| team.color.clone());
+        .character_type(&type_id.get_value())
+        .map(|character_type| character_type.color.clone());
     // Rows of about the same length, and not one token alone in the last.
     let rows = characters.len().div_ceil(ROW);
     let row = characters.len().div_ceil(rows.max(1));
@@ -391,8 +391,8 @@ fn Team(
         }
     });
     view! {
-        <section class="team" style:--team=super::look::tint(color) style:--row=row.to_string()>
-            <h3>{team} " " <span class="note">{count}</span></h3>
+        <section class="character-type" style:--type=super::look::tint(color) style:--row=row.to_string()>
+            <h3>{character_type} " " <span class="note">{count}</span></h3>
             <ul class="tiles">
                 <For
                     each=move || characters.get()

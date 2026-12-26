@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::fields::{Fields, Problems};
-use super::{Side, Team};
+use super::{CharacterType, Side};
 
 /// When an action can be taken.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -61,14 +61,17 @@ pub enum Trait {
     DeadOnly,
     /// From the mutator, every dead player gets their final vote back.
     FinalVotesBack { time: Time },
-    /// Storytellers can start a vote by pointing, for the players of this team, or
+    /// Storytellers can start a vote by pointing, for the players of this character type, or
     /// for every player.
-    Pointing { time: Time, team: Option<String> },
+    Pointing {
+        time: Time,
+        character_type: Option<String>,
+    },
     /// Everyone sees its reminder tokens.
     PublicReminders,
-    /// A seat with its face-up token counts as this team in lists of a team's
+    /// A seat with its face-up token counts as this character type in lists of a character type's
     /// players.
-    ReplaceType { team: String },
+    ReplaceType { character_type: String },
     /// A seat with its token `token` also shows this character in the night order,
     /// at that seat's character's step. With `when`, only while its token with
     /// that text lies on the seat of whoever has this character.
@@ -94,7 +97,7 @@ pub fn read(
     character: &str,
     labels: &[String],
     first_global: Option<&String>,
-    teams: &[Team],
+    character_types: &[CharacterType],
     problems: &mut Problems,
 ) -> Read {
     let kind = special.name("type", 50, problems);
@@ -113,13 +116,17 @@ pub fn read(
             ));
         }
     };
-    let team = |field: &str| match special.get(field) {
-        Some(Value::String(team)) if teams.iter().any(|one| one.id == *team) => {
-            Ok(Some(team.clone()))
+    let character_type = |field: &str| match special.get(field) {
+        Some(Value::String(character_type))
+            if character_types.iter().any(|one| one.id == *character_type) =>
+        {
+            Ok(Some(character_type.clone()))
         }
         None if field == "global" => Ok(None),
-        None => Err(format!("needs a team in \"{field}\"")),
-        Some(other) => Err(format!("names a team the pack doesn't have, {other}")),
+        None => Err(format!("needs a character type in \"{field}\"")),
+        Some(other) => Err(format!(
+            "names a character type the pack doesn't have, {other}"
+        )),
     };
     let label = |field: &str| match special.get(field) {
         Some(Value::String(text)) if labels.contains(text) => Ok(Some(text.clone())),
@@ -159,13 +166,16 @@ pub fn read(
         }
         (Some("vote"), "dead-only") => Trait::DeadOnly,
         (Some("ability"), "ghost-votes") => Trait::FinalVotesBack { time },
-        (Some("ability"), "pointing") => match team("global") {
-            Ok(team) => Trait::Pointing { time, team },
+        (Some("ability"), "pointing") => match character_type("global") {
+            Ok(character_type) => Trait::Pointing {
+                time,
+                character_type,
+            },
             Err(why) => return wrong(why),
         },
         (Some("reminder"), "public") => Trait::PublicReminders,
-        (Some("reminder"), "replace-type") => match team("value") {
-            Ok(Some(team)) => Trait::ReplaceType { team },
+        (Some("reminder"), "replace-type") => match character_type("value") {
+            Ok(Some(character_type)) => Trait::ReplaceType { character_type },
             Ok(None) => return Read::Nothing,
             Err(why) => return wrong(why),
         },

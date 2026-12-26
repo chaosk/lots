@@ -68,11 +68,11 @@
 
 ## Script format
 
-- **Decision**: Accept the documented fields, plus any team the rules pack defines. Keep unknown
+- **Decision**: Accept the documented fields, plus any character type the rules pack defines. Keep unknown
   fields and report them.
-- **Rationale**: The documented format has a fixed list of seven teams. Other games need their
+- **Rationale**: The documented format has a fixed list of seven character types. Other games need their
   own.
-- **Finding**: Night order lists can name steps that are not characters, such as dusk or a team
+- **Finding**: Night order lists can name steps that are not characters, such as dusk or a character type
   learning its members. The rules pack therefore needs its own named night steps.
 
 ## Images

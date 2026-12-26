@@ -58,10 +58,10 @@ lists them in order.
 
 ## Bring your own game
 
-LOTS knows how such games are run, not what is in them. Teams, setup numbers, characters and
+LOTS knows how such games are run, not what is in them. Character types, setup numbers, characters and
 their abilities come from two JSON files that the storyteller loads:
 
-- a **rules pack**, for the game: its teams, setup numbers, night steps, vote rules, words and
+- a **rules pack**, for the game: its character types, setup numbers, night steps, vote rules, words and
   character library;
 - a **script**, for one game's characters, chosen from the pack or written out in full.
 

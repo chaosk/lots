@@ -15,7 +15,7 @@ This feature adds eleven behaviours on top:
 - final votes back
 - pointing votes
 - public reminder tokens
-- counting a seat as another team
+- counting a seat as another character type
 - waking at another character's step
 - sending characters again
 - the pack's `noAbility` list
@@ -46,7 +46,7 @@ Any behaviour that changes what someone may see is filtered where views are buil
 
 | Principle | How this plan meets it |
 |---|---|
-| I. No third-party content | Entry names are those of the public script format, plus LOTS's own (`replace-type`, `extra-hands`, `takes-turn`, `dead-only`, `noAbility`). Tests and the example pack use our own characters and teams. The owner's private pack stays outside the repository. |
+| I. No third-party content | Entry names are those of the public script format, plus LOTS's own (`replace-type`, `extra-hands`, `takes-turn`, `dead-only`, `noAbility`). Tests and the example pack use our own characters and character types. The owner's private pack stays outside the repository. |
 | II. Hidden information stays hidden | Views are filtered in `core/src/view`. Three things never leave the server for players, or for spectators without board access: a secret vote's voters and totals, pointing votes for those not taking part, and reminder tokens that aren't public. The extra-hands choice depends only on the player's own note, so a player's screen never reflects the storyteller's tokens. Server tests cover every kind of viewer (FR-005). The deliberate signals are written in the spec: that a vote is secret, pointing players seeing each other's arrows, and public tokens. |
 | III. The storyteller decides | Traits come only from script data (FR-001). Vote counts and pointing results are shown, never acted on. Dead-only votes say that no majority is needed and leave the outcome to the storyteller. |
 | IV. Games are data | Every trait is a reusable entry that any character can have. The pack's `noAbility` is a setting. Nothing depends on a character's name. |
@@ -77,8 +77,8 @@ specs/007-traits/
 core/src/content/traits.rs       # new: Trait and Time; reading and checking entries
 core/src/content/character.rs    # specials read through traits.rs; Character.traits
 core/src/content/pack.rs         # noAbility
-core/src/content/presets.rs      # team fill-in uses the counted-as team
-core/src/game/traits.rs          # new: in play, has ability, counted-as team, extra night steps
+core/src/content/presets.rs      # character type fill-in uses the counted-as character type
+core/src/game/traits.rs          # new: in play, has ability, counted-as character type, extra night steps
 core/src/game/live_vote.rs       # secret votes, weights, extra hands, dead-only
 core/src/game/day.rs             # closing a vote: weights; final votes kept where free
 core/src/game/pointing.rs        # new: pointing votes

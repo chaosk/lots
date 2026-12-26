@@ -1,5 +1,5 @@
 //! What the traits of the characters in a game come to: which are in play,
-//! whether a seat's character has its ability, and which team a seat counts as.
+//! whether a seat's character has its ability, and which character type a seat counts as.
 
 use std::collections::BTreeMap;
 
@@ -186,19 +186,19 @@ impl Seat {
             .any(|said| content.no_ability.iter().any(|text| text == said))
     }
 
-    /// The team its player counts as in lists of a team's players: the one a
+    /// The character type its player counts as in lists of a character type's players: the one a
     /// face-up token names, or their character's.
-    pub fn counted_team(&self, content: &Content) -> Option<String> {
+    pub fn counted_type(&self, content: &Content) -> Option<String> {
         let up = self.reminders.iter().filter(|one| !one.turned);
         let mut named = up.filter_map(|one| match &one.says {
             Says::Character { character, .. } => content.character(character)?.replace_type(),
             Says::Custom { .. } | Says::Pack { .. } => None,
         });
-        if let Some(team) = named.next_back() {
-            return Some(team.clone());
+        if let Some(character_type) = named.next_back() {
+            return Some(character_type.clone());
         }
         let character = self.character.as_deref()?;
-        Some(content.character(character)?.team.clone())
+        Some(content.character(character)?.character_type.clone())
     }
 }
 

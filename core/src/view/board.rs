@@ -36,7 +36,7 @@ pub struct Board {
     pub players: u32,
     /// The pack's name for a game of this size.
     pub size: Option<String>,
-    /// The pack's usual number of characters per team.
+    /// The pack's usual number of characters per character type.
     pub usual: Option<BTreeMap<String, u32>>,
     pub bluffs: Vec<String>,
     pub bluffs_wanted: u32,

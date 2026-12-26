@@ -43,7 +43,7 @@ A refused file returns 422 with every problem:
 {
   "code": "file_refused",
   "message": "This file can't be used. Nothing was saved.",
-  "errors": [{ "path": "characters[3].team", "message": "No team called \"crw\" in this rules pack" }]
+  "errors": [{ "path": "characters[3].characterType", "message": "No character type called \"crw\" in this rules pack" }]
 }
 ```
 

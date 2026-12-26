@@ -75,13 +75,16 @@ fn PackToken(text: String) -> impl IntoView {
         .cloned();
     let side = found.as_ref().and_then(|one| one.side);
     let color = side.and_then(|side| {
-        let teams = content.teams.iter();
-        let mut teams = teams.filter(|team| team.side == Some(side));
-        teams.next().map(|team| team.color.clone())
+        let character_types = content.character_types.iter();
+        let mut character_types =
+            character_types.filter(|character_type| character_type.side == Some(side));
+        character_types
+            .next()
+            .map(|character_type| character_type.color.clone())
     });
     let image = found.and_then(|one| one.image);
     view! {
-        <span class="reminder" style:--team=super::look::tint(color)>
+        <span class="reminder" style:--type=super::look::tint(color)>
             {image
                 .map(|link| {
                     view! {
@@ -111,7 +114,9 @@ pub fn Reminder(says: Says) -> impl IntoView {
     let character = whose(desk, &says);
     let color = character.as_ref().and_then(|character| {
         let content = desk.content();
-        content.team(&character.team).map(|team| team.color.clone())
+        content
+            .character_type(&character.character_type)
+            .map(|character_type| character_type.color.clone())
     });
     let own = character.is_none();
     let picture = Signal::stored(character.map(|character| (character, String::new())));
@@ -126,7 +131,7 @@ pub fn Reminder(says: Says) -> impl IntoView {
     }
     // The words follow the edge, below the picture.
     view! {
-        <span class="reminder" style:--team=super::look::tint(color)>
+        <span class="reminder" style:--type=super::look::tint(color)>
             <Picture character=picture/>
             <Curved text=text.clone() largest=16.0 steady=true/>
             <span class="unseen">{text}</span>

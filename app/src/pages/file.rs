@@ -6,7 +6,7 @@ use leptos_meta::Title;
 use leptos_router::hooks::use_params_map;
 use lots_types::sessions::FileDetails;
 use lots_types::sessions::content::{
-    Character, Content, Counted, DeadVotes, Limits, NightStep, Requirement, Side, TeamKind, Ties,
+    Character, Content, Counted, DeadVotes, Limits, NightStep, Requirement, Side, Ties, TypeKind,
 };
 
 use super::library::{Kind, ProblemList};
@@ -136,7 +136,7 @@ fn Inside(kind: Kind, content: Content) -> impl IntoView {
     let rules = (kind == Kind::Pack).then(|| {
         view! {
             <div class="halves">
-                <Teams content=&content/>
+                <CharacterTypes content=&content/>
                 <Votes content=&content/>
             </div>
             <Numbers content=&content/>
@@ -158,24 +158,24 @@ fn Inside(kind: Kind, content: Content) -> impl IntoView {
     }
 }
 
-fn kind_and_side(content: &Content, kind: TeamKind, side: Option<Side>) -> String {
+fn kind_and_side(content: &Content, kind: TypeKind, side: Option<Side>) -> String {
     match (kind, side) {
-        (TeamKind::Player, Some(side)) => {
+        (TypeKind::Player, Some(side)) => {
             format!("Players, {}", content.sides.name(side).to_lowercase())
         }
-        (TeamKind::Player, None) => "Players".into(),
-        (TeamKind::Traveller, _) => "Travellers".into(),
-        (TeamKind::Mutator, _) => "Mutators: they change the rules, and belong to nobody".into(),
+        (TypeKind::Player, None) => "Players".into(),
+        (TypeKind::Traveller, _) => "Travellers".into(),
+        (TypeKind::Mutator, _) => "Mutators: they change the rules, and belong to nobody".into(),
     }
 }
 
 #[component]
-fn Teams<'a>(content: &'a Content) -> impl IntoView {
-    let teams = content.teams.iter().map(|team| {
+fn CharacterTypes<'a>(content: &'a Content) -> impl IntoView {
+    let character_types = content.character_types.iter().map(|character_type| {
         let count = content
             .characters
             .iter()
-            .filter(|character| character.team == team.id)
+            .filter(|character| character.character_type == character_type.id)
             .count();
         let characters = if count == 1 {
             "character"
@@ -183,12 +183,12 @@ fn Teams<'a>(content: &'a Content) -> impl IntoView {
             "characters"
         };
         view! {
-            <li class="teamed" style:--team=team.color.clone()>
+            <li class="typed" style:--type=character_type.color.clone()>
                 <span>
-                    {team.name.clone()}
+                    {character_type.name.clone()}
                     <span class="note">
-                        {kind_and_side(content, team.kind, team.side)}
-                        {team.sees_bluffs.then_some(". They see bluffs")}
+                        {kind_and_side(content, character_type.kind, character_type.side)}
+                        {character_type.sees_bluffs.then_some(". They see bluffs")}
                     </span>
                 </span>
                 <span>{format!("{count} {characters}")}</span>
@@ -197,8 +197,8 @@ fn Teams<'a>(content: &'a Content) -> impl IntoView {
     });
     view! {
         <section class="card">
-            <h2>"Teams"</h2>
-            <ul class="rows">{teams.collect_view()}</ul>
+            <h2>"Character types"</h2>
+            <ul class="rows">{character_types.collect_view()}</ul>
         </section>
     }
 }
@@ -272,26 +272,26 @@ fn Votes<'a>(content: &'a Content) -> impl IntoView {
     }
 }
 
-/// How many of each team play, and what games of each size are called.
+/// How many of each character type play, and what games of each size are called.
 #[component]
 fn Numbers<'a>(content: &'a Content) -> impl IntoView {
-    let teams: Vec<_> = content
-        .teams
+    let character_types: Vec<_> = content
+        .character_types
         .iter()
-        .filter(|team| team.kind == TeamKind::Player)
+        .filter(|character_type| character_type.kind == TypeKind::Player)
         .collect();
-    let heads = teams
+    let heads = character_types
         .iter()
-        .map(|team| view! { <th scope="col">{team.name.clone()}</th> })
+        .map(|character_type| view! { <th scope="col">{character_type.name.clone()}</th> })
         .collect_view();
     let rows = content
         .setup
         .iter()
         .map(|(players, numbers)| {
-            let cells = teams
+            let cells = character_types
                 .iter()
-                .map(|team| {
-                    let number = numbers.get(&team.id).copied().unwrap_or_default();
+                .map(|character_type| {
+                    let number = numbers.get(&character_type.id).copied().unwrap_or_default();
                     view! { <td>{number}</td> }
                 })
                 .collect_view();
@@ -299,7 +299,8 @@ fn Numbers<'a>(content: &'a Content) -> impl IntoView {
         })
         .collect_view();
     let setup = if content.setup.is_empty() {
-        view! { <p>"This pack doesn't say how many characters each team gets."</p> }.into_any()
+        view! { <p>"This pack doesn't say how many characters each character type gets."</p> }
+            .into_any()
     } else {
         view! {
             // Wide packs scroll here, also with the keyboard.
@@ -346,7 +347,7 @@ fn Numbers<'a>(content: &'a Content) -> impl IntoView {
     view! {
         <div class="halves">
             <section class="card">
-                <h2 id="numbers">"Characters for each team"</h2>
+                <h2 id="numbers">"Characters for each character type"</h2>
                 {setup}
             </section>
             {sizes}
@@ -359,18 +360,18 @@ fn Characters<'a>(kind: Kind, content: &'a Content) -> impl IntoView {
     // A script's page shows what the script lists, and not the rest of its pack.
     let listed = |character: &&Character| kind == Kind::Pack || character.on_script;
     let total = content.characters.iter().filter(listed).count();
-    let teams = content.teams.iter().filter_map(|team| {
+    let character_types = content.character_types.iter().filter_map(|character_type| {
         let characters: Vec<_> = content
             .characters
             .iter()
             .filter(listed)
-            .filter(|character| character.team == team.id)
+            .filter(|character| character.character_type == character_type.id)
             .map(|character| view! { <CharacterItem character content/> })
             .collect();
         (!characters.is_empty()).then(|| {
             view! {
-                <h3>{format!("{} ({})", team.name, characters.len())}</h3>
-                <ul class="character-list" style:--team=team.color.clone()>{characters}</ul>
+                <h3>{format!("{} ({})", character_type.name, characters.len())}</h3>
+                <ul class="character-list" style:--type=character_type.color.clone()>{characters}</ul>
             }
         })
     });
@@ -381,7 +382,7 @@ fn Characters<'a>(kind: Kind, content: &'a Content) -> impl IntoView {
         <section class="card">
             <h2>{format!("Characters ({total})")}</h2>
             {none}
-            {teams.collect_view()}
+            {character_types.collect_view()}
         </section>
     }
 }

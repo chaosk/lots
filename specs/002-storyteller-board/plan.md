@@ -46,7 +46,7 @@ Checked against constitution 1.0.0.
 | I. No third-party content | Pass | Pass. Fixtures and the example pack are invented. Validators are written from the documented field names; the publisher's schema file is not copied, because its repository has no detected licence |
 | II. Hidden information | Pass | Pass. Views are built on the server for one viewer, and sent only when that view changes. Another account's sessions return "not found", for admins too. Only creating a session with a code that is in use says so, with a limit on tries. Every command is checked against the person's part in the game |
 | III. The storyteller decides | Pass | Pass. Hints never change state. Warnings can always be overridden |
-| IV. Games are data | Pass | Pass. Teams, counts, sizes, vote requirements and extra night steps live in the pack. A test searches the core for built-in team or character IDs |
+| IV. Games are data | Pass | Pass. Character types, counts, sizes, vote requirements and extra night steps live in the pack. A test searches the core for built-in character type or character IDs |
 | V. Sessions are independent | Pass | Pass. One task owns each session, and the database rejects a second writer |
 | VI. Core rules tested first | Pass | Pass. All rules are in `lots-core`, tested through commands and views |
 | VII. Start simple | Pass | Pass. One server program, using the crates set up by feature 001 plus `lots-core` |
@@ -110,7 +110,7 @@ receives nothing.
 ## Sessions and Their Files
 
 - A session is a row with a code, an owner and a game. It may have no files yet. The core treats a
-  game without files as one with no teams and no characters, where only the circle and the timer
+  game without files as one with no character types and no characters, where only the circle and the timer
   work.
 - Choosing other files starts a new game in the same row, with the same seats and names.
 - The last files someone chose are remembered beside their library, because sessions are soon

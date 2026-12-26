@@ -28,11 +28,11 @@ test("everything wrong with a file is listed, and markup stays text", async ({ p
   await page.goto("/library");
   const broken = {
     format: "lots-rules-pack",
-    formatVersion: 1,
+    formatVersion: 2,
     name: "<img src=x onerror=alert(1)>",
-    teams: [{ id: "a", name: "A", color: "red", kind: "player", side: "good" }],
+    characterTypes: [{ id: "a", name: "A", color: "red", kind: "player", side: "good" }],
     setup: { "5": { a: 4 } },
-    characters: [{ id: "b", name: "B", team: "<b>zz</b>", ability: "" }],
+    characters: [{ id: "b", name: "B", characterType: "<b>zz</b>", ability: "" }],
   };
   const pick = (pack: object) =>
     page.getByLabel("Import a rules pack from this device").setInputFiles({
@@ -43,13 +43,13 @@ test("everything wrong with a file is listed, and markup stays text", async ({ p
   await pick(broken);
   const problems = page.locator(".problems li");
   await expect(problems).toHaveCount(3);
-  await expect(problems.filter({ hasText: "teams[0].color" })).toBeVisible();
-  await expect(problems.filter({ hasText: "characters[0].team" })).toContainText("<b>zz</b>");
+  await expect(problems.filter({ hasText: "characterTypes[0].color" })).toBeVisible();
+  await expect(problems.filter({ hasText: "characters[0].characterType" })).toContainText("<b>zz</b>");
   await expect(page.getByRole("button", { name: /^Delete/ })).toHaveCount(0);
 
-  broken.teams[0].color = "#aa0000";
+  broken.characterTypes[0].color = "#aa0000";
   broken.setup["5"].a = 5;
-  broken.characters[0].team = "a";
+  broken.characters[0].characterType = "a";
   await pick(broken);
   await expect(page.getByText(`Imported “${broken.name}”`)).toBeVisible();
   await expect(page.locator("img")).toHaveCount(0);
@@ -67,9 +67,9 @@ test("what is in a file can be looked at, and the file downloaded", async ({ pag
   await expect(page.getByRole("heading", { name: "Lighthouse", level: 1 })).toBeVisible();
   const card = (name: string | RegExp) =>
     page.locator("section", { has: page.getByRole("heading", { name, level: 2 }) });
-  await expect(card("Teams").getByText("Players, evil")).toBeVisible();
+  await expect(card("Character types").getByText("Players, evil")).toBeVisible();
   await expect(card("Votes and deaths")).toContainText("At least half of the living players");
-  const seven = card("Characters for each team").getByRole("row").filter({ has: page.getByRole("rowheader", { name: "7", exact: true }) });
+  const seven = card("Characters for each character type").getByRole("row").filter({ has: page.getByRole("rowheader", { name: "7", exact: true }) });
   await expect(seven.getByRole("cell")).toHaveText(["5", "2"]);
   await expect(card("Game sizes")).toContainText("5 to 6 players");
   await expect(card("First night").getByRole("listitem").first()).toContainText("Lamps out");
@@ -93,7 +93,7 @@ test("what is in a file can be looked at, and the file downloaded", async ({ pag
   // The address works by itself too.
   await page.reload();
   await page.getByRole("link", { name: "Lighthouse" }).click();
-  await expect(card("Teams")).toBeVisible();
+  await expect(card("Character types")).toBeVisible();
 
   await page.goto("/library");
   const remove = page.getByRole("button", { name: "Delete Lighthouse" });

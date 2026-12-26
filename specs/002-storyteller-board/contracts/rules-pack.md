@@ -6,11 +6,11 @@ A JSON object describing a game. See the [schema](rules-pack.schema.json) and a 
 | Field | Required | Meaning |
 |---|---|---|
 | `format` | yes | Always `lots-rules-pack` |
-| `formatVersion` | yes | Always `1` for this version |
+| `formatVersion` | yes | Always `2` for this version. Version 1 called character types `teams`, and each character's `team` |
 | `name` | yes | Shown to the storyteller |
 | `author`, `version` | no | Shown to the storyteller |
-| `teams` | yes | See below |
-| `setup` | no | Player count to characters per team |
+| `characterTypes` | yes | See below |
+| `setup` | no | Player count to characters per character type |
 | `sizes` | no | Named ranges of player counts |
 | `votes` | no | What nominations and votes need, and what they cost |
 | `sides` | no | What the two sides are called |
@@ -21,10 +21,10 @@ A JSON object describing a game. See the [schema](rules-pack.schema.json) and a 
 | `locations` | no | Where people can go to talk by day, such as `["The mill", "The harbour"]`. At most 12, each 1-40 characters and different. A session starts with these, and with another pack it takes that pack's. Nobody changes them during a session |
 | `footnote` | no | One line under the list of characters, up to 200 characters, that says what a mark in their text means, such as `"* Not the first night"` |
 | `messages` | no | Night messages to start from. See [below](#night-messages) |
-| `characters` | no | Character library, written as in a [script](script.md) |
+| `characters` | no | Character library, written as in a [script](script.md), except that a character's type is `characterType`, where a script has `team`. The same goes for `players` in its messages |
 | `idsIgnoreUnderscores` | no | `true` or `false` (the default). When `true`, underscores in character and night step IDs don't count, here and in every script used with this pack: `tea_cup` and `teacup` are the same character. They are taken out of each ID, its pair rules, night orders and the characters messages name, before anything else is read, so two IDs that differ only by underscores are the same ID twice |
 
-## Teams
+## Character types
 
 `id`, `name`, `color` (`#rrggbb`) and `kind`:
 
@@ -34,12 +34,12 @@ A JSON object describing a game. See the [schema](rules-pack.schema.json) and a 
 - `traveller`: can join or leave at any time. Has no side.
 - `mutator`: changes the rules and belongs to no player. Has no side.
 
-There can be several teams of each kind.
+There can be several character types of each kind.
 
 ## Setup and sizes
 
-- `setup` maps a player count to characters per team, such as `"5": { "crew": 4, "wrecker": 1 }`. Only
-  `player` teams may appear, and the numbers must add up to the count.
+- `setup` maps a player count to characters per character type, such as `"5": { "crew": 4, "wrecker": 1 }`. Only
+  `player` character types may appear, and the numbers must add up to the count.
 - `sizes` entries have `name`, `min`, `max` and `bluffs`. Ranges must not overlap.
 - Travellers do not count towards the player count in either.
 
@@ -108,11 +108,11 @@ storyteller. All of them are in
 
 ## Validation
 
-All problems are reported together, each with a path such as `teams[2].color`. A pack is refused
+All problems are reported together, each with a path such as `characterTypes[2].color`. A pack is refused
 for:
 
 - an unknown `format` or `formatVersion`
-- duplicate IDs, or a character whose team is not defined
+- duplicate IDs, or a character whose character type is not defined
 - setup numbers that do not add up, or overlapping sizes
 - a file over 2 MB, or text longer than the schema allows
 

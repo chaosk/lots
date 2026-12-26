@@ -44,7 +44,7 @@ Checked against constitution 1.0.0.
 | I. No third-party content | Pass | Pass. Behaviour comes from the owner's description. Look, sounds and wording are our own. LOTS does not fetch or store character pictures |
 | II. Hidden information | Pass | Pass. Player and spectator views have no fields for hidden state. Tests compare views of games that differ only in hidden state, and record real connections. Side channels are covered in research.md |
 | III. The storyteller decides | Pass | Pass. Nothing follows from a vote by itself. Any vote can be corrected |
-| IV. Games are data | Pass | Pass. Vote shares and traveller teams come from the pack. Nothing here names a character or team |
+| IV. Games are data | Pass | Pass. Vote shares and traveller character types come from the pack. Nothing here names a character or character type |
 | V. Sessions are independent | Pass | Pass. One task owns each session. Connections and sessions share only account notices |
 | VI. Core rules tested first | Pass | Pass. Parts, permissions, seats, screens and votes are in `lots-core`, with time passed in |
 | VII. Start simple | Pass | Pass. No new service or dependency |
