@@ -19,6 +19,9 @@ pub struct Config {
     pub discord: Option<DiscordApp>,
     /// Whether people can play without signing in.
     pub guests: bool,
+    /// Whether a link to a file may lead into a private network, such as this
+    /// server's own, and may be http. Only for a server in such a network.
+    pub private_links: bool,
     pub voice: Option<VoiceServer>,
     /// What the site calls itself: in titles, on pages, and in emails.
     pub name: String,
@@ -168,6 +171,14 @@ impl Config {
                 false
             }
         };
+        let private_links = match get("LOTS_PRIVATE_LINKS").as_deref() {
+            None | Some("false") => false,
+            Some("true") => true,
+            Some(_) => {
+                problems.push("LOTS_PRIVATE_LINKS must be true or false".into());
+                false
+            }
+        };
         if email.is_none() && discord.is_none() && !guests {
             problems.push(
                 "nobody could get in: set up email (LOTS_SMTP_URL and LOTS_MAIL_FROM), Discord \
@@ -229,6 +240,7 @@ impl Config {
                 email,
                 discord,
                 guests,
+                private_links,
                 voice,
                 name,
             }),

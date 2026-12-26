@@ -23,6 +23,7 @@ LOTS refuses to start when something is missing or unusable, and names the setti
 `DATABASE_URL` and `LOTS_LISTEN` are set by `compose.yaml`.
 To call the site something else, set `LOTS_NAME` (at most 40 characters). Titles, pages and emails use it in place of LOTS; set the sender in `LOTS_MAIL_FROM` to match.
 With many sessions at once, raise `LOTS_DATABASE_CONNECTIONS` (10 by default), within what Postgres allows.
+Scripts can be imported from a link, which the server then fetches: only `https` links to public addresses. Set `LOTS_PRIVATE_LINKS=true` to also allow `http` and your own network, only on a server nobody else uses.
 
 `.env` holds passwords. Keep it private and out of version control.
 

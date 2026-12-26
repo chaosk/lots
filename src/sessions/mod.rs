@@ -22,6 +22,7 @@ use uuid::Uuid;
 mod chat;
 mod formats;
 mod library;
+mod links;
 mod live;
 mod notices;
 mod settings;
@@ -58,7 +59,9 @@ pub fn routes() -> Router<Web> {
         .route("/api/packs", get(library::packs).post(library::add_pack))
         .route(
             "/api/packs/{id}",
-            get(library::pack).delete(library::remove_pack),
+            get(library::pack)
+                .put(library::replace_pack)
+                .delete(library::remove_pack),
         )
         .route("/api/packs/{id}/file", get(library::pack_file))
         .route(
@@ -67,7 +70,9 @@ pub fn routes() -> Router<Web> {
         )
         .route(
             "/api/scripts/{id}",
-            get(library::script).delete(library::remove_script),
+            get(library::script)
+                .put(library::replace_script)
+                .delete(library::remove_script),
         )
         .route("/api/scripts/{id}/file", get(library::script_file))
         .layer(DefaultBodyLimit::max(LARGEST_BODY))

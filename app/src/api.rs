@@ -162,7 +162,38 @@ pub async fn add_pack(text: String) -> Answer<Imported> {
 }
 
 pub async fn add_script(text: String, pack: Uuid) -> Answer<Imported> {
-    send("POST", "/api/scripts", Some(&NewScript { text, pack })).await
+    let body = NewScript {
+        text,
+        link: None,
+        pack,
+    };
+    send("POST", "/api/scripts", Some(&body)).await
+}
+
+/// A script that the server fetches from a link.
+pub async fn add_linked_script(link: String, pack: Uuid) -> Answer<Imported> {
+    let body = NewScript {
+        text: String::new(),
+        link: Some(link),
+        pack,
+    };
+    send("POST", "/api/scripts", Some(&body)).await
+}
+
+/// A new version in the place of a pack.
+pub async fn replace_pack(id: Uuid, text: String) -> Answer<Imported> {
+    send("PUT", &format!("/api/packs/{id}"), Some(&NewPack { text })).await
+}
+
+/// A new version in the place of a script, from its text or from a link.
+pub async fn replace_script(
+    id: Uuid,
+    text: String,
+    link: Option<String>,
+    pack: Uuid,
+) -> Answer<Imported> {
+    let body = NewScript { text, link, pack };
+    send("PUT", &format!("/api/scripts/{id}"), Some(&body)).await
 }
 
 pub async fn remove_pack(id: Uuid) -> Answer<()> {

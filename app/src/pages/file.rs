@@ -54,7 +54,9 @@ fn File(kind: Kind) -> impl IntoView {
     view! {
         <Title text=title/>
         <div class="wide">
-            <p class="back"><a href="/library">"Back to the library"</a></p>
+            <p class="back">
+                <a href=format!("/library#{}", kind.id())>"Back to the library"</a>
+            </p>
             <Trouble task/>
             {move || shown.get().map(|details| view! { <Details kind details/> })}
         </div>

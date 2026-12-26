@@ -1,15 +1,19 @@
-//! Someone's rules packs and scripts. Sessions offer them too, so nobody has to
-//! come here to play.
+//! Someone's rules packs and scripts, a tab for each, as in a game's settings.
+//! Sessions offer them too, so nobody has to come here to play.
 
-use leptos::html::Textarea;
+use leptos::html::{Input, Textarea};
 use leptos::prelude::*;
 use leptos_meta::Title;
+use leptos_router::hooks::use_location;
 use lots_types::sessions::content::Problem;
 use lots_types::sessions::{Imported, LibraryEntry};
 use uuid::Uuid;
 
 use super::{ForMembers, Task, Trouble};
 use crate::api;
+
+/// How many files one page of a list shows.
+const PAGE: usize = 8;
 
 #[component]
 pub fn LibraryPage() -> impl IntoView {
@@ -21,17 +25,84 @@ pub fn LibraryPage() -> impl IntoView {
     }
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Pack,
     Script,
 }
 
+impl Kind {
+    fn plural(self) -> &'static str {
+        match self {
+            Kind::Pack => "Rules packs",
+            Kind::Script => "Scripts",
+        }
+    }
+
+    fn lower(self) -> &'static str {
+        match self {
+            Kind::Pack => "rules packs",
+            Kind::Script => "scripts",
+        }
+    }
+
+    fn add(self) -> &'static str {
+        match self {
+            Kind::Pack => "Add a rules pack",
+            Kind::Script => "Add a script",
+        }
+    }
+
+    fn search(self) -> &'static str {
+        match self {
+            Kind::Pack => "Search rules packs",
+            Kind::Script => "Search scripts",
+        }
+    }
+
+    fn pages(self) -> &'static str {
+        match self {
+            Kind::Pack => "Pages of rules packs",
+            Kind::Script => "Pages of scripts",
+        }
+    }
+
+    fn one(self) -> &'static str {
+        match self {
+            Kind::Pack => "rules pack",
+            Kind::Script => "script",
+        }
+    }
+
+    /// After the `#` in the page's address, and in the addresses of its files.
+    pub fn id(self) -> &'static str {
+        match self {
+            Kind::Pack => "packs",
+            Kind::Script => "scripts",
+        }
+    }
+
+    fn about(self) -> &'static str {
+        match self {
+            Kind::Pack => {
+                "A rules pack describes a game: its character types, how many of each play, \
+                 the steps of the night, and every character it has."
+            }
+            Kind::Script => {
+                "A script picks the characters of one game from a rules pack, and can bring its \
+                 own. Paste a link to one, or import its file."
+            }
+        }
+    }
+}
+
+type Entries = RwSignal<Option<Vec<LibraryEntry>>>;
+
 #[component]
 fn Library() -> impl IntoView {
     let task = Task::new();
-    let packs = RwSignal::new(None::<Vec<LibraryEntry>>);
-    let scripts = RwSignal::new(None::<Vec<LibraryEntry>>);
+    let packs: Entries = RwSignal::new(None);
+    let scripts: Entries = RwSignal::new(None);
     let refresh = RwSignal::new(0);
     Effect::new(move |_| {
         refresh.track();
@@ -41,8 +112,472 @@ fn Library() -> impl IntoView {
             scripts.set(Some(new_scripts));
         });
     });
-    let chosen = RwSignal::new(None::<Uuid>);
+    let chosen = RwSignal::new(Kind::Pack);
+    // The server never sees what follows `#`, so it is read once the page is in
+    // the browser, and the page drawn first is the same on both.
+    let hash = use_location().hash;
+    Effect::new(move |_| match hash.get().trim_start_matches('#') {
+        "packs" => chosen.set(Kind::Pack),
+        "scripts" => chosen.set(Kind::Script),
+        _ => {}
+    });
+    // Not through the router, which may still be on its way to this page.
+    let choose = move |kind: Kind| {
+        chosen.set(kind);
+        api::mark_part(kind.id());
+    };
+    let entries = move |kind: Kind| match kind {
+        Kind::Pack => packs,
+        Kind::Script => scripts,
+    };
+    let awake = super::awake();
+    let tab = move |kind: Kind| {
+        let count = move || entries(kind).with(|all| all.as_ref().map(|all| all.len().to_string()));
+        view! {
+            <button
+                type="button"
+                role="tab"
+                aria-selected=move || (chosen.get() == kind).to_string()
+                disabled=move || !awake.get()
+                on:click=move |_| choose(kind)
+            >
+                <span>{kind.plural()}</span>
+                <span class="tally">{count}</span>
+            </button>
+        }
+    };
+    view! {
+        <div class="stack library">
+            <div class="card settings-card">
+                <div class="settings">
+                    <nav>
+                        <h1>"Library"</h1>
+                        <div class="tabs" role="tablist" aria-label="Library">
+                            {tab(Kind::Pack)}
+                            {tab(Kind::Script)}
+                        </div>
+                        <p class="note bring">
+                            {crate::site_name()}
+                            " comes without any games. You bring the files, and are responsible \
+                             for what is in them. Only you can see them."
+                        </p>
+                    </nav>
+                    <div
+                        role="tabpanel"
+                        class="settings-pane"
+                        aria-label=move || chosen.get().plural()
+                    >
+                        <Trouble task/>
+                        {move || {
+                            let kind = chosen.get();
+                            let to_packs = Callback::new(move |()| choose(Kind::Pack));
+                            view! {
+                                <Shelf kind entries=entries(kind) packs refresh to_packs/>
+                            }
+                        }}
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+}
+
+/// One kind of file: found by its name, a page at a time, with a way to add more.
+#[component]
+fn Shelf(
+    kind: Kind,
+    entries: Entries,
+    packs: Entries,
+    refresh: RwSignal<u32>,
+    to_packs: Callback<()>,
+) -> impl IntoView {
+    let query = RwSignal::new(String::new());
+    let page = RwSignal::new(0_usize);
+    let adding = RwSignal::new(false);
+    let pack_name = move |id: Option<Uuid>| {
+        packs.with(|packs| {
+            let pack = packs.as_ref()?.iter().find(|pack| Some(pack.id) == id)?;
+            Some(pack.name.clone())
+        })
+    };
+    // A script is found by its pack's name too.
+    let found = Memo::new(move |_| {
+        let words = query.get().to_lowercase();
+        let words: Vec<&str> = words.split_whitespace().collect();
+        entries.with(|all| {
+            let all = all.iter().flatten();
+            all.filter(|entry| {
+                let pack = pack_name(entry.pack).unwrap_or_default();
+                let text = format!("{} {pack}", entry.name).to_lowercase();
+                words.iter().all(|word| text.contains(word))
+            })
+            .map(|entry| entry.id)
+            .collect::<Vec<Uuid>>()
+        })
+    });
+    let pages = move || found.with(Vec::len).div_ceil(PAGE).max(1);
+    // A page that a deletion emptied shows the one before.
+    let at = Memo::new(move |_| page.get().min(pages() - 1));
+    let shown = move || {
+        let at = at.get();
+        found.with(|found| {
+            found
+                .iter()
+                .skip(at * PAGE)
+                .take(PAGE)
+                .copied()
+                .collect::<Vec<_>>()
+        })
+    };
+    let loaded = move || entries.with(Option::is_some);
+    let none = move || entries.with(|all| all.as_ref().is_some_and(Vec::is_empty));
+    let unmatched = move || loaded() && !none() && found.with(Vec::is_empty);
+    let no_packs = move || packs.with(|packs| packs.as_ref().is_some_and(Vec::is_empty));
+    let lower = kind.lower();
+    let what = kind.one();
+    let search = kind.search();
+    let summary = {
+        move || {
+            let total = entries.with(|all| all.as_ref().map_or(0, Vec::len));
+            let found = found.with(Vec::len);
+            match (query.with(String::is_empty), total) {
+                (_, 0) => String::new(),
+                (true, 1) => format!("1 {what}"),
+                (true, total) => format!("{total} {lower}"),
+                (false, _) => format!("{found} of {total}"),
+            }
+        }
+    };
+    let pick_pack = RwSignal::new(None::<Uuid>);
     // The newest pack is the likeliest.
+    let pack = Memo::new(move |_| {
+        packs.with(|packs| {
+            let packs = packs.as_ref()?;
+            let picked = packs.iter().find(|pack| Some(pack.id) == pick_pack.get());
+            picked.or(packs.first()).map(|pack| pack.id)
+        })
+    });
+    // Open where there is nothing yet, and it stays open to say what came in.
+    Effect::new(move |_| {
+        if none() {
+            adding.set(true);
+        }
+    });
+    let again = move |_: Imported| {
+        refresh.update(|count| *count += 1);
+        query.set(String::new());
+        page.set(0);
+    };
+    let example = Task::new();
+    let add_example = move |_| {
+        #[cfg(feature = "hydrate")]
+        example.run(api::example(), move |_| refresh.update(|count| *count += 1));
+    };
+    let add_label = kind.add();
+    view! {
+        <header class="shelf-head">
+            <h2 class="pane-title">{kind.plural()}</h2>
+            <p class="note">{kind.about()}</p>
+        </header>
+        <div class="shelf-tools">
+            <input
+                type="search"
+                placeholder=search
+                aria-label=search
+                disabled=move || none() || !loaded()
+                prop:value=query
+                on:input=move |event| {
+                    query.set(event_target_value(&event));
+                    page.set(0);
+                }
+            />
+            <span class="note found" aria-live="polite">{summary}</span>
+            <button
+                type="button"
+                class="add-button"
+                aria-expanded=move || adding.get().to_string()
+                on:click=move |_| adding.update(|open| *open = !*open)
+            >
+                {add_label}
+            </button>
+        </div>
+        <Show when=move || loaded() && adding.get()>
+            <section class="add-file" aria-label=add_label>
+                <Show
+                    when=move || !(kind == Kind::Script && no_packs())
+                    fallback=move || {
+                        view! {
+                            <div class="empty">
+                                <p>"Import a rules pack first."</p>
+                                <p class="note">"Every script is read with one of your rules packs."</p>
+                                <button type="button" on:click=move |_| to_packs.run(())>
+                                    "Go to rules packs"
+                                </button>
+                            </div>
+                        }
+                    }
+                >
+                    {(kind == Kind::Script)
+                        .then(|| {
+                            view! {
+                                <label class="for-pack">
+                                    <span>"Rules pack for the new script"</span>
+                                    <Pick entries=packs value=pack pick=move |id| pick_pack.set(id)/>
+                                </label>
+                            }
+                        })}
+                    <Import kind pack done=again/>
+                </Show>
+            </section>
+        </Show>
+        <Show when=move || none() && !(kind == Kind::Script && no_packs())>
+            <div class="empty">
+                <p>"Nothing here yet."</p>
+                {(kind == Kind::Pack)
+                    .then(|| {
+                        view! {
+                            <p class="note">
+                                "Bring your own above, or start with the example that comes with "
+                                {crate::site_name()} ": a rules pack, and a script for it."
+                            </p>
+                            <button
+                                type="button"
+                                class="quiet"
+                                disabled=move || example.waits()
+                                on:click=add_example
+                            >
+                                "Add the example"
+                            </button>
+                            <Trouble task=example/>
+                        }
+                    })}
+            </div>
+        </Show>
+        <Show when=unmatched>
+            <div class="empty">
+                <p>{move || format!("Nothing here matches “{}”.", query.get().trim())}</p>
+                <button type="button" class="quiet" on:click=move |_| query.set(String::new())>
+                    "Clear the search"
+                </button>
+            </div>
+        </Show>
+        <ul class="books" aria-label=kind.plural()>
+            <For each=shown key=|id| *id let(id)>
+                <Book kind id entries packs refresh/>
+            </For>
+        </ul>
+        <Pager page at pages=Signal::derive(pages) label=kind.pages()/>
+    }
+}
+
+/// Previous, next, and the pages around this one.
+#[component]
+fn Pager(
+    page: RwSignal<usize>,
+    at: Memo<usize>,
+    pages: Signal<usize>,
+    label: &'static str,
+) -> impl IntoView {
+    // The first, the last, and those beside this one, with a gap for the rest.
+    let numbers = move || {
+        let (at, pages) = (at.get(), pages.get());
+        let mut shown: Vec<Option<usize>> = Vec::new();
+        for number in 0..pages {
+            let near = number == 0 || number + 1 == pages || number.abs_diff(at) <= 1;
+            if near || pages <= 7 {
+                shown.push(Some(number));
+            } else if shown.last().is_some_and(Option::is_some) {
+                shown.push(None);
+            }
+        }
+        shown
+    };
+    let number = move |number: Option<usize>| match number {
+        None => view! { <span class="gap" aria-hidden="true">"…"</span> }.into_any(),
+        Some(number) => {
+            let current = move || at.get() == number;
+            view! {
+                <button
+                    type="button"
+                    class="quiet"
+                    aria-current=move || current().then_some("page")
+                    aria-label=format!("Page {}", number + 1)
+                    on:click=move |_| page.set(number)
+                >
+                    {number + 1}
+                </button>
+            }
+            .into_any()
+        }
+    };
+    view! {
+        <Show when=move || { pages.get() > 1 }>
+            <nav class="page-turn" aria-label=label>
+                <button
+                    type="button"
+                    class="quiet"
+                    aria-label="Previous page"
+                    disabled=move || at.get() == 0
+                    on:click=move |_| page.set(at.get_untracked().saturating_sub(1))
+                >
+                    "‹"
+                </button>
+                {move || numbers().into_iter().map(number).collect_view()}
+                <button
+                    type="button"
+                    class="quiet"
+                    aria-label="Next page"
+                    disabled=move || { at.get() + 1 >= pages.get() }
+                    on:click=move |_| page.set(at.get_untracked() + 1)
+                >
+                    "›"
+                </button>
+            </nav>
+        </Show>
+    }
+}
+
+/// A file in the list. It follows the list, so a new version shows at once.
+#[component]
+fn Book(
+    kind: Kind,
+    id: Uuid,
+    entries: Entries,
+    packs: Entries,
+    refresh: RwSignal<u32>,
+) -> impl IntoView {
+    let entry = Memo::new(move |_| {
+        entries.with(|all| all.as_ref()?.iter().find(|entry| entry.id == id).cloned())
+    });
+    let name = move || {
+        entry.with(|entry| {
+            entry
+                .as_ref()
+                .map(|entry| entry.name.clone())
+                .unwrap_or_default()
+        })
+    };
+    let task = Task::new();
+    let updating = RwSignal::new(false);
+    let deleting = RwSignal::new(false);
+    let remove = move |_| {
+        let done = move |()| refresh.update(|count| *count += 1);
+        match kind {
+            Kind::Pack => task.run(api::remove_pack(id), done),
+            Kind::Script => task.run(api::remove_script(id), done),
+        }
+    };
+    let pack_name = move |id: Uuid| {
+        packs.with(|packs| {
+            let pack = packs.as_ref()?.iter().find(|pack| pack.id == id)?;
+            Some(pack.name.clone())
+        })
+    };
+    let details = move || {
+        let entry = entry.get()?;
+        let mut parts = Vec::new();
+        if kind == Kind::Script {
+            parts.push(match entry.pack.and_then(pack_name) {
+                Some(pack) => format!("For {pack}"),
+                None => "Its rules pack is gone".into(),
+            });
+        }
+        parts.push(format!("Added {}", api::date(&entry.added_at)));
+        if let Some(at) = &entry.updated_at {
+            parts.push(format!("new version {}", api::date(at)));
+        }
+        if entry.link.is_some() {
+            parts.push("from a link".into());
+        }
+        Some(parts.join(" · "))
+    };
+    let path = kind.id();
+    view! {
+        <li class="book" class:open=move || updating.get() || deleting.get()>
+            <span class=move || format!("monogram {} hue-{}", path, hue(&name())) aria-hidden="true">
+                {move || initials(&name())}
+            </span>
+            <span class="facts">
+                <a class="title" href=format!("/library/{path}/{id}")>
+                    {name}
+                </a>
+                <span class="note">{details}</span>
+            </span>
+            <span class="actions">
+                <button
+                    type="button"
+                    class="quiet"
+                    aria-expanded=move || updating.get().to_string()
+                    aria-label=move || format!("Update {}", name())
+                    on:click=move |_| {
+                        deleting.set(false);
+                        updating.update(|open| *open = !*open);
+                    }
+                >
+                    "Update"
+                </button>
+                <a
+                    class="button quiet"
+                    href=format!("/api/{path}/{id}/file")
+                    aria-label=move || format!("Download {}", name())
+                >
+                    "Download"
+                </a>
+                <button
+                    type="button"
+                    class="danger"
+                    aria-label=move || format!("Delete {}", name())
+                    aria-expanded=move || deleting.get().to_string()
+                    on:click=move |_| {
+                        updating.set(false);
+                        deleting.update(|open| *open = !*open);
+                    }
+                >
+                    "Delete"
+                </button>
+            </span>
+            <Show when=move || deleting.get()>
+                <div class="confirm">
+                    <p>
+                        {move || format!("Delete “{}” for good? ", name())}
+                        {(kind == Kind::Pack)
+                            .then_some("Its scripts stay, but can't be played until they have a pack again. ")}
+                        "Sessions that play with it keep their own copy."
+                    </p>
+                    <div class="actions">
+                        <button
+                            type="button"
+                            class="danger solid"
+                            aria-label=move || format!("Delete {} for good", name())
+                            disabled=move || task.waits()
+                            on:click=remove
+                        >
+                            "Delete"
+                        </button>
+                        <button type="button" class="quiet" on:click=move |_| deleting.set(false)>
+                            "Keep it"
+                        </button>
+                    </div>
+                    <Trouble task/>
+                </div>
+            </Show>
+            <Show when=move || updating.get()>
+                <Update kind id entry packs refresh/>
+            </Show>
+        </li>
+    }
+}
+
+/// A new version in the place of a file, which keeps its place and its scripts.
+#[component]
+fn Update(
+    kind: Kind,
+    id: Uuid,
+    entry: Memo<Option<LibraryEntry>>,
+    packs: Entries,
+    refresh: RwSignal<u32>,
+) -> impl IntoView {
+    let chosen = RwSignal::new(entry.get_untracked().and_then(|entry| entry.pack));
     let pack = Memo::new(move |_| {
         packs.with(|packs| {
             let packs = packs.as_ref()?;
@@ -50,106 +585,37 @@ fn Library() -> impl IntoView {
             picked.or(packs.first()).map(|pack| pack.id)
         })
     });
-    let again = move |_: Imported| refresh.update(|count| *count += 1);
+    let link = entry.get_untracked().and_then(|entry| entry.link);
+    let done = move |_: Imported| refresh.update(|count| *count += 1);
     view! {
-        <div class="wide">
-            <header class="head">
-                <h1>"Library"</h1>
-                <p>
-                    {crate::site_name()}
-                    " comes without any games. You bring the files, and are responsible for \
-                     what is in them. Only you can see them."
-                </p>
-            </header>
-            <Trouble task/>
-            <div class="halves">
-                <section class="card">
-                    <h2>"Rules packs"</h2>
-                    <List kind=Kind::Pack entries=packs packs refresh/>
-                    // Not before the page works, or a picked file would go nowhere.
-                    <Show when=move || packs.with(Option::is_some)>
-                        <Import kind=Kind::Pack pack done=again/>
-                    </Show>
-                </section>
-                <section class="card">
-                    <h2>"Scripts"</h2>
-                    <List kind=Kind::Script entries=scripts packs refresh/>
-                    <Show
-                        when=move || packs.with(|packs| packs.as_ref().is_some_and(|p| !p.is_empty()))
-                        fallback=|| view! { <p class="note">"Import a rules pack first."</p> }
-                    >
-                        <label>
-                            <span>"Rules pack for the new script"</span>
+        <div class="update">
+            <p class="note">
+                {match kind {
+                    Kind::Pack => {
+                        "Its scripts are read with the new version. Sessions that already play \
+                         with it keep the version they have."
+                    }
+                    Kind::Script => {
+                        "Sessions that already play with it keep the version they have."
+                    }
+                }}
+            </p>
+            {(kind == Kind::Script)
+                .then(|| {
+                    view! {
+                        <label class="for-pack">
+                            <span>"Rules pack to read it with"</span>
                             <Pick entries=packs value=pack pick=move |id| chosen.set(id)/>
                         </label>
-                        <Import kind=Kind::Script pack done=again/>
-                    </Show>
-                </section>
-            </div>
+                    }
+                })}
+            <Import kind pack done=done replaces=id link=link.unwrap_or_default()/>
         </div>
     }
 }
 
-#[component]
-fn List(
-    kind: Kind,
-    entries: RwSignal<Option<Vec<LibraryEntry>>>,
-    packs: RwSignal<Option<Vec<LibraryEntry>>>,
-    refresh: RwSignal<u32>,
-) -> impl IntoView {
-    let task = Task::new();
-    let remove = move |id: Uuid| {
-        let done = move |()| refresh.update(|count| *count += 1);
-        match kind {
-            Kind::Pack => task.run(api::remove_pack(id), done),
-            Kind::Script => task.run(api::remove_script(id), done),
-        }
-    };
-    let path = match kind {
-        Kind::Pack => "packs",
-        Kind::Script => "scripts",
-    };
-    let pack_name = move |id: Uuid| {
-        packs.with(|packs| {
-            let pack = packs.as_ref()?.iter().find(|pack| pack.id == id)?;
-            Some(format!(" · for {}", pack.name))
-        })
-    };
-    view! {
-        <ul class="rows">
-            <For
-                each=move || entries.get().unwrap_or_default()
-                key=|entry| (entry.id, entry.pack)
-                let(entry)
-            >
-                <li>
-                    <span>
-                        <a href=format!("/library/{path}/{}", entry.id)>{entry.name.clone()}</a>
-                        <span class="note">
-                            {format!("Added {}", api::date(&entry.added_at))}
-                            {move || entry.pack.and_then(pack_name)}
-                        </span>
-                    </span>
-                    <button
-                        type="button"
-                        class="danger"
-                        aria-label=format!("Delete {}", entry.name)
-                        disabled=move || task.waits()
-                        on:click=move |_| remove(entry.id)
-                    >
-                        "Delete"
-                    </button>
-                </li>
-            </For>
-        </ul>
-        <Show when=move || entries.with(|entries| entries.as_ref().is_some_and(Vec::is_empty))>
-            <p class="note">"Nothing here yet."</p>
-        </Show>
-        <Trouble task/>
-    }
-}
-
-/// Takes a file from this device, or its text.
+/// Takes a file from this device, its text, or for a script a link to it.
+/// With `replaces`, it is a new version of that file.
 #[component]
 pub fn Import(
     kind: Kind,
@@ -157,15 +623,21 @@ pub fn Import(
     #[prop(into)]
     pack: Signal<Option<Uuid>>,
     #[prop(into)] done: Callback<Imported>,
+    #[prop(optional)] replaces: Option<Uuid>,
+    /// The link a script came from, to fetch again.
+    #[prop(optional)]
+    link: String,
 ) -> impl IntoView {
     let task = Task::new();
     let text = NodeRef::<Textarea>::new();
+    let address = NodeRef::<Input>::new();
     let imported = RwSignal::new(None::<Imported>);
     let problems = move || {
         let problem = task.trouble.get();
         problem.map(|problem| problem.errors).unwrap_or_default()
     };
-    let send = move |file: String| {
+    // A file's text, or a script's link.
+    let send = move |file: String, from_link: bool| {
         imported.set(None);
         let finish = move |new: Imported| {
             if let Some(text) = text.get_untracked() {
@@ -174,10 +646,22 @@ pub fn Import(
             imported.set(Some(new.clone()));
             done.run(new);
         };
-        match (kind, pack.get_untracked()) {
-            (Kind::Pack, _) => task.run(api::add_pack(file), finish),
-            (Kind::Script, Some(pack)) => task.run(api::add_script(file, pack), finish),
-            (Kind::Script, None) => task.refuse("Choose a rules pack for this script."),
+        let (text, link) = if from_link {
+            (String::new(), Some(file))
+        } else {
+            (file, None)
+        };
+        match (kind, pack.get_untracked(), replaces) {
+            (Kind::Pack, _, None) => task.run(api::add_pack(text), finish),
+            (Kind::Pack, _, Some(id)) => task.run(api::replace_pack(id, text), finish),
+            (Kind::Script, Some(pack), Some(id)) => {
+                task.run(api::replace_script(id, text, link, pack), finish);
+            }
+            (Kind::Script, Some(pack), None) => match link {
+                Some(link) => task.run(api::add_linked_script(link, pack), finish),
+                None => task.run(api::add_script(text, pack), finish),
+            },
+            (Kind::Script, None, _) => task.refuse("Choose a rules pack for this script."),
         }
     };
     let picked = move |event: leptos::ev::Event| {
@@ -193,7 +677,7 @@ pub fn Import(
                 // So that picking the same file again, once it is fixed, counts.
                 field.set_value("");
                 match text.ok().and_then(|text| text.as_string()) {
-                    Some(text) => send(text),
+                    Some(text) => send(text, false),
                     None => task.refuse("That file can't be read."),
                 }
             });
@@ -204,16 +688,41 @@ pub fn Import(
     let paste = move |event: leptos::ev::SubmitEvent| {
         event.prevent_default();
         let text = text.get_untracked().map(|text| text.value());
-        send(text.unwrap_or_default());
+        send(text.unwrap_or_default(), false);
     };
-    let what = match kind {
-        Kind::Pack => "rules pack",
-        Kind::Script => "script",
+    let fetch = move |event: leptos::ev::SubmitEvent| {
+        event.prevent_default();
+        let link = address.get_untracked().map(|field| field.value());
+        send(link.unwrap_or_default().trim().to_string(), true);
     };
+    let what = kind.one();
+    let new = replaces.is_some();
+    let pick_label = if new {
+        "Choose the new version on this device".to_string()
+    } else {
+        format!("Import a {what} from this device")
+    };
+    let paste_label = if new {
+        "Text of the new version".to_string()
+    } else {
+        format!("Text of the {what}")
+    };
+    let paste_button = if new {
+        "Use this version".to_string()
+    } else {
+        format!("Import this {what}")
+    };
+    let link_button = if new {
+        "Fetch it from the link"
+    } else {
+        "Import from the link"
+    };
+    let had_link = !link.is_empty();
     view! {
         <div class="import">
-            <label class="button quiet file" class:waits=move || task.waits()>
-                {format!("Import a {what} from this device")}
+            <label class="file drop" class:waits=move || task.waits()>
+                <span class="drop-title">{pick_label}</span>
+                <span class="note">"or drop the file here"</span>
                 <input
                     type="file"
                     accept=".json,application/json"
@@ -221,6 +730,36 @@ pub fn Import(
                     on:change=picked
                 />
             </label>
+            {(kind == Kind::Script)
+                .then(|| {
+                    view! {
+                        <form class="from-link" on:submit=fetch>
+                            <label>
+                                <span>"Or a link to its file"</span>
+                                <input
+                                    node_ref=address
+                                    type="url"
+                                    required
+                                    placeholder="https://…/script.json"
+                                    value=link.clone()
+                                    spellcheck="false"
+                                    autocomplete="off"
+                                />
+                            </label>
+                            <button type="submit" disabled=move || task.waits()>
+                                {link_button}
+                            </button>
+                        </form>
+                        {had_link
+                            .then(|| {
+                                view! {
+                                    <p class="note">
+                                        "This version came from that link. Fetch it again for the newest."
+                                    </p>
+                                }
+                            })}
+                    }
+                })}
             <details>
                 <summary>"Paste it as text instead"</summary>
                 <form on:submit=paste>
@@ -229,10 +768,10 @@ pub fn Import(
                         rows="6"
                         required
                         spellcheck="false"
-                        aria-label=format!("Text of the {what}")
+                        aria-label=paste_label
                     ></textarea>
                     <button type="submit" disabled=move || task.waits()>
-                        {format!("Import this {what}")}
+                        {paste_button}
                     </button>
                 </form>
             </details>
@@ -244,8 +783,26 @@ pub fn Import(
                         .get()
                         .map(|imported| {
                             let notes = imported.unsupported;
+                            let name = imported.entry.name;
+                            let said = match (new, imported.unchanged) {
+                                (false, _) => format!("Imported “{name}”."),
+                                (true, false) => format!("“{name}” is the new version now."),
+                                (true, true) => {
+                                    format!("That is the version of “{name}” you have already.")
+                                }
+                            };
+                            let broken = imported.broken;
                             view! {
-                                <p>{format!("Imported “{}”.", imported.entry.name)}</p>
+                                <p>{said}</p>
+                                {(!broken.is_empty())
+                                    .then(|| {
+                                        view! {
+                                            <p class="warning">
+                                                "These scripts for it can't be read with this version: "
+                                                {broken.join(", ")} "."
+                                            </p>
+                                        }
+                                    })}
                                 {(!notes.is_empty())
                                     .then(|| {
                                         view! {
@@ -264,6 +821,26 @@ pub fn Import(
             </div>
         </div>
     }
+}
+
+/// Up to two letters that stand for a file, from the first words of its name.
+fn initials(name: &str) -> String {
+    let words = name.split(|letter: char| !letter.is_alphanumeric());
+    let firsts = words.filter_map(|word| word.chars().next()).take(2);
+    let letters: String = firsts.flat_map(char::to_uppercase).collect();
+    if letters.is_empty() {
+        "?".into()
+    } else {
+        letters
+    }
+}
+
+/// One of eight colours, always the same for a name.
+fn hue(name: &str) -> u32 {
+    let mixed = name.bytes().fold(7_u32, |sum, byte| {
+        sum.wrapping_mul(31).wrapping_add(u32::from(byte))
+    });
+    mixed % 8
 }
 
 /// Everything wrong with a file, with where it is.
@@ -317,5 +894,20 @@ pub fn Pick(
                     .collect_view()
             }}
         </select>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_stands_for_its_first_words() {
+        assert_eq!(initials("Night at Gull Rock"), "NA");
+        assert_eq!(initials("lighthouse"), "L");
+        assert_eq!(initials("<img src=x>"), "IS");
+        assert_eq!(initials("…"), "?");
+        assert_eq!(hue("Lighthouse"), hue("Lighthouse"));
+        assert!(hue("Lighthouse") < 8);
     }
 }

@@ -9,11 +9,12 @@ use axum::response::{IntoResponse, Response};
 use diesel::prelude::*;
 use diesel_async::{AsyncConnection, RunQueryDsl};
 use jiff::Timestamp;
-use lots_core::content::{Content, Pack};
+use lots_core::content::{Content, Pack, Problem, SCRIPT_BYTES};
 use lots_types::ErrorCode;
 use lots_types::sessions::{FileDetails, Files, Imported, LibraryEntry, NewPack, NewScript};
 use uuid::Uuid;
 
+use super::links;
 use super::store::{self, Played};
 use crate::accounts::devices::SignedIn;
 use crate::error::{Error, Result};
@@ -26,6 +27,15 @@ const MOST_FILES: i64 = 100;
 
 type Body<T> = std::result::Result<Json<T>, JsonRejection>;
 
+fn imported(entry: LibraryEntry, unsupported: Vec<String>) -> Imported {
+    Imported {
+        entry,
+        unsupported,
+        unchanged: false,
+        broken: Vec::new(),
+    }
+}
+
 pub async fn add_pack(
     State(web): State<Web>,
     person: SignedIn,
@@ -33,15 +43,15 @@ pub async fn add_pack(
 ) -> Result<Json<Imported>> {
     let Json(new) = body.map_err(|_| ErrorCode::InvalidRequest)?;
     let pack = Pack::read(&new.text).map_err(Error::File)?;
-    let unsupported = pack.unsupported();
     let file = File {
         kind: "pack",
         text: &new.text,
         name: pack.name(),
         pack: None,
+        link: None,
     };
     let entry = add(&web, person.account.id, file).await?;
-    Ok(Json(Imported { entry, unsupported }))
+    Ok(Json(imported(entry, pack.unsupported())))
 }
 
 pub async fn add_script(
@@ -51,25 +61,49 @@ pub async fn add_script(
 ) -> Result<Json<Imported>> {
     let Json(new) = body.map_err(|_| ErrorCode::InvalidRequest)?;
     let owner = person.account.id;
-    let pack = {
-        let mut conn = web.db.get().await?;
-        let hash = find(&mut conn, owner, new.pack, "pack").await?;
-        store::text(&mut conn, &hash).await?
-    };
-    let content = Pack::read(&pack)
-        .and_then(|pack| Content::read(&pack, &new.text))
-        .map_err(Error::File)?;
+    let (text, link) = script_text(&web, &new).await?;
+    let content = read_script(&web, owner, new.pack, &text).await?;
     let file = File {
         kind: "script",
-        text: &new.text,
+        text: &text,
         name: &content.script.name,
         pack: Some(new.pack),
+        link: link.as_deref(),
     };
     let entry = add(&web, owner, file).await?;
-    Ok(Json(Imported {
-        entry,
-        unsupported: content.unsupported,
-    }))
+    Ok(Json(imported(entry, content.unsupported)))
+}
+
+/// A script's text, as sent or from its link, and the link.
+async fn script_text(web: &Web, new: &NewScript) -> Result<(String, Option<String>)> {
+    match &new.link {
+        Some(link) if new.text.is_empty() => {
+            let private = web.config.private_links;
+            let text = links::fetch(link, SCRIPT_BYTES, private).await.map_err(
+                |links::Refused(why)| {
+                    Error::File(vec![Problem {
+                        path: String::new(),
+                        message: why,
+                    }])
+                },
+            )?;
+            Ok((text, Some(link.trim().to_string())))
+        }
+        None if !new.text.is_empty() => Ok((new.text.clone(), None)),
+        _ => Err(ErrorCode::InvalidRequest.into()),
+    }
+}
+
+/// A script, read with one of this person's packs.
+async fn read_script(web: &Web, owner: Uuid, pack: Uuid, text: &str) -> Result<Content> {
+    let pack = {
+        let mut conn = web.db.get().await?;
+        let hash = find(&mut conn, owner, pack, "pack").await?;
+        store::text(&mut conn, &hash).await?
+    };
+    Pack::read(&pack)
+        .and_then(|pack| Content::read(&pack, text))
+        .map_err(Error::File)
 }
 
 struct File<'a> {
@@ -77,6 +111,7 @@ struct File<'a> {
     text: &'a str,
     name: &'a str,
     pack: Option<Uuid>,
+    link: Option<&'a str>,
 }
 
 async fn add(web: &Web, owner: Uuid, file: File<'_>) -> Result<LibraryEntry> {
@@ -96,7 +131,7 @@ async fn add(web: &Web, owner: Uuid, file: File<'_>) -> Result<LibraryEntry> {
                 return Err(ErrorCode::LibraryFull.into());
             }
             // Importing a file again keeps its place.
-            let (id, added_at): (Uuid, Timestamp) = diesel::insert_into(library::table)
+            let row: Row = diesel::insert_into(library::table)
                 .values((
                     library::id.eq(Uuid::new_v4()),
                     library::owner_id.eq(owner),
@@ -104,21 +139,141 @@ async fn add(web: &Web, owner: Uuid, file: File<'_>) -> Result<LibraryEntry> {
                     library::pack_id.eq(file.pack),
                     library::name.eq(file.name),
                     library::added_at.eq(now),
+                    library::link.eq(file.link),
                 ))
                 .on_conflict((library::owner_id, library::content_hash))
                 .do_update()
-                .set(library::pack_id.eq(file.pack))
-                .returning((library::id, library::added_at))
+                .set((library::pack_id.eq(file.pack), library::link.eq(file.link)))
+                .returning(ROW)
                 .get_result(conn)
                 .await?;
-            Ok::<_, Error>(LibraryEntry {
-                id,
-                name: file.name.into(),
-                added_at: added_at.to_string(),
-                pack: file.pack,
-            })
+            Ok::<_, Error>(entry(row))
         })
         .await
+}
+
+pub async fn replace_pack(
+    State(web): State<Web>,
+    person: SignedIn,
+    id: Path<String>,
+    body: Body<NewPack>,
+) -> Result<Json<Imported>> {
+    let Json(new) = body.map_err(|_| ErrorCode::InvalidRequest)?;
+    let id: Uuid = id.parse().map_err(|_| ErrorCode::NotFound)?;
+    let owner = person.account.id;
+    let pack = Pack::read(&new.text).map_err(Error::File)?;
+    let file = File {
+        kind: "pack",
+        text: &new.text,
+        name: pack.name(),
+        pack: None,
+        link: None,
+    };
+    let (entry, unchanged) = replace(&web, owner, id, file).await?;
+    // Its scripts are read with it from now on, so say which no longer can be.
+    let mut conn = web.db.get().await?;
+    let scripts: Vec<(String, String)> = library::table
+        .inner_join(content::table)
+        .filter(library::owner_id.eq(owner))
+        .filter(library::pack_id.eq(id))
+        .filter(content::kind.eq("script"))
+        .order(library::name)
+        .select((library::name, content::body))
+        .load(&mut conn)
+        .await?;
+    let broken = scripts
+        .into_iter()
+        .filter(|(_, text)| Content::read(&pack, text).is_err())
+        .map(|(name, _)| name)
+        .collect();
+    Ok(Json(Imported {
+        unchanged,
+        broken,
+        ..imported(entry, pack.unsupported())
+    }))
+}
+
+pub async fn replace_script(
+    State(web): State<Web>,
+    person: SignedIn,
+    id: Path<String>,
+    body: Body<NewScript>,
+) -> Result<Json<Imported>> {
+    let Json(new) = body.map_err(|_| ErrorCode::InvalidRequest)?;
+    let id: Uuid = id.parse().map_err(|_| ErrorCode::NotFound)?;
+    let owner = person.account.id;
+    // Nothing is fetched for a file that isn't there.
+    {
+        let mut conn = web.db.get().await?;
+        find(&mut conn, owner, id, "script").await?;
+    }
+    let (text, link) = script_text(&web, &new).await?;
+    let content = read_script(&web, owner, new.pack, &text).await?;
+    let file = File {
+        kind: "script",
+        text: &text,
+        name: &content.script.name,
+        pack: Some(new.pack),
+        link: link.as_deref(),
+    };
+    let (entry, unchanged) = replace(&web, owner, id, file).await?;
+    Ok(Json(Imported {
+        unchanged,
+        ..imported(entry, content.unsupported)
+    }))
+}
+
+/// Puts a new version of a file in the place of the one kept, which sessions
+/// that already play with it keep. Says whether the text stayed the same.
+async fn replace(web: &Web, owner: Uuid, id: Uuid, file: File<'_>) -> Result<(LibraryEntry, bool)> {
+    let now = web.clock.now();
+    let mut conn = web.db.get().await?;
+    let replaced = conn
+        .transaction(async |conn| {
+            let kept = find(conn, owner, id, file.kind).await?;
+            let hash = store::keep_text(conn, file.kind, file.text).await?;
+            let unchanged = hash == kept;
+            if !unchanged {
+                let twin: Option<String> = library::table
+                    .filter(library::owner_id.eq(owner))
+                    .filter(library::content_hash.eq(&hash))
+                    .select(library::name)
+                    .first(conn)
+                    .await
+                    .optional()?;
+                if let Some(twin) = twin {
+                    return Err(Error::File(vec![Problem {
+                        path: String::new(),
+                        message: format!(
+                            "That is the same file as “{twin}”, which you have already."
+                        ),
+                    }]));
+                }
+            }
+            let row: Row = diesel::update(library::table.find(id))
+                .set((
+                    library::content_hash.eq(&hash),
+                    library::name.eq(file.name),
+                    library::pack_id.eq(file.pack),
+                    library::link.eq(file.link),
+                ))
+                .returning(ROW)
+                .get_result(conn)
+                .await?;
+            let row = if unchanged {
+                row
+            } else {
+                diesel::update(library::table.find(id))
+                    .set(library::updated_at.eq(now))
+                    .returning(ROW)
+                    .get_result(conn)
+                    .await?
+            };
+            Ok::<_, Error>((entry(row), unchanged))
+        })
+        .await?;
+    store::drop_unused_texts(&mut conn).await?;
+    Ok(replaced)
 }
 
 pub async fn packs(web: State<Web>, person: SignedIn) -> Result<Json<Vec<LibraryEntry>>> {
@@ -129,31 +284,54 @@ pub async fn scripts(web: State<Web>, person: SignedIn) -> Result<Json<Vec<Libra
     list(&web, person, "script").await
 }
 
+/// What a library entry is read as.
+type Row = (
+    Uuid,
+    String,
+    Timestamp,
+    Option<Timestamp>,
+    Option<Uuid>,
+    Option<String>,
+);
+
+const ROW: (
+    library::id,
+    library::name,
+    library::added_at,
+    library::updated_at,
+    library::pack_id,
+    library::link,
+) = (
+    library::id,
+    library::name,
+    library::added_at,
+    library::updated_at,
+    library::pack_id,
+    library::link,
+);
+
+fn entry((id, name, added_at, updated_at, pack, link): Row) -> LibraryEntry {
+    LibraryEntry {
+        id,
+        name,
+        added_at: added_at.to_string(),
+        updated_at: updated_at.map(|at| at.to_string()),
+        pack,
+        link,
+    }
+}
+
 /// The newest first.
 async fn list(web: &Web, person: SignedIn, kind: &str) -> Result<Json<Vec<LibraryEntry>>> {
-    type Row = (Uuid, String, Timestamp, Option<Uuid>);
     let rows: Vec<Row> = library::table
         .inner_join(content::table)
         .filter(library::owner_id.eq(person.account.id))
         .filter(content::kind.eq(kind))
         .order((library::added_at.desc(), library::id))
-        .select((
-            library::id,
-            library::name,
-            library::added_at,
-            library::pack_id,
-        ))
+        .select(ROW)
         .load(&mut web.db.get().await?)
         .await?;
-    let entries = rows
-        .into_iter()
-        .map(|(id, name, added_at, pack)| LibraryEntry {
-            id,
-            name,
-            added_at: added_at.to_string(),
-            pack,
-        });
-    Ok(Json(entries.collect()))
+    Ok(Json(rows.into_iter().map(entry).collect()))
 }
 
 pub async fn pack(web: State<Web>, person: SignedIn, id: Path<String>) -> Result<Response> {
@@ -239,27 +417,17 @@ async fn open(
     kind: &str,
 ) -> Result<(LibraryEntry, String)> {
     let id: Uuid = id.parse().map_err(|_| ErrorCode::NotFound)?;
-    let row: Option<(String, Timestamp, Option<Uuid>, String)> = library::table
+    let row: Option<(Row, String)> = library::table
         .inner_join(content::table)
         .filter(library::id.eq(id))
         .filter(library::owner_id.eq(owner))
         .filter(content::kind.eq(kind))
-        .select((
-            library::name,
-            library::added_at,
-            library::pack_id,
-            content::body,
-        ))
+        .select((ROW, content::body))
         .first(conn)
         .await
         .optional()?;
-    let (name, added_at, pack, text) = row.ok_or(ErrorCode::NotFound)?;
-    let entry = LibraryEntry {
-        id,
-        name,
-        added_at: added_at.to_string(),
-        pack,
-    };
+    let (row, text) = row.ok_or(ErrorCode::NotFound)?;
+    let entry = entry(row);
     Ok((entry, text))
 }
 
@@ -318,6 +486,7 @@ pub async fn add_example(State(web): State<Web>, person: SignedIn) -> Result<Jso
         text: EXAMPLE_PACK,
         name: pack.name(),
         pack: None,
+        link: None,
     };
     let pack = add(&web, owner, file).await?.id;
     let file = File {
@@ -325,6 +494,7 @@ pub async fn add_example(State(web): State<Web>, person: SignedIn) -> Result<Jso
         text: EXAMPLE_SCRIPT,
         name: &content.script.name,
         pack: Some(pack),
+        link: None,
     };
     let script = add(&web, owner, file).await?.id;
     Ok(Json(Files { pack, script }))
