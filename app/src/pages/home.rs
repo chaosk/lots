@@ -1,7 +1,7 @@
 use leptos::html::Input;
 use leptos::prelude::*;
 use leptos_meta::Title;
-use leptos_router::hooks::use_navigate;
+use leptos_router::hooks::{use_location, use_navigate};
 use lots_types::ErrorCode;
 use lots_types::sessions::game::Phase;
 use lots_types::sessions::part::Part;
@@ -70,7 +70,7 @@ fn Home() -> impl IntoView {
 
 /// Seats in a circle, lit one after another, and the storyteller watching.
 #[component]
-fn Square() -> impl IntoView {
+pub(crate) fn Square() -> impl IntoView {
     view! {
         <div class="loader" aria-hidden="true">
             {(0..8).map(|_| view! { <span class="dot"></span> }).collect_view()}
@@ -338,6 +338,28 @@ pub fn Corner() -> impl IntoView {
                 </Show>
                 <Trouble task/>
             </nav>
+        </Show>
+    }
+}
+
+/// Below every page but a session's, where the board needs the whole screen,
+/// and signing in, which says it already.
+#[component]
+pub fn Footer() -> impl IntoView {
+    let path = use_location().pathname;
+    let shown = move || path.with(|path| !path.starts_with("/sessions/"));
+    view! {
+        <Show when=shown>
+            <footer class="site">
+                <a
+                    href=super::sign_in::REPOSITORY
+                    rel="external"
+                    aria-label="LOTS on GitHub"
+                    title="LOTS on GitHub"
+                >
+                    <super::sign_in::GitHubMark/>
+                </a>
+            </footer>
         </Show>
     }
 }

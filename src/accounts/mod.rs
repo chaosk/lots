@@ -70,6 +70,21 @@ pub fn routes() -> Router<Web> {
 }
 
 /// Who a page is being drawn for, if they are signed in.
+/// Whether an admin has paused sign-ups, for the page where people sign in.
+pub async fn sign_ups_paused(web: &Web) -> Result<bool> {
+    use diesel::prelude::*;
+    use diesel_async::RunQueryDsl;
+
+    use crate::schema::server_settings;
+
+    let mut conn = web.db.get().await?;
+    let open: bool = server_settings::table
+        .select(server_settings::sign_ups_open)
+        .first(&mut conn)
+        .await?;
+    Ok(!open)
+}
+
 pub async fn visitor(web: &Web, headers: &HeaderMap) -> Result<Option<Me>> {
     let mut conn = web.db.get().await?;
     match devices::find(&mut conn, headers, &web.config, web.clock.now()).await? {

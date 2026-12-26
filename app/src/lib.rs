@@ -93,6 +93,7 @@ pub fn App() -> impl IntoView {
                     <Route path=path!("/goodbye") view=pages::home::Goodbye/>
                 </Routes>
             </main>
+            <pages::home::Footer/>
         </Router>
     }
 }

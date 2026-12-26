@@ -24,6 +24,10 @@ pub struct WaysIn {
     pub discord: bool,
     /// Without signing in.
     pub guests: bool,
+    /// An admin has paused sign-ups, so only those with an account get in. Only
+    /// known on pages drawn for someone signed out.
+    #[serde(default)]
+    pub sign_ups_paused: bool,
 }
 
 impl WaysIn {

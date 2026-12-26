@@ -92,6 +92,9 @@ test("paused sign-ups turn new people away", async ({ page, browser, address }) 
   await page.getByRole("button", { name: "Pause sign-ups" }).click();
   await expect(page.getByText("Paused.")).toBeVisible();
   const newcomer = await browser.newPage();
+  await newcomer.goto("/");
+  await expect(newcomer.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
+  await expect(newcomer.getByText("Sign-ups are closed")).toBeVisible();
   await signIn(newcomer, address);
   await expect(newcomer.getByText("New sign-ups are paused")).toBeVisible();
 

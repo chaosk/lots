@@ -85,3 +85,23 @@ test("signing up, renaming and deleting need only a keyboard", async ({ page, ad
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Your account is deleted" })).toBeVisible();
 });
+
+test("every page but a session's links to where LOTS's code is", async ({ page, address }) => {
+  const footer = page.getByRole("contentinfo").getByRole("link", { name: "LOTS on GitHub" });
+  await page.goto("/");
+  // Signing in says it beside the way in.
+  await expect(page.getByRole("link", { name: "get it on GitHub" })).toHaveAttribute(
+    "href",
+    "https://github.com/chaosk/lots",
+  );
+  await expect(footer).toBeHidden();
+  await signIn(page, address);
+  await chooseName(page, "Robin");
+  await expect(footer).toHaveAttribute("href", "https://github.com/chaosk/lots");
+  await page.goto("/library");
+  await expect(footer).toBeVisible();
+  await page.goto("/");
+  await page.getByRole("button", { name: "Create session" }).click();
+  await page.waitForURL(/\/sessions\//);
+  await expect(page.getByRole("contentinfo")).toHaveCount(0);
+});
