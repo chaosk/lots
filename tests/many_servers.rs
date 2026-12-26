@@ -9,10 +9,14 @@ use diesel::sql_types::Bool;
 use diesel_async::RunQueryDsl;
 use jiff::SignedDuration;
 use lots::sessions::sweep;
-use lots_types::sessions::{NewMessage, Said, SessionSummary, Talk, Told};
+use lots_types::sessions::{NewMessage, Said, SessionSummary, Talk, Told, closed};
 use support::TestApp;
 use support::live::Live;
 use uuid::Uuid;
+
+/// Well within the 3 seconds after which a session looks at the database
+/// anyway, so a session that closes sooner heard of it from the other server.
+const AT_ONCE: std::time::Duration = std::time::Duration::from_millis(1500);
 
 async fn say(live: &mut Live, text: &str) {
     let said = Said::Chat(NewMessage {
@@ -161,4 +165,33 @@ async fn a_new_name_on_one_server_shows_on_another_at_once() {
         }
     });
     named.await.expect("the new name on the first server");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn other_files_chosen_on_one_server_reach_a_session_on_another_at_once() {
+    let app = TestApp::start().await;
+    let other = app.beside().await;
+    let ada = app.signed_in("Ada").await;
+    let code = ada.start_session().await;
+    let files = ada.import().await;
+    let path = ada.session(&code).await;
+    let mut board = ada.open(&code).await;
+    let there = ada.through(&other);
+    let content = format!("{path}/content");
+    assert_eq!(there.put(&content, &files).await.status(), 204);
+    let ended = tokio::time::timeout(AT_ONCE, board.closes()).await;
+    assert_eq!(ended, Ok(closed::RECONNECT));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_deleted_on_one_server_closes_on_another_at_once() {
+    let app = TestApp::start().await;
+    let other = app.beside().await;
+    let ada = app.signed_in("Ada").await;
+    let code = ada.start_session().await;
+    let path = ada.session(&code).await;
+    let mut board = ada.open(&code).await;
+    assert_eq!(ada.through(&other).delete(&path).await.status(), 204);
+    let ended = tokio::time::timeout(AT_ONCE, board.closes()).await;
+    assert_eq!(ended, Ok(closed::GONE));
 }

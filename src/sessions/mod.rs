@@ -25,6 +25,8 @@ mod library;
 mod links;
 mod live;
 mod notices;
+
+use notices::{Nudge, nudge};
 mod settings;
 mod socket;
 mod store;
@@ -265,7 +267,7 @@ async fn change_code(
         )) => return Err(ErrorCode::CodeTaken.into()),
         done => done?,
     };
-    web.sessions.look(id);
+    nudge(&web, id, Nudge::Look).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -393,7 +395,7 @@ async fn choose_files(
             return Err(Error::Internal(format!("session {id} kept changing")));
         }
     }
-    web.sessions.stop(id, closed::RECONNECT);
+    nudge(&web, id, Nudge::Stop(closed::RECONNECT)).await;
     store::remember_choice(&mut conn, owner, asked.files).await?;
     store::drop_unused_texts(&mut conn).await?;
     Ok(StatusCode::NO_CONTENT)
@@ -414,7 +416,7 @@ async fn remove(
     if removed == 0 {
         return Err(ErrorCode::NotFound.into());
     }
-    web.sessions.stop(id, closed::GONE);
+    nudge(&web, id, Nudge::Stop(closed::GONE)).await;
     store::drop_unused_texts(&mut conn).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -430,8 +432,8 @@ pub async fn leave_every_session(
 }
 
 /// Makes these sessions read again who is in them.
-pub fn tell_left(web: &Web, sessions: &[Uuid]) {
+pub async fn tell_left(web: &Web, sessions: &[Uuid]) {
     for session in sessions {
-        web.sessions.look(*session);
+        nudge(web, *session, Nudge::Look).await;
     }
 }

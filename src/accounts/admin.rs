@@ -267,7 +267,7 @@ pub async fn change(
             Ok::<_, Error>((row, left))
         })
         .await?;
-    sessions::tell_left(&web, &left);
+    sessions::tell_left(&web, &left).await;
     Ok(Json(row.into()))
 }
 
