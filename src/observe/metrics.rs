@@ -39,6 +39,36 @@ struct Metrics {
     command_time: Histogram<f64>,
     windows: UpDownCounter<i64>,
     browser_errors: Counter<u64>,
+    save_time: Histogram<f64>,
+    state_size: Histogram<u64>,
+    show_time: Histogram<f64>,
+    check_time: Histogram<f64>,
+    message_size: Histogram<u64>,
+    behind: Counter<u64>,
+    overtaken: Counter<u64>,
+}
+
+/// From a millisecond to five seconds.
+fn seconds() -> Vec<f64> {
+    vec![
+        0.0001, 0.00025, 0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5,
+        5.0,
+    ]
+}
+
+/// From a hundred bytes to four megabytes.
+fn bytes() -> Vec<f64> {
+    vec![
+        100.0,
+        256.0,
+        1024.0,
+        4096.0,
+        16_384.0,
+        65_536.0,
+        262_144.0,
+        1_048_576.0,
+        4_194_304.0,
+    ]
 }
 
 static METRICS: LazyLock<Metrics> = LazyLock::new(|| {
@@ -67,6 +97,47 @@ static METRICS: LazyLock<Metrics> = LazyLock::new(|| {
             .u64_counter("lots.browser.errors")
             .with_description("Panics reported by browsers, most often hydration mismatches")
             .build(),
+        save_time: meter
+            .f64_histogram("lots.session.save.duration")
+            .with_unit("s")
+            .with_description("How long writing a session to the database took")
+            .with_boundaries(seconds())
+            .build(),
+        state_size: meter
+            .u64_histogram("lots.session.state.size")
+            .with_unit("By")
+            .with_description("How much of a session each save wrote, night messages apart")
+            .with_boundaries(bytes())
+            .build(),
+        show_time: meter
+            .f64_histogram("lots.session.show.duration")
+            .with_unit("s")
+            .with_description("How long making and sending everyone's view of a change took")
+            .with_boundaries(seconds())
+            .build(),
+        check_time: meter
+            .f64_histogram("lots.session.check.duration")
+            .with_unit("s")
+            .with_description("How long a running session's look at the database took")
+            .with_boundaries(seconds())
+            .build(),
+        message_size: meter
+            .u64_histogram("lots.message.size")
+            .with_unit("By")
+            .with_description("What was sent to browsers on live connections, one message each")
+            .with_boundaries(bytes())
+            .build(),
+        behind: meter
+            .u64_counter("lots.windows.behind")
+            .with_description("Live connections let go of because the browser didn't keep up")
+            .build(),
+        overtaken: meter
+            .u64_counter("lots.sessions.overtaken")
+            .with_description(
+                "Times a running session found it had been changed elsewhere, so everyone in \
+                 it connected again",
+            )
+            .build(),
     }
 });
 
@@ -82,6 +153,38 @@ pub fn watch_sessions(count: impl Fn() -> usize + Send + Sync + 'static) {
         .build();
     let _ = RUNNING.set(gauge);
     LazyLock::force(&METRICS);
+}
+
+/// The pool's connections now: in use, idle, and how many tasks wait for one.
+pub struct Pool {
+    pub busy: usize,
+    pub idle: usize,
+    pub waiting: usize,
+}
+
+/// Kept for as long as the process runs, like [`RUNNING`].
+static POOL: OnceLock<[ObservableGauge<u64>; 2]> = OnceLock::new();
+
+/// Reports the database connections, by asking each time.
+pub fn watch_pool(status: impl Fn() -> Pool + Send + Sync + 'static) {
+    let status = std::sync::Arc::new(status);
+    let meter = global::meter(SERVICE);
+    let asked = status.clone();
+    let connections = meter
+        .u64_observable_gauge("lots.db.connections")
+        .with_description("Database connections this server has, by `state` (busy or idle)")
+        .with_callback(move |observer| {
+            let pool = asked();
+            observer.observe(pool.busy as u64, &[KeyValue::new("state", "busy")]);
+            observer.observe(pool.idle as u64, &[KeyValue::new("state", "idle")]);
+        })
+        .build();
+    let waiting = meter
+        .u64_observable_gauge("lots.db.waiting")
+        .with_description("Tasks waiting for a database connection")
+        .with_callback(move |observer| observer.observe(status().waiting as u64, &[]))
+        .build();
+    let _ = POOL.set([connections, waiting]);
 }
 
 /// One command, of a kind such as `addReminder`.
@@ -100,6 +203,37 @@ pub fn window_opened() {
 
 pub fn window_closed() {
     METRICS.windows.add(-1, &[]);
+}
+
+pub fn saved(took: Duration) {
+    METRICS.save_time.record(took.as_secs_f64(), &[]);
+}
+
+/// A session written, of this many bytes.
+pub fn state_written(size: usize) {
+    METRICS.state_size.record(size as u64, &[]);
+}
+
+pub fn shown(took: Duration) {
+    METRICS.show_time.record(took.as_secs_f64(), &[]);
+}
+
+pub fn checked(took: Duration) {
+    METRICS.check_time.record(took.as_secs_f64(), &[]);
+}
+
+/// One message on a live connection, of this many bytes.
+pub fn sent(size: usize) {
+    METRICS.message_size.record(size as u64, &[]);
+}
+
+pub fn fell_behind() {
+    METRICS.behind.add(1, &[]);
+}
+
+/// Another server, or a request beside the session's task, changed it first.
+pub fn overtaken() {
+    METRICS.overtaken.add(1, &[]);
 }
 
 pub fn browser_error(kind: &'static str) {
