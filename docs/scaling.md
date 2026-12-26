@@ -41,21 +41,42 @@ Its settings, all from the environment:
 | `LOTS_LOAD_PACE_MS` | 2000 | The longest anyone waits before their next move |
 | `LOTS_LOAD_CONNECTIONS` | 10 | The server's database connections |
 | `LOTS_LOAD_THREADS` | 4 | The server's threads, one for each processor of the machine it stands for |
+| `LOTS_LOAD_URL` | | A server running on its own, instead of one in the test |
+| `LOTS_LOAD_PID` | | That server's process, to report its processor and memory use |
 
 It reports what the browsers saw (how long a move took to be answered, how long a change took to
 reach a spectator, and anything refused, unanswered or closed), what the server measured itself
-(the metrics in SELF-HOSTING.md), and how large the saved sessions became. It fails if a move
-went unanswered or a connection closed.
+(the metrics in SELF-HOSTING.md, when it runs in the test), and how large the saved sessions
+became. It fails if a move went unanswered or a connection closed.
 
-The browsers run in the same process as the server and share its processors, so the run says
-nothing about the server's own use of processors and memory. In production, use the metrics.
+The browsers run in the same process as the server and share its processors. To see what the
+server alone uses, run one on its own and point the test at it:
+
+```sh
+docker compose exec db psql -U lots -d lots -c "CREATE DATABASE lots_load"
+cargo build --release -p lots-server
+TOKIO_WORKER_THREADS=4 LOTS_DATABASE_CONNECTIONS=10 \
+  DATABASE_URL=postgres://lots:lots@127.0.0.1:5433/lots_load \
+  LOTS_LISTEN=127.0.0.1:4190 LOTS_PUBLIC_URL=http://127.0.0.1:4190 LOTS_GUESTS=true \
+  LEPTOS_OUTPUT_NAME=lots LEPTOS_SITE_ROOT=target/site target/release/lots &  # after cargo leptos build
+LOTS_LOAD_URL=http://127.0.0.1:4190 LOTS_LOAD_PID=$! \
+  DATABASE_URL=postgres://lots:lots@127.0.0.1:5433/lots_load \
+  cargo test --release --test load -- --ignored --nocapture
+```
+
+`LOTS_LOAD_PID` makes it report the server's processor and memory use. Use a new database for
+each run. Keep servers of your own off ports 4100 to 4140, which the browser tests use.
 
 Between runs, wait a minute: every connection of a run holds a port for a while after it closes.
+Runs on a desktop vary: three runs of 100 games in the same setting had 99th percentiles from 47
+to 309 ms. Compare changes over several runs, taking turns.
 
 ## Results
 
 On an Apple M1 Max (10 processors), with Postgres 17 in Docker on the same machine, 12 players and
-5 spectators a game, 3 days, moves up to 2 seconds apart. The run lasts about 65 seconds.
+5 spectators a game, 3 days, moves up to 2 seconds apart. The games last about 65 seconds.
+
+With the server in the test's process:
 
 | Games | Threads | Connections | Answer p50 / p99 / max | Change to a spectator, p99 | Commands a second | Saves a second | Waiting for a connection |
 |---|---|---|---|---|---|---|---|
@@ -65,29 +86,48 @@ On an Apple M1 Max (10 processors), with Postgres 17 in Docker on the same machi
 | 200 | 4 | 10 | 53 / 1050 / 1626 ms | 11 ms | 368 | 505 | in 327 of 659 looks, at most 173 |
 | 200 | 4 | 30 | 19 / 779 / 1202 ms | 25 ms | 379 | 534 | in 101 of 636 looks, at most 157 |
 
-- The target holds with room to spare: at 100 games a move is answered within 47 ms at the 99th
-  percentile.
+With the server on its own, 4 threads:
+
+| Games | Connections | Answer p50 / p99 / max | Change to a spectator, p99 | Processor, mean / most | Memory, most |
+|---|---|---|---|---|---|
+| 100 | 10 | 9 / 249 / 484 ms | 13 ms | 59% / 119% of one | 396 MB |
+| 200 | 10 | 241 / 2066 / 2758 ms | 15 ms | 89% / 131% of one | 1104 MB |
+| 200 | 30 | 72 / 1772 / 2465 ms | 81 ms | 87% / 141% of one | 922 MB |
+
+- The target holds: at 100 games, twice the target, a move is answered within 50 to 310 ms at the
+  99th percentile, depending on the run, against 200 ms wanted at 50 games.
 - Between 100 and 200 games, the database is the limit. Moves wait for a connection, and more
   connections help little, because each save then takes longer (8 ms on average with 10, 13 ms
   with 30). A command is mostly its save: about 4 of its 6 ms at 100 games.
+- LOTS itself uses little of the machine: under one and a half processors at 200 games, and 200
+  to 300 KB of memory for each live connection.
+- Postgres is not short of processors either (under one of the ten Docker has), which points at
+  the writing: every save writes the whole session again, 16 to 25 KB, 500 times a second at 200
+  games, and Postgres keeps a value that large apart from its row, in pieces. This isn't measured
+  yet.
 - Changes reach spectators quickly however busy it is, because showing them needs no database.
-- A saved session is about 16 KB on average across a game, 25 KB after three days.
 - There are more saves than commands, because the pointer saves at each seat it passes.
 
 ## Doing more on one server
 
-In the order they help, as measured:
+Nothing has to change for the target. Tried, and measured to make no difference here:
 
-1. Fewer round trips for each save. Every save is a transaction, `BEGIN`, `UPDATE`, `COMMIT`,
-   though most change only the session's row, which one `UPDATE` does as safely.
-2. Raise `LOTS_DATABASE_CONNECTIONS` only as far as Postgres keeps up. Past that, saves only get
-   slower.
-3. A dedicated Postgres, tuned for many small writes (`synchronous_commit`, `wal_buffers`).
-4. Fewer database looks while nothing happens. Each running session looks every 3 seconds
-   (`CHECK_EVERY`), so 200 sessions make about 70 looks a second, and so does every server.
+- Saving with one `UPDATE` instead of a transaction when only the session's row changes, which
+  saves two round trips: saves took as long, since the round trips are a small part of them.
+- `synchronous_commit = off` and `commit_delay` for the server's connections: waiting for the disk
+  is not what takes the time either.
 
-Leave alone what isn't measured to matter: making views (1 ms each), the size of what is sent
-(about 280 bytes a message), and the saved session's size.
+What may help, to be measured on a Linux machine with its own Postgres before it is done:
+
+1. Writing less with each save: only what changed, or the session kept small enough to stay in
+   its row. That is the most work, and the most likely to matter.
+2. A Postgres of its own, with fast disks. Raise `LOTS_DATABASE_CONNECTIONS` only as far as it
+   keeps up; past that, saves only get slower.
+3. Fewer database looks while nothing happens. Each running session looks every 3 seconds
+   (`CHECK_EVERY`), so 200 sessions make about 70 looks a second, on every server.
+
+Leave alone what isn't measured to matter: making views (1 ms each) and the size of what is sent
+(about 280 bytes a message).
 
 ## More than one server
 

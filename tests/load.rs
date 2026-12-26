@@ -15,6 +15,11 @@
 //!
 //! The browsers are in the same process as the server, so they share its
 //! processors. What the server measures itself is reported apart.
+//!
+//! To measure a server on its own, start one and give its address in
+//! `LOTS_LOAD_URL`, its database in `DATABASE_URL`, and its process in
+//! `LOTS_LOAD_PID` for how much processor and memory it used. See
+//! docs/scaling.md. The two settings of the server above are then its own.
 
 mod support;
 
@@ -43,6 +48,10 @@ use tokio::task::JoinSet;
 use uuid::Uuid;
 
 struct Settings {
+    /// A server that runs on its own, instead of one in this process.
+    outside: Option<String>,
+    /// Its process, to watch.
+    pid: Option<String>,
     games: usize,
     players: usize,
     spectators: usize,
@@ -62,6 +71,8 @@ fn setting(name: &str, usual: usize) -> usize {
 impl Settings {
     fn read() -> Self {
         Self {
+            outside: std::env::var("LOTS_LOAD_URL").ok(),
+            pid: std::env::var("LOTS_LOAD_PID").ok(),
             games: setting("LOTS_LOAD_GAMES", 50),
             players: setting("LOTS_LOAD_PLAYERS", 12).clamp(5, 12),
             spectators: setting("LOTS_LOAD_SPECTATORS", 5),
@@ -527,11 +538,16 @@ async fn many_games_at_once() {
     let settings = Arc::new(Settings::read());
     let connections = settings.connections.to_string();
     let threads = settings.threads.to_string();
-    let app = TestApp::start_with(&[
-        ("LOTS_DATABASE_CONNECTIONS", &connections),
-        ("LOTS_TEST_THREADS", &threads),
-    ])
-    .await;
+    let app = match &settings.outside {
+        Some(url) => TestApp::outside(url),
+        None => {
+            TestApp::start_with(&[
+                ("LOTS_DATABASE_CONNECTIONS", &connections),
+                ("LOTS_TEST_THREADS", &threads),
+            ])
+            .await
+        }
+    };
     let seen = Shared::default();
     let ready = Arc::new(Barrier::new(settings.games + 1));
     let others = Arc::new(Mutex::new(JoinSet::new()));
@@ -596,26 +612,58 @@ async fn many_games_at_once() {
     let playing = Instant::now();
     // How busy the database connections were, looked at ten times a second:
     // the most busy, the most waiting, and how many looks found someone waiting.
-    let db = app.web().db.clone();
     let pool = Arc::new(Mutex::new((0, 0, 0, 0)));
-    let looking = pool.clone();
-    let looker = tokio::spawn(async move {
-        loop {
-            let status = db.status();
-            {
-                let mut seen = looking.lock().unwrap();
-                seen.0 = seen.0.max(status.size - status.available);
-                seen.1 = seen.1.max(status.waiting);
-                seen.2 += usize::from(status.waiting > 0);
-                seen.3 += 1;
+    let looker = app.web_here().map(|web| {
+        let (db, looking) = (web.db.clone(), pool.clone());
+        tokio::spawn(async move {
+            loop {
+                let status = db.status();
+                {
+                    let mut seen = looking.lock().unwrap();
+                    seen.0 = seen.0.max(status.size - status.available);
+                    seen.1 = seen.1.max(status.waiting);
+                    seen.2 += usize::from(status.waiting > 0);
+                    seen.3 += 1;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
             }
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
+        })
+    });
+    // A server on its own: its processor use in percent of one, and its
+    // memory in KB, once a second.
+    let usage = Arc::new(Mutex::new(Vec::<(f64, u64)>::new()));
+    let watcher = settings.pid.clone().map(|pid| {
+        let noting = usage.clone();
+        tokio::spawn(async move {
+            loop {
+                let asked = pid.clone();
+                let ps = tokio::task::spawn_blocking(move || {
+                    std::process::Command::new("ps")
+                        .args(["-o", "%cpu=,rss=", "-p", &asked])
+                        .output()
+                })
+                .await
+                .unwrap();
+                if let Ok(ps) = ps {
+                    let text = String::from_utf8_lossy(&ps.stdout);
+                    let mut words = text.split_whitespace();
+                    if let (Some(Ok(cpu)), Some(Ok(rss))) = (
+                        words.next().map(str::parse::<f64>),
+                        words.next().map(str::parse::<u64>),
+                    ) {
+                        noting.lock().unwrap().push((cpu, rss));
+                    }
+                }
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+        })
     });
     let finished = games.join_all().await;
     let seconds = playing.elapsed().as_secs_f64();
     others.lock().unwrap().abort_all();
-    looker.abort();
+    for task in looker.iter().chain(&watcher) {
+        task.abort();
+    }
     provider.force_flush().unwrap();
 
     let windows = settings.games * (1 + settings.players + settings.spectators);
@@ -623,10 +671,13 @@ async fn many_games_at_once() {
         "\n{} games of {} players and {} spectators ({windows} connections), {} days each, moves up to {}ms apart",
         settings.games, settings.players, settings.spectators, settings.days, settings.pace
     );
-    println!(
-        "server: {} threads, {} database connections",
-        settings.threads, settings.connections
-    );
+    match &settings.outside {
+        Some(url) => println!("server: on its own at {url}"),
+        None => println!(
+            "server: {} threads, {} database connections",
+            settings.threads, settings.connections
+        ),
+    }
     println!(
         "played for {seconds:.1}s, {} games finished",
         finished.len()
@@ -656,11 +707,24 @@ async fn many_games_at_once() {
     }
 
     println!("\nOn the server:");
-    let (busiest, most_waiting, waited, looks) = *pool.lock().unwrap();
-    println!(
-        "  database connections: {busiest} of {} busy at most, {most_waiting} tasks waiting at most, someone waiting in {waited} of {looks} looks",
-        settings.connections
-    );
+    if looker.is_some() {
+        let (busiest, most_waiting, waited, looks) = *pool.lock().unwrap();
+        println!(
+            "  database connections: {busiest} of {} busy at most, {most_waiting} tasks waiting at most, someone waiting in {waited} of {looks} looks",
+            settings.connections
+        );
+    }
+    let usage = std::mem::take(&mut *usage.lock().unwrap());
+    if !usage.is_empty() {
+        let cpu: Vec<f64> = usage.iter().map(|(cpu, _)| *cpu).collect();
+        let mean = cpu.iter().sum::<f64>() / cpu.len() as f64;
+        let most = cpu.iter().copied().fold(0.0, f64::max);
+        let memory = usage.iter().map(|(_, rss)| *rss).max().unwrap_or(0);
+        println!(
+            "  processor: {mean:.0}% of one on average, {most:.0}% at most; memory: {} MB at most",
+            memory / 1024
+        );
+    }
     if let Some(metrics) = exporter.get_finished_metrics().unwrap().last() {
         server_report(metrics, seconds);
     }
