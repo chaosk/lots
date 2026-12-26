@@ -360,10 +360,15 @@ impl Link {
         }
         if was == State::Open {
             self.state.set(State::Lost);
+            self.after_a_while(Self::connect);
         } else {
             // The browser doesn't say why it couldn't connect, so ask.
             self.look_for_the_session();
         }
+    }
+
+    /// Tries again later, and later still after each failure.
+    fn after_a_while(self, next: fn(Self)) {
         let failures = self
             .line
             .try_update_value(|line| {
@@ -385,20 +390,28 @@ impl Link {
             move || {
                 let here = self.state.try_get_untracked();
                 if here.is_some_and(|state| state != State::Out) {
-                    self.connect();
+                    next(self);
                 }
             },
             wait,
         );
     }
 
+    /// Someone away for long enough is let go of, even between entering and
+    /// connecting. Entering again, with the code, says whether they may come
+    /// back, and whether the session is there at all.
     fn look_for_the_session(self) {
         spawn_local(async move {
             // Someone signed out is sent to sign in.
             let found = api::session_here(self.id()).await;
-            let gone = matches!(found, Err(problem) if problem.code == ErrorCode::NotFound);
-            if gone && self.state.try_get_untracked().is_some() {
-                self.out(Why::NoSession);
+            if self.state.try_get_untracked().is_none() {
+                return;
+            }
+            match found {
+                Err(problem) if problem.code == ErrorCode::NotFound => {
+                    self.after_a_while(Self::enter);
+                }
+                _ => self.after_a_while(Self::connect),
             }
         });
     }
