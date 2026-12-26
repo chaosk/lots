@@ -342,7 +342,8 @@ pub fn Corner() -> impl IntoView {
     }
 }
 
-/// Below every page but a session's, where the board needs the whole screen.
+/// Below every page but a session's, where the board needs the whole screen,
+/// and signing in, which says it already.
 #[component]
 pub fn Footer() -> impl IntoView {
     let path = use_location().pathname;
@@ -350,11 +351,14 @@ pub fn Footer() -> impl IntoView {
     view! {
         <Show when=shown>
             <footer class="site">
-                <a href=super::sign_in::REPOSITORY rel="external">
+                <a
+                    href=super::sign_in::REPOSITORY
+                    rel="external"
+                    aria-label="LOTS on GitHub"
+                    title="LOTS on GitHub"
+                >
                     <super::sign_in::GitHubMark/>
-                    "LOTS on GitHub"
                 </a>
-                <span>"Free and open source. Run your own."</span>
             </footer>
         </Show>
     }

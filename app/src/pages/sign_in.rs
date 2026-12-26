@@ -39,13 +39,20 @@ fn Welcome() -> impl IntoView {
         <aside class="welcome" aria-labelledby="welcome-title">
             <Square/>
             <h2 id="welcome-title">{crate::site_name()}</h2>
-            <p class="pitch">
-                "A town square for games of hidden characters, played from wherever everyone is."
-            </p>
+            <p class="pitch">"Play social deduction games right in your browser."</p>
             <ul class="perks">
-                <li>"A board for the storyteller, through every night and day"</li>
-                <li>"A seat in the circle for everyone, with voice and video"</li>
-                <li>"Your own rules packs and scripts"</li>
+                <li>
+                    <span>
+                        <em>"Completely"</em>
+                        " unrelated to a (currently) #1 Party game on BGG"
+                    </span>
+                </li>
+                <li>
+                    <span>"Audio/video communication built-in"</span>
+                </li>
+                <li>
+                    <span>"Your own rules packs and scripts"</span>
+                </li>
             </ul>
             <RunYourOwn/>
         </aside>
