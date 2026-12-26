@@ -200,6 +200,15 @@ pub async fn run(pages: impl FnOnce(Web) -> Router) -> anyhow::Result<()> {
     };
     let sessions = web.sessions.clone();
     crate::observe::metrics::watch_sessions(move || sessions.count());
+    let db = web.db.clone();
+    crate::observe::metrics::watch_pool(move || {
+        let status = db.status();
+        crate::observe::metrics::Pool {
+            busy: status.size.saturating_sub(status.available),
+            idle: status.available,
+            waiting: status.waiting,
+        }
+    });
     let listener = TcpListener::bind(web.config.listen).await?;
     tracing::info!("{} is at {}", web.config.name, web.config.public_url);
     sessions::start(&web, &web.config.database_url, None).await?;
