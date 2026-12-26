@@ -215,8 +215,8 @@ async fn sessions_of(web: &Web, conn: &mut Connection, me: Uuid) -> Result<Vec<S
         .await?;
     let mut summaries = Vec::with_capacity(rows.len());
     for (id, code, script, format, state, pack, created_at, gone_since) in rows {
-        // Without the night messages, which a list doesn't need.
-        let session = store::read(id, format, &state, "[]")?;
+        // Without the night messages and the votes, which a list doesn't need.
+        let session = store::read(id, format, &state, "[]", "{}")?;
         let game = &session.game;
         let reveal = game.reveal.as_ref();
         let winner = reveal.filter(|_| game.phase == Phase::Ended);
