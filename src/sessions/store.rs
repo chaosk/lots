@@ -490,6 +490,7 @@ pub async fn save(
         }
     }
     let state = written(session)?;
+    crate::observe::metrics::state_written(state.len());
     // They are most of a session by the end of a game, and change only at night.
     let changed = before.messages != session.messages;
     let session = &*session;
