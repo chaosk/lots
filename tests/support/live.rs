@@ -122,7 +122,16 @@ impl Browser {
     /// Enters a session by its code and waits for the first view.
     pub async fn open(&self, code: &str) -> Live {
         let session = self.session(code).await;
-        let (socket, _) = connect_async(self.live_request(&session)).await.unwrap();
+        let socket = match connect_async(self.live_request(&session)).await {
+            Ok((socket, _)) => socket,
+            // Let go of in between, as someone away too long is: a browser
+            // enters again, and so does this.
+            Err(tungstenite::Error::Http(refused)) if refused.status() == 404 => {
+                let session = self.session(code).await;
+                connect_async(self.live_request(&session)).await.unwrap().0
+            }
+            Err(error) => panic!("{error}"),
+        };
         let mut live = Live {
             socket,
             board: empty(),
