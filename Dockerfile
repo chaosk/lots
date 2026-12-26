@@ -10,7 +10,7 @@ WORKDIR /src
 # rust-toolchain.toml picks the compiler and adds the wasm target.
 COPY rust-toolchain.toml .
 RUN rustup toolchain install \
-    && cargo install cargo-leptos --locked --version 0.3.11 --debug
+    && cargo install cargo-leptos --locked --version 0.3.14 --debug
 COPY . .
 COPY --from=voice /src/app/public/ ./app/public/
 # --precompress leaves .br and .gz copies beside the files browsers load.
