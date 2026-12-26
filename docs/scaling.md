@@ -168,7 +168,8 @@ invitation, and the ID isn't secret enough to stand in for it. These are the way
   balancer works unchanged, at the cost of more code and an extra hop for whatever arrives at the
   wrong server.
 
-A is the smaller change. B suits hosting where the load balancer can't be configured.
+Chosen: A, on 2026-12-26. It is the smaller change; B would suit hosting where the load balancer
+can't be configured.
 
 Changing a session's code, choosing other files for it, deleting it, or someone leaving every
 session reaches the server that runs the session through `NOTIFY` too (`notices::nudge`), so it
