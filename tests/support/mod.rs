@@ -109,6 +109,31 @@ impl TestApp {
         app
     }
 
+    /// A LOTS that runs on its own at `url`, with its database at
+    /// `DATABASE_URL`, as the load test can use. Nothing of it is deleted
+    /// afterwards, and it can't be stopped or looked inside.
+    pub fn outside(url: &str) -> Self {
+        let host = url.trim_start_matches("http://").trim_end_matches('/');
+        Self {
+            url: url.trim_end_matches('/').to_string(),
+            clock: Clock::default(),
+            outbox: Outbox::default(),
+            schema: "public".into(),
+            address: host
+                .parse()
+                .expect("an address such as http://127.0.0.1:4190"),
+            settings: HashMap::new(),
+            voice: None,
+            server: None,
+            beside: true,
+        }
+    }
+
+    /// The server's insides, if it runs in this process.
+    pub fn web_here(&self) -> Option<&Web> {
+        self.server.as_ref().map(|(_, web)| web)
+    }
+
     /// Another server beside this one, as behind a load balancer: the same
     /// database, address for people, clock, mail and voice server.
     pub async fn beside(&self) -> Self {
