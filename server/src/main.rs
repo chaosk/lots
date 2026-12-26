@@ -59,14 +59,23 @@ async fn know_the_visitor(State(web): State<Web>, mut request: Request, next: Ne
             .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
         return response;
     }
-    match accounts::visitor(&web, request.headers()).await {
-        Ok(me) => {
+    // Only someone signed out sees the page that says sign-ups are paused.
+    let known = match accounts::visitor(&web, request.headers()).await {
+        Ok(None) => accounts::sign_ups_paused(&web)
+            .await
+            .map(|paused| (None, paused)),
+        Ok(me) => Ok((me, false)),
+        Err(error) => Err(error),
+    };
+    match known {
+        Ok((me, sign_ups_paused)) => {
             request.extensions_mut().insert(PageState {
                 me,
                 ways: WaysIn {
                     email: web.config.email.is_some(),
                     discord: web.config.discord.is_some(),
                     guests: web.config.guests,
+                    sign_ups_paused,
                 },
                 name: web.config.name.clone(),
                 trace: lots::observe::traceparent(),

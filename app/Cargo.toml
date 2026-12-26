@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 description = "LOTS's pages"
 license = "MIT"
+repository = "https://github.com/chaosk/lots"
 publish = false
 
 [lints]
