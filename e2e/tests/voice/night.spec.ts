@@ -147,3 +147,43 @@ test("nothing that others receive at night says who is talking in private", asyn
   await expect((await openVoice(ben)).locator(".places li").filter({ hasText: "The mill" })).toContainText("Ann");
   await expect.poll(async () => in_((await recorded(ben)).signals, moving, Date.now()).map((one) => one.kind)).toContain("update");
 });
+
+test("the rooms say they are closed at night, and keep their places when day comes", async ({ page, address, guest }) => {
+  const { players } = await gather(page, address, guest, ["Ann"]);
+  await startNight(page);
+  const tray = await openVoice(page);
+  await expect(tray.getByText("The rooms are closed at night.")).toBeVisible();
+  // A player has the button instead.
+  const theirs = await openVoice(players[0]);
+  await expect(theirs.getByRole("button", { name: "Ask for a storyteller" })).toBeVisible();
+  await expect(theirs.getByText("The rooms are closed at night")).toHaveCount(0);
+
+  // The page notes where the card and its first room are in every frame while
+  // day comes. Asking from here would be too late on a slow computer.
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.evaluate(() => {
+    type Frame = { card: number; height: number; first: number | null };
+    const frames: Frame[] = [];
+    Object.assign(window, { frames });
+    const until = performance.now() + 3000;
+    const note = () => {
+      const card = document.querySelector('[data-tray="Rooms"] .shape')?.getBoundingClientRect();
+      const first = document.querySelector('[data-tray="Rooms"] .places li')?.getBoundingClientRect();
+      if (card) frames.push({ card: card.top, height: card.height, first: first?.top ?? null });
+      if (performance.now() < until) requestAnimationFrame(note);
+    };
+    requestAnimationFrame(note);
+  });
+  await page.getByRole("button", { name: "Go to day" }).click();
+  await expect(tray.locator(".places li").first()).toBeVisible();
+  await page.waitForTimeout(3000);
+  const frames: { card: number; height: number; first: number | null }[] = await page.evaluate(
+    () => (window as unknown as { frames: [] }).frames,
+  );
+  const shown = frames.filter((frame) => frame.first !== null);
+  const grown = Math.max(...shown.map((frame) => frame.height));
+  // It grew while the rooms were shown, and its first room was in it all the way.
+  expect(shown.some((frame) => frame.height < grown - 10)).toBe(true);
+  for (const frame of shown) expect(frame.first!).toBeGreaterThanOrEqual(frame.card - 0.5);
+  await expect(tray.getByText("The rooms are closed at night.")).toHaveCount(0);
+});
