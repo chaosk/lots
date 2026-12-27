@@ -20,6 +20,8 @@ const LEAVE_AFTER_MS = 2000;
 const METER_MS = 80;
 /** Whether this person hears nobody. */
 let deaf = false;
+/** Whether the browser holds back the sound until the page is pressed. */
+let heldBack = false;
 /** How often the numbers for debugging are counted, while they are shown. */
 const NUMBERS_MS = 1000;
 /** In decibels: what counts as hardly speaking, and as loud. */
@@ -467,6 +469,7 @@ class Conversation {
         microphone: on(Track.Source.Microphone),
         camera: on(Track.Source.Camera),
         deaf: one.attributes?.deaf === "1",
+        held: one.attributes?.held === "1",
         muted: one.attributes?.muted === "1",
         poor: quality === ConnectionQuality.Poor || quality === ConnectionQuality.Lost,
       };
@@ -474,10 +477,11 @@ class Conversation {
     say("status", { conversation: this.name, people });
   }
 
-  /** Tells the others whether this person hears nobody, and chose to be muted. */
+  /** Tells the others whether this person hears nobody, chose to be muted, and
+   * can't hear anyone yet. */
   sayDeaf() {
     if (this.over || this.looks) return;
-    const attributes = { deaf: deaf ? "1" : "0", muted: this.muted ? "1" : "0" };
+    const attributes = { deaf: deaf ? "1" : "0", muted: this.muted ? "1" : "0", held: heldBack ? "1" : "0" };
     // Saying it again would still reach everyone here, just as night chats begin
     // and end, and so say who is in one.
     const said = JSON.stringify(attributes);
@@ -613,7 +617,12 @@ function rate(key, bytes, at) {
 
 function sayHeldBack() {
   const open = [places.here, places.aside].filter(Boolean);
-  say("heldBack", { heldBack: open.some((one) => !one.room.canPlaybackAudio) });
+  const held = open.some((one) => !one.room.canPlaybackAudio);
+  if (held !== heldBack) {
+    heldBack = held;
+    everywhere((one) => one.sayDeaf());
+  }
+  say("heldBack", { heldBack });
 }
 
 window.lotsVoice = {
@@ -709,7 +718,7 @@ window.lotsVoice = {
     next.measure();
     next.pictures();
     next.status();
-    if (deaf || next.muted) next.sayDeaf();
+    if (deaf || next.muted || heldBack) next.sayDeaf();
     sayHeldBack();
   },
 

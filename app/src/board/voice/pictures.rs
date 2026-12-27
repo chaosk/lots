@@ -199,19 +199,27 @@ fn Marks(
             return Vec::new();
         }
         let shows_camera = camera.get();
-        let (microphone, camera, deaf, poor) = if who.get() == me.get() {
+        let (microphone, camera, deaf, held, poor) = if who.get() == me.get() {
             let on = voice.is_on();
-            (on.microphone, on.camera, voice.deaf.get(), false)
+            let held = voice.held_back.get() && voice.works();
+            (on.microphone, on.camera, voice.deaf.get(), held, false)
         } else {
             let Some(status) = status.get() else {
                 return Vec::new();
             };
             let microphone = status.microphone && !status.muted;
-            (microphone, status.camera, status.deaf, status.poor)
+            (
+                microphone,
+                status.camera,
+                status.deaf,
+                status.held,
+                status.poor,
+            )
         };
         let all = [
             (poor, Icon::WeakSignal, "Bad connection"),
             (deaf, Icon::NoSound, "Deafened"),
+            (held && !deaf, Icon::NoSound, "Can't hear anyone yet"),
             (!microphone && !deaf, Icon::NoMicrophone, "Muted"),
             (!camera && shows_camera, Icon::NoCamera, "Camera off"),
         ];
