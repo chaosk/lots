@@ -233,6 +233,13 @@ impl Live {
         assert!(matches!(self.next().await, Ok(Told::View { .. })));
     }
 
+    /// Lets go of what was heard, for a test that hears a great deal.
+    pub fn forget(&mut self) {
+        self.heard.clear();
+        self.said.clear();
+        self.voices.clear();
+    }
+
     /// The seat this player is in.
     pub fn seat_of_mine(&self) -> Uuid {
         self.player().own.seat

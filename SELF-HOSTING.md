@@ -207,3 +207,12 @@ The metrics are:
 | `lots.windows` | Board windows open now |
 | `lots.sessions.running` | Sessions this server is running |
 | `lots.browser.errors` | Pages that failed in a browser, by `kind` (hydration or panic) |
+| `lots.session.save.duration` | How long writing a session to the database took, in seconds |
+| `lots.session.state.size` | How many bytes of a session each save wrote, night messages apart |
+| `lots.session.show.duration` | How long making and sending everyone's view of a change took, in seconds |
+| `lots.session.check.duration` | How long a running session's look at the database took, in seconds. Each looks every 3 seconds |
+| `lots.message.size` | Messages sent on live connections, and their bytes |
+| `lots.windows.behind` | Live connections let go of because the browser didn't keep up |
+| `lots.sessions.overtaken` | Times a running session found it had been changed elsewhere, so everyone in it connected again. Choosing other files for a session does this on purpose. With more than one server, more than that means a session's people reach different servers |
+| `lots.db.connections` | Database connections, by `state` (busy or idle). At most `LOTS_DATABASE_CONNECTIONS` |
+| `lots.db.waiting` | Tasks waiting for a database connection. More than none for long means the pool is too small |

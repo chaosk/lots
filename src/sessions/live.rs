@@ -393,9 +393,12 @@ impl Window {
             let length = text.len().next_multiple_of(EVEN_LENGTH);
             text.extend(std::iter::repeat_n(' ', length - text.len()));
         }
+        let size = text.len();
         let sent = self.out.try_send(Out::Text(text)).is_ok();
-        if !sent {
-            self.behind.store(true, Ordering::Relaxed);
+        if sent {
+            metrics::sent(size);
+        } else if !self.behind.swap(true, Ordering::Relaxed) {
+            metrics::fell_behind();
         }
         sent
     }
@@ -560,7 +563,11 @@ impl Live<'_> {
     ) -> std::result::Result<(), Unsaved> {
         let saved = &mut self.saved;
         let states = (&saved.session, &mut session);
-        if !store::save(conn, saved.id, saved.version, states, &recent).await? {
+        let started = std::time::Instant::now();
+        let written = store::save(conn, saved.id, saved.version, states, &recent).await;
+        metrics::saved(started.elapsed());
+        if !written? {
+            metrics::overtaken();
             return Err(Unsaved::Overtaken);
         }
         saved.version += 1;
@@ -950,6 +957,12 @@ impl Live<'_> {
 
     /// Sends everyone their view, if it changed.
     fn show(&mut self) {
+        let started = std::time::Instant::now();
+        self.show_now();
+        metrics::shown(started.elapsed());
+    }
+
+    fn show_now(&mut self) {
         let now = self.now();
         let Self {
             saved,
@@ -1035,7 +1048,9 @@ impl Live<'_> {
     /// Looks whether everyone here still may be, and whether the session does.
     async fn check(&mut self) -> Going {
         let before = (self.windows.len(), self.saved.code.clone());
+        let started = std::time::Instant::now();
         let going = self.look_around().await;
+        metrics::checked(started.elapsed());
         // Most looks change nothing, and then nobody needs to be shown anything.
         // Reading names again may change what people are called.
         let quiet = self.windows.len() == before.0 && self.saved.code == before.1;
@@ -1071,6 +1086,7 @@ impl Live<'_> {
                         }))
                     }
                     Some(found) if found.version != self.saved.version => {
+                        metrics::overtaken();
                         Err(Stopped(closed::RECONNECT))
                     }
                     Some(found) => {

@@ -16,8 +16,6 @@ pub type Db = diesel_async::pooled_connection::deadpool::Pool<Connection>;
 const MIGRATIONS: EmbeddedMigrations = embed_migrations!("migrations");
 /// Held while migrating, so servers starting together take turns: "lots" and 1.
 const MIGRATION_LOCK: i64 = 0x6c6f_7473_0000_0001;
-/// Enough for tests, each of which has its own.
-pub const TEST_CONNECTIONS: usize = 10;
 
 /// Migrates the database and opens a pool of up to `size` connections. `schema`
 /// keeps each test apart.

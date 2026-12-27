@@ -109,6 +109,31 @@ impl TestApp {
         app
     }
 
+    /// A LOTS that runs on its own at `url`, with its database at
+    /// `DATABASE_URL`, as the load test can use. Nothing of it is deleted
+    /// afterwards, and it can't be stopped or looked inside.
+    pub fn outside(url: &str) -> Self {
+        let host = url.trim_start_matches("http://").trim_end_matches('/');
+        Self {
+            url: url.trim_end_matches('/').to_string(),
+            clock: Clock::default(),
+            outbox: Outbox::default(),
+            schema: "public".into(),
+            address: host
+                .parse()
+                .expect("an address such as http://127.0.0.1:4190"),
+            settings: HashMap::new(),
+            voice: None,
+            server: None,
+            beside: true,
+        }
+    }
+
+    /// The server's insides, if it runs in this process.
+    pub fn web_here(&self) -> Option<&Web> {
+        self.server.as_ref().map(|(_, web)| web)
+    }
+
     /// Another server beside this one, as behind a load balancer: the same
     /// database, address for people, clock, mail and voice server.
     pub async fn beside(&self) -> Self {
@@ -146,8 +171,15 @@ impl TestApp {
             })
         })
         .unwrap();
+        // Two are enough for a test. The load test asks for as many as the
+        // machine it stands for has.
+        let threads = self.settings.get("LOTS_TEST_THREADS");
+        let threads = threads
+            .and_then(|threads| threads.parse().ok())
+            .unwrap_or(2);
+        let connections = config.database_connections;
         let runtime = tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(2)
+            .worker_threads(threads)
             .enable_all()
             .build()
             .unwrap();
@@ -157,7 +189,7 @@ impl TestApp {
         let voice = self.voice.clone().map(Voice::Recorder);
         let web = runtime
             .spawn(async move {
-                let db = store::pool(&database_url(), Some(&schema), store::TEST_CONNECTIONS)
+                let db = store::pool(&database_url(), Some(&schema), connections)
                     .await
                     .unwrap();
                 let web = Web {
@@ -266,23 +298,27 @@ impl TestApp {
 
     /// A browser signed in to a new account called `name`.
     pub async fn signed_in(&self, name: &str) -> Browser {
+        self.signed_in_on(&mut self.db().await, name).await
+    }
+
+    /// The same, on a connection the caller keeps, for tests that sign in
+    /// thousands.
+    pub async fn signed_in_on(&self, conn: &mut Connection, name: &str) -> Browser {
         let (code, account) = (codes::new_code(), Uuid::now_v7());
         let hash: String = codes::hash(&code)
             .iter()
             .map(|b| format!("{b:02x}"))
             .collect();
         let now = self.clock.now().to_string();
-        self.db()
-            .await
-            .batch_execute(&format!(
-                "INSERT INTO accounts (id, display_name, created_at)
+        conn.batch_execute(&format!(
+            "INSERT INTO accounts (id, display_name, created_at)
                    VALUES ('{account}', '{name}', '{now}');
                  INSERT INTO devices VALUES
                    ('{}', '{account}', '\\x{hash}', '{now}', '{now}', 'test');",
-                Uuid::now_v7()
-            ))
-            .await
-            .unwrap();
+            Uuid::now_v7()
+        ))
+        .await
+        .unwrap();
         let mut browser = self.browser();
         browser.device = Some(format!("lots_device={code}"));
         browser
@@ -353,6 +389,16 @@ pub struct Browser {
 }
 
 impl Browser {
+    /// The same browser, sending its requests through this client. For tests
+    /// with thousands of browsers, which would run out of ports otherwise. The
+    /// client should keep no cookies, as a browser signed in by hand needs none.
+    pub fn sharing(self, client: &Client) -> Self {
+        Self {
+            client: client.clone(),
+            ..self
+        }
+    }
+
     /// The same browser, sent to that server by the load balancer.
     pub fn through(&self, server: &TestApp) -> Self {
         Self {
