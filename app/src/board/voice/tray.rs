@@ -254,7 +254,18 @@ fn Night() -> impl IntoView {
     });
     let asked = voice.part(|talking| talking.you.asked.is_some_and(|one| one.outcome.is_none()));
     let idle = move || chats.with(Vec::is_empty) && !asked.get();
+    let unasked = voice.part(|talking| talking.you.asks.is_empty());
+    // Players have their button. Everyone else would see nothing.
+    let quiet = move || !desk.plays() && chats.with(Vec::is_empty) && unasked.get();
+    let note = if desk.runs() {
+        "The rooms are closed at night. A player who asks for a storyteller shows here."
+    } else {
+        "The rooms are closed at night, and open again by day."
+    };
     view! {
+        <Show when=quiet>
+            <p class="note">{note}</p>
+        </Show>
         {move || {
             desk.plays()
             .then(|| {

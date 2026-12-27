@@ -723,6 +723,8 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 .tray > button:focus-visible { outline-offset: -5px; }
 .tray > button span { transform: rotate(180deg); }
 .tray > button:hover, .tray.open > button { color: var(--accent); }
+/* Its colour says so. A shade would fill all of its height, past the card while that grows. */
+.tray > button:hover { box-shadow: none; }
 .tray section { position: relative; display: flex; flex-wrap: wrap; align-content: center; gap: 0.5rem; max-width: calc(3 * var(--token) + 2.2rem); padding: 0.6rem; }
 .tray ul { display: contents; list-style: none; }
 .tray .disc { width: var(--token); min-height: 0; margin: 0; color: var(--ink); opacity: 1; }

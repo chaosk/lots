@@ -147,3 +147,32 @@ test("nothing that others receive at night says who is talking in private", asyn
   await expect((await openVoice(ben)).locator(".places li").filter({ hasText: "The mill" })).toContainText("Ann");
   await expect.poll(async () => in_((await recorded(ben)).signals, moving, Date.now()).map((one) => one.kind)).toContain("update");
 });
+
+test("the rooms say they are closed at night, and keep their places when day comes", async ({ page, address, guest }) => {
+  const { players } = await gather(page, address, guest, ["Ann"]);
+  await startNight(page);
+  const tray = await openVoice(page);
+  await expect(tray.getByText("The rooms are closed at night.")).toBeVisible();
+  // A player has the button instead.
+  const theirs = await openVoice(players[0]);
+  await expect(theirs.getByRole("button", { name: "Ask for a storyteller" })).toBeVisible();
+  await expect(theirs.getByText("The rooms are closed at night")).toHaveCount(0);
+
+  // Slowly enough to look at it on its way.
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const tools = await page.context().newCDPSession(page);
+  await tools.send("Animation.enable");
+  await tools.send("Animation.setPlaybackRate", { playbackRate: 0.05 });
+  const card = page.locator('[data-tray="Rooms"] .shape');
+  await page.getByRole("button", { name: "Go to day" }).click();
+  // While the tray grows, its first room stays at its top.
+  const first = tray.locator(".places li").first();
+  await expect(first).toBeVisible();
+  const [outer, inner] = await Promise.all([card.boundingBox(), first.boundingBox()]);
+  if (process.env.LOTS_LOOK) await page.screenshot({ path: "/tmp/lots-look/rooms-growing.png" });
+  expect(inner!.y).toBeGreaterThanOrEqual(outer!.y);
+  await tools.send("Animation.setPlaybackRate", { playbackRate: 1 });
+  // It was still on its way.
+  await expect.poll(async () => (await card.boundingBox())!.height).toBeGreaterThan(outer!.height + 10);
+  await expect(tray.getByText("The rooms are closed at night.")).toHaveCount(0);
+});

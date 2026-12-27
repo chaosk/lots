@@ -49,6 +49,9 @@ const NARROW: f64 = 992.0;
 /// Between panels.
 const GAP: f64 = 16.0;
 
+/// How round a tray's corners are, which the styles say.
+const CORNER: &str = "0.75rem";
+
 /// What has a copy that moves once it closes.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Panel {
@@ -714,12 +717,24 @@ impl Moves<'_> {
         let down = |by: f64| format!("0px {by:.1}px");
         let off = name - now.name.middle();
         self.go(&tray.button, "translate", &down(off), &down(0.0));
-        // What is in it stays beside the name, and shows as far as the card goes.
+        // What is in it stays beside the name, and shows as far as the card goes,
+        // with its corners.
         let clip = |card: Frame, inside: Frame, off: f64| {
-            format!("inset({})", card.inset(inside.down(off)))
+            format!("inset({} round {CORNER})", card.inset(inside.down(off)))
         };
         if let (Some(inside), Some(at)) = (&tray.inside, now.inside) {
             self.take_back(&panel);
+            // One that stays open and only grows or shrinks, as when what is in it
+            // changes, keeps that at the top of the card, and shows more of it as
+            // the card grows. Moving it with the name would cut off its first lines.
+            let height = |frame: Frame| frame.bottom - frame.top;
+            // As drawn: something else may start it all again while it grows.
+            let resized = last.inside.is_some() && (height(from) - height(now.card)).abs() > 0.5;
+            let off = if resized {
+                from.top - now.card.top
+            } else {
+                off
+            };
             self.go(inside, "translate", &down(off), &down(0.0));
             let (first, last) = (clip(from, at, off), clip(now.card, at, 0.0));
             self.go(inside, "clipPath", &first, &last);
