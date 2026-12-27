@@ -8,8 +8,8 @@ use lots_types::sessions::{
     random_session_code as clear_session_code,
 };
 use lots_types::sessions::{
-    FileDetails, Imported, LibraryEntry, NewPack, NewScript, NewSession, Preferences, Publicity,
-    SessionSummary, VoteSettings,
+    FileDetails, Imported, LibraryEntry, LibraryOrder, NewPack, NewScript, NewSession, Preferences,
+    Publicity, SessionSummary, VoteSettings,
 };
 use lots_types::{
     ConfirmLinkRequest, Device, EmailLinkRequest, ErrorBody, ErrorCode, LinkFor, LinkUsed, Me,
@@ -198,6 +198,16 @@ pub async fn replace_script(
 
 pub async fn remove_pack(id: Uuid) -> Answer<()> {
     send_empty("DELETE", &format!("/api/packs/{id}")).await
+}
+
+/// `kind` is "packs" or "scripts". Only the person's own files are listed.
+pub async fn order_files(kind: &str, ids: Vec<Uuid>) -> Answer<()> {
+    send(
+        "PUT",
+        &format!("/api/{kind}/order"),
+        Some(&LibraryOrder { ids }),
+    )
+    .await
 }
 
 pub async fn remove_script(id: Uuid) -> Answer<()> {

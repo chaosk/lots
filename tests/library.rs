@@ -470,3 +470,62 @@ async fn a_link_cant_reach_into_the_servers_own_network() {
     }
     assert_eq!(list(&ada, "/api/scripts").await.len(), 1);
 }
+
+/// The example pack under another name.
+async fn pack_named(browser: &Browser, name: &str) -> Uuid {
+    let mut pack: Value = serde_json::from_str(PACK).unwrap();
+    pack["name"] = json!(name);
+    let response = browser
+        .post("/api/packs", &json!({ "text": pack.to_string() }))
+        .await;
+    let imported: Imported = response.json().await.unwrap();
+    imported.entry.id
+}
+
+async fn names(browser: &Browser) -> Vec<String> {
+    let packs = list(browser, "/api/packs").await;
+    packs.into_iter().map(|entry| entry.name).collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn files_stay_in_the_order_they_are_put_in() {
+    let app = TestApp::start().await;
+    let ada = app.signed_in("Ada").await;
+    let mut ids = Vec::new();
+    for name in ["One", "Two", "Three"] {
+        ids.push(pack_named(&ada, name).await);
+        app.advance(jiff::SignedDuration::from_secs(1));
+    }
+    // Newest first, until they are moved.
+    assert_eq!(names(&ada).await, ["Three", "Two", "One"]);
+    let order = |ids: Vec<Uuid>| json!({ "ids": ids });
+    let put = ada.put("/api/packs/order", &order(ids.clone())).await;
+    assert_eq!(put.status(), 204);
+    assert_eq!(names(&ada).await, ["One", "Two", "Three"]);
+
+    // A new one comes first, and one left out of the order goes first too.
+    pack_named(&ada, "Four").await;
+    assert_eq!(names(&ada).await, ["Four", "One", "Two", "Three"]);
+    let put = ada
+        .put("/api/packs/order", &order(vec![ids[2], ids[0]]))
+        .await;
+    assert_eq!(put.status(), 204);
+    assert_eq!(names(&ada).await, ["Four", "Two", "Three", "One"]);
+
+    // Someone else's ids change nothing of theirs, and scripts are apart.
+    let bo = app.signed_in("Bo").await;
+    let theirs = pack_named(&bo, "Bo's").await;
+    let put = ada
+        .put("/api/packs/order", &order(vec![theirs, ids[0]]))
+        .await;
+    assert_eq!(put.status(), 204);
+    assert_eq!(names(&bo).await, ["Bo's"]);
+    // Hers that it leaves out go first, newest first.
+    assert_eq!(names(&ada).await, ["Four", "Three", "Two", "One"]);
+    let put = ada.put("/api/scripts/order", &order(ids.clone())).await;
+    assert_eq!(put.status(), 204);
+
+    // It takes a list.
+    let put = ada.put("/api/packs/order", &json!({ "ids": "One" })).await;
+    assert_eq!(put.status(), 422);
+}

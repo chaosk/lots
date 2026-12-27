@@ -66,6 +66,7 @@ pub fn routes() -> Router<Web> {
                 .put(library::replace_pack)
                 .delete(library::remove_pack),
         )
+        .route("/api/packs/order", put(library::order_packs))
         .route("/api/packs/{id}/file", get(library::pack_file))
         .route("/api/packs/{id}/public", put(library::pack_publicity))
         .route(
@@ -78,6 +79,7 @@ pub fn routes() -> Router<Web> {
                 .put(library::replace_script)
                 .delete(library::remove_script),
         )
+        .route("/api/scripts/order", put(library::order_scripts))
         .route("/api/scripts/{id}/file", get(library::script_file))
         .route("/api/scripts/{id}/public", put(library::script_publicity))
         .layer(DefaultBodyLimit::max(LARGEST_BODY))
