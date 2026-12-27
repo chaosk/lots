@@ -134,7 +134,9 @@ test("files are imported and changed inside the session", async ({ page, address
   await showTab(page, "Game");
   await expect(page.getByText("They keep their seats and names")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Night 1" })).toBeVisible();
-  // Everyone connects again for the new files, without being told the line broke.
+  // The new files come over the same connection, and nobody is told the line broke.
+  let connected = 0;
+  page.on("websocket", () => connected++);
   await page.evaluate(() => {
     const seen = window as unknown as { lost: boolean };
     seen.lost = false;
@@ -145,6 +147,7 @@ test("files are imported and changed inside the session", async ({ page, address
   await page.getByRole("button", { name: "End this game and use these" }).click();
   await expect(page.getByRole("heading", { name: "Between games" })).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as { lost: boolean }).lost)).toBe(false);
+  expect(connected).toBe(0);
   await expect(seat(page, "Cy")).toHaveAttribute("aria-label", "Cy, no character");
   expect(page.url()).toContain(`/sessions/${code}`);
 });

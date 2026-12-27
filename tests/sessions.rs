@@ -51,8 +51,8 @@ async fn a_new_session_is_empty_until_its_files_are_chosen() {
     // Nothing is lost, so there is nothing to confirm.
     let files = ada.import().await;
     assert_eq!(choose(&ada, "k7mr-2xpd", files).await.status(), 204);
-    assert_eq!(board.closes().await, closed::RECONNECT);
-    let board = ada.open("k7mr-2xpd").await;
+    // They come over the same connection.
+    board.sees_other_files().await;
     assert_eq!(board.board.seats.len(), 8);
     assert_eq!(board.board.size.as_deref(), Some("Full crew"));
     assert_ne!(board.content, without);
@@ -218,8 +218,7 @@ async fn other_files_clear_the_game_after_confirmation() {
     assert_eq!(ada.put(&path, &body).await.status(), 204);
 
     // The same people sit at the same address, with other content.
-    assert_eq!(board.closes().await, closed::RECONNECT);
-    let board = ada.open(&session).await;
+    board.sees_other_files().await;
     assert_eq!(names(&board.board.seats), sitting);
     assert!(
         board

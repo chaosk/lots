@@ -35,6 +35,8 @@ pub async fn connect(url: &str, schema: Option<&str>) -> Result<Connection> {
 pub enum Nudge {
     /// Read the session's row again: its code, or who is in it, changed.
     Look,
+    /// Read the whole session again, and show it: it has other files.
+    Reload,
     /// Close every connection with this code: the session was replaced or is gone.
     Stop(u16),
 }
@@ -43,6 +45,7 @@ impl Nudge {
     fn written(self) -> String {
         match self {
             Self::Look => "look".into(),
+            Self::Reload => "reload".into(),
             Self::Stop(code) => format!("stop {code}"),
         }
     }
@@ -50,6 +53,7 @@ impl Nudge {
     fn read(words: &[&str]) -> Option<Self> {
         match words {
             ["look"] => Some(Self::Look),
+            ["reload"] => Some(Self::Reload),
             ["stop", code] => code.parse().ok().map(Self::Stop),
             _ => None,
         }
@@ -58,6 +62,7 @@ impl Nudge {
     fn apply(self, sessions: &Sessions, session: Uuid) {
         match self {
             Self::Look => sessions.look(session),
+            Self::Reload => sessions.reload(session),
             Self::Stop(code) => sessions.stop(session, code),
         }
     }

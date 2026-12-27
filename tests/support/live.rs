@@ -313,6 +313,16 @@ impl Live {
         tokio::time::timeout(quiet, self.next()).await.is_err()
     }
 
+    /// Waits for a view with other files, on the same connection.
+    pub async fn sees_other_files(&mut self) {
+        let before = self.content.clone();
+        while self.content == before {
+            if let Err(code) = self.next().await {
+                panic!("closed with {code}, where the new files should have come");
+            }
+        }
+    }
+
     pub async fn closes(&mut self) -> u16 {
         loop {
             if let Err(code) = self.next().await {
