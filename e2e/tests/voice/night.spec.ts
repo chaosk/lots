@@ -158,21 +158,32 @@ test("the rooms say they are closed at night, and keep their places when day com
   await expect(theirs.getByRole("button", { name: "Ask for a storyteller" })).toBeVisible();
   await expect(theirs.getByText("The rooms are closed at night")).toHaveCount(0);
 
-  // Slowly enough to look at it on its way.
+  // The page notes where the card and its first room are in every frame while
+  // day comes. Asking from here would be too late on a slow computer.
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  const tools = await page.context().newCDPSession(page);
-  await tools.send("Animation.enable");
-  await tools.send("Animation.setPlaybackRate", { playbackRate: 0.05 });
-  const card = page.locator('[data-tray="Rooms"] .shape');
+  await page.evaluate(() => {
+    type Frame = { card: number; height: number; first: number | null };
+    const frames: Frame[] = [];
+    Object.assign(window, { frames });
+    const until = performance.now() + 3000;
+    const note = () => {
+      const card = document.querySelector('[data-tray="Rooms"] .shape')?.getBoundingClientRect();
+      const first = document.querySelector('[data-tray="Rooms"] .places li')?.getBoundingClientRect();
+      if (card) frames.push({ card: card.top, height: card.height, first: first?.top ?? null });
+      if (performance.now() < until) requestAnimationFrame(note);
+    };
+    requestAnimationFrame(note);
+  });
   await page.getByRole("button", { name: "Go to day" }).click();
-  // While the tray grows, its first room stays at its top.
-  const first = tray.locator(".places li").first();
-  await expect(first).toBeVisible();
-  const [outer, inner] = await Promise.all([card.boundingBox(), first.boundingBox()]);
-  if (process.env.LOTS_LOOK) await page.screenshot({ path: "/tmp/lots-look/rooms-growing.png" });
-  expect(inner!.y).toBeGreaterThanOrEqual(outer!.y);
-  await tools.send("Animation.setPlaybackRate", { playbackRate: 1 });
-  // It was still on its way.
-  await expect.poll(async () => (await card.boundingBox())!.height).toBeGreaterThan(outer!.height + 10);
+  await expect(tray.locator(".places li").first()).toBeVisible();
+  await page.waitForTimeout(3000);
+  const frames: { card: number; height: number; first: number | null }[] = await page.evaluate(
+    () => (window as unknown as { frames: [] }).frames,
+  );
+  const shown = frames.filter((frame) => frame.first !== null);
+  const grown = Math.max(...shown.map((frame) => frame.height));
+  // It grew while the rooms were shown, and its first room was in it all the way.
+  expect(shown.some((frame) => frame.height < grown - 10)).toBe(true);
+  for (const frame of shown) expect(frame.first!).toBeGreaterThanOrEqual(frame.card - 0.5);
   await expect(tray.getByText("The rooms are closed at night.")).toHaveCount(0);
 });
