@@ -289,11 +289,13 @@ async fn run(
     let loaded = async { store::load(&mut *web.db.get().await?, id).await }.await;
     let refusal = match loaded {
         Ok(Some(saved)) => {
+            // Nobody talks through LOTS at a table.
+            let voice = web.voice.is_some() && !saved.session.in_person;
             let live = Live {
                 web: &web,
                 saved,
                 around: Around {
-                    voice: web.voice.is_some(),
+                    voice,
                     ..Around::default()
                 },
                 voices: Voices::new(&web, id),
@@ -595,9 +597,11 @@ impl Live<'_> {
             }
         }
         let session = &self.saved.session;
-        let running = here
-            .iter()
-            .any(|one| session.part_of(*one) == Some(Part::Storyteller));
+        // A game at a table waits for its storyteller, however long they are away.
+        let running = session.in_person
+            || here
+                .iter()
+                .any(|one| session.part_of(*one) == Some(Part::Storyteller));
         if running != self.saved.gone_since.is_none() {
             let noted = async {
                 let mut conn = self.web.db.get().await?;

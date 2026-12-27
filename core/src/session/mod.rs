@@ -52,6 +52,10 @@ pub struct Session {
     /// Who talks where.
     #[serde(default)]
     pub talks: Talks,
+    /// A game at a table, which only its storyteller uses: nobody else comes
+    /// in, talks or votes here. It never changes.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub in_person: bool,
     pub game: Game,
 }
 
@@ -113,6 +117,7 @@ impl Session {
             number: 1,
             messages: Vec::new(),
             talks: Talks::default(),
+            in_person: false,
             game: Game::new(),
         }
     }
@@ -168,6 +173,14 @@ impl Session {
     ) -> Result<Self, Refusal> {
         let part = self.part_of(who).filter(|part| part.allows(command));
         let part = part.ok_or(Rejection::NotAllowed)?;
+        // At a table, votes and talk happen there.
+        let elsewhere = matches!(
+            command,
+            Command::Nominate { .. } | Command::StartPointing { .. } | Command::Invite { .. }
+        ) || command.is_about_talking();
+        if self.in_person && elsewhere {
+            return Err(Rejection::NotAllowed.into());
+        }
         let mut session = self.clone();
         match (part, command) {
             (_, Command::StartAnotherGame) => {

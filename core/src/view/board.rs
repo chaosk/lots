@@ -96,6 +96,9 @@ pub struct Board {
     /// Who talks where, and what of that is this person's own.
     #[serde(default)]
     pub talking: Option<Talking>,
+    /// A game at a table, which only its storyteller uses.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub in_person: bool,
 }
 
 /// What storytellers know about the session and the people in it.
@@ -223,6 +226,7 @@ impl Session {
             managing,
             invited: false,
             talking: None,
+            in_person: self.in_person,
         }
     }
 

@@ -26,6 +26,8 @@ pub async fn start_countdowns(web: &Web) -> Result<()> {
     let now = web.clock.now();
     let unheld = sessions::table
         .filter(sessions::storyteller_gone_since.is_null())
+        // Kept until deleted.
+        .filter(sessions::in_person.eq(false))
         .filter(
             sessions::held_until
                 .is_null()

@@ -104,6 +104,14 @@ pub struct NewFiles {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct NewSession {
     pub code: String,
+    /// For a game at a table, which only its storyteller uses. Only when it is
+    /// created.
+    #[serde(
+        default,
+        rename = "inPerson",
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub in_person: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -123,8 +131,11 @@ pub struct SessionSummary {
     pub owner: bool,
     pub created_at: String,
     /// When it will be deleted, unless a storyteller returns first. `None`
-    /// while one is there.
+    /// while one is there, and for a game in person, which is kept.
     pub deleted_at: Option<String>,
+    /// A game at a table, which only its storyteller uses.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub in_person: bool,
 }
 
 /// What a link to a session shows where it is posted, for anyone.

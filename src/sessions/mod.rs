@@ -150,7 +150,7 @@ async fn enter(
     let me = person.account.id;
     let code = clean_session_code(&code);
     let mut conn = web.db.get().await?;
-    let found: Option<(Uuid, bool)> = match code {
+    let found: Option<(Uuid, bool, bool)> = match code {
         Err(_) => None,
         Ok(code) => {
             let member = session_members::table
@@ -158,15 +158,21 @@ async fn enter(
                 .filter(session_members::account_id.eq(me));
             sessions::table
                 .filter(sessions::code.eq(code))
-                .select((sessions::id, diesel::dsl::exists(member)))
+                .select((
+                    sessions::id,
+                    diesel::dsl::exists(member),
+                    sessions::in_person,
+                ))
                 .first(&mut conn)
                 .await
                 .optional()?
         }
     };
-    if let Some((id, true)) = found {
+    if let Some((id, true, _)) = found {
         return Ok(Json(Entered { id }));
     }
+    // Only its storyteller uses a game at a table, so to others it isn't there.
+    let found = found.filter(|(_, _, in_person)| !in_person);
     limits::hourly(
         &mut conn,
         &format!("entering by {me}"),
@@ -175,7 +181,7 @@ async fn enter(
     )
     .await?;
     drop(conn);
-    let (id, _) = found.ok_or(ErrorCode::NotFound)?;
+    let (id, _, _) = found.ok_or(ErrorCode::NotFound)?;
     web.sessions.enter(&web, id, me).await?;
     Ok(Json(Entered { id }))
 }
@@ -196,6 +202,7 @@ async fn sessions_of(web: &Web, conn: &mut Connection, me: Uuid) -> Result<Vec<S
         Option<Vec<u8>>,
         Timestamp,
         Option<Timestamp>,
+        bool,
     );
     let theirs = session_members::table
         .filter(session_members::account_id.eq(me))
@@ -212,11 +219,12 @@ async fn sessions_of(web: &Web, conn: &mut Connection, me: Uuid) -> Result<Vec<S
             sessions::pack_hash,
             sessions::created_at,
             sessions::storyteller_gone_since,
+            sessions::in_person,
         ))
         .load(conn)
         .await?;
     let mut summaries = Vec::with_capacity(rows.len());
-    for (id, code, script, format, state, pack, created_at, gone_since) in rows {
+    for (id, code, script, format, state, pack, created_at, gone_since, in_person) in rows {
         // Without the night messages and the votes, which a list doesn't need.
         let session = store::read(id, format, &state, "[]", "{}")?;
         let game = &session.game;
@@ -240,6 +248,7 @@ async fn sessions_of(web: &Web, conn: &mut Connection, me: Uuid) -> Result<Vec<S
             owner: session.owner == me,
             created_at: created_at.to_string(),
             deleted_at: gone_since.map(|gone| sweep::deleted_at(web, gone).to_string()),
+            in_person,
         });
     }
     Ok(summaries)
@@ -310,7 +319,7 @@ async fn create(
                 Err(err) => return Err(err),
             },
         };
-        if !store::create(conn, owner, &code, files, now).await? {
+        if !store::create(conn, owner, &code, files, new.in_person, now).await? {
             return Err(ErrorCode::CodeTaken.into());
         }
         Ok::<_, Error>(())

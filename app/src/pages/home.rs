@@ -59,8 +59,8 @@ fn Home() -> impl IntoView {
                     </For>
                 </ul>
                 <p class="note">
-                    "A session is deleted 15 minutes after its storyteller leaves. \
-                     Your rules packs and scripts stay in your library."
+                    "A session is deleted 15 minutes after its storyteller leaves, unless it is \
+                     in person. Your rules packs and scripts stay in your library."
                 </p>
                 <Trouble task/>
             </section>
@@ -90,6 +90,7 @@ pub(crate) fn Square() -> impl IntoView {
 fn CreateSession() -> impl IntoView {
     let task = Task::new();
     let field = NodeRef::<Input>::new();
+    let in_person = NodeRef::<Input>::new();
     let offered = StoredValue::new(String::new());
     Effect::new(move |_| {
         if let Some(field) = field.get()
@@ -104,9 +105,10 @@ fn CreateSession() -> impl IntoView {
         event.prevent_default();
         let mut code = typed(field);
         let their_own = code != offered.get_value();
+        let at_a_table = in_person.get().is_some_and(|box_| box_.checked());
         let request = async move {
             loop {
-                match api::create_session(code).await {
+                match api::create_session(code, at_a_table).await {
                     // Nobody chose this one, so another will do.
                     Err(problem) if problem.code == ErrorCode::CodeTaken && !their_own => {
                         code = api::random_session_code();
@@ -136,10 +138,19 @@ fn CreateSession() -> impl IntoView {
                     aria-describedby="code-help"
                 />
                 <button type="submit" disabled=move || task.waits()>"Create session"</button>
+                <label class="check in-person">
+                    <input type="checkbox" node_ref=in_person aria-describedby="in-person-help"/>
+                    <span>"In person"</span>
+                </label>
             </form>
             <Trouble task/>
             <p class="note" id="code-help">
                 "4 to 40 letters, digits and hyphens."
+            </p>
+            <p class="note" id="in-person-help">
+                "In person, the game is at a table and only you use "
+                {crate::site_name()}
+                ": nobody joins, and votes happen there. It is kept until you delete it."
             </p>
         </section>
     }
@@ -211,11 +222,12 @@ fn SessionRow(session: SessionSummary, refresh: RwSignal<u32>) -> impl IntoView 
     };
     let owner = session.owner;
     let script = session.script.unwrap_or_else(|| "No script yet".into());
-    let open = session.deleted_at.is_none();
-    let until = session.deleted_at.map_or_else(
-        || "Open now".into(),
-        |at| format!("Kept until {}", api::time_of_day(&at)),
-    );
+    let open = session.deleted_at.is_none() && !session.in_person;
+    let until = match session.deleted_at {
+        _ if session.in_person => "In person · kept until you delete it".into(),
+        None => "Open now".into(),
+        Some(at) => format!("Kept until {}", api::time_of_day(&at)),
+    };
     view! {
         <li class="ticket">
             <span class="top">

@@ -69,8 +69,11 @@ pub fn Trays() -> impl IntoView {
                 <Show when=move || voices.get()>
                     <Voices/>
                 </Show>
-                // Always there, so that it doesn't come and go with the people.
-                <Texts/>
+                // Always there, so that it doesn't come and go with the people. At
+                // a table, people talk there.
+                <Show when=move || !desk.in_person()>
+                    <Texts/>
+                </Show>
             </div>
     }
 }

@@ -363,11 +363,13 @@ pub async fn create(
     owner: Uuid,
     code: &str,
     files: Option<Played>,
+    in_person: bool,
     now: Timestamp,
 ) -> Result<bool> {
     let files = files.as_ref();
     let id = Uuid::new_v4();
     let mut session = Session::new(owner, now.as_millisecond());
+    session.in_person = in_person;
     if let Some(files) = files {
         session.use_locations(&files.locations);
     }
@@ -386,7 +388,9 @@ pub async fn create(
             sessions::night_messages.eq(messages_written(&session.messages)?),
             sessions::votes.eq(votes_written(&mut session)?),
             sessions::recent_commands.eq(Vec::<Uuid>::new()),
-            sessions::storyteller_gone_since.eq(now),
+            // One in person is kept, so it never counts down.
+            sessions::storyteller_gone_since.eq((!in_person).then_some(now)),
+            sessions::in_person.eq(in_person),
         ))
         .on_conflict(sessions::code)
         .do_nothing()
@@ -588,7 +592,8 @@ pub async fn storyteller_gone(conn: &mut Connection, id: Uuid, now: Timestamp) -
     diesel::update(
         sessions::table
             .find(id)
-            .filter(sessions::storyteller_gone_since.is_null()),
+            .filter(sessions::storyteller_gone_since.is_null())
+            .filter(sessions::in_person.eq(false)),
     )
     .set(sessions::storyteller_gone_since.eq(now))
     .execute(conn)

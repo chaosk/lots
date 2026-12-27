@@ -142,6 +142,8 @@ fn known(public: Public, own: Option<&Screen>) -> Board {
     });
     let seats = seats.collect();
     Board {
+        // Only remote games have players' screens.
+        in_person: false,
         phase: public.phase,
         before: public.before,
         since: public.since,
