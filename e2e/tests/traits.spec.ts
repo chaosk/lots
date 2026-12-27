@@ -52,6 +52,8 @@ async function sessionWith(page: Page, address: string, pack: object): Promise<s
   await page.getByLabel("Import a script from this device").setInputFiles(SCRIPT);
   await expect(page.getByText("Imported “Night at Gull Rock”")).toBeVisible();
   await page.getByRole("button", { name: "Use these files" }).click();
+  // The board is drawn again with them, and a click before that would be lost.
+  await expect(page.getByText(/0 of \d+ characters chosen\./)).toBeVisible();
   return code;
 }
 

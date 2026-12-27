@@ -106,6 +106,8 @@ enum Request {
     },
     /// Something about the session may have changed in the database.
     Look,
+    /// The session has other files: everything is read again.
+    Reload,
     /// Someone has another name or other pronouns.
     Renamed(Uuid),
     /// A chat message was written on another server.
@@ -224,6 +226,11 @@ impl Sessions {
     /// Makes a session notice its new code.
     pub fn look(&self, session: Uuid) {
         self.send(session, Request::Look);
+    }
+
+    /// Makes a session read itself again, and show everyone its new files.
+    pub fn reload(&self, session: Uuid) {
+        self.send(session, Request::Reload);
     }
 
     fn send(&self, session: Uuid, request: Request) {
@@ -839,6 +846,7 @@ impl Live<'_> {
                 self.follow_voices()
             }
             Request::Look => self.check().await,
+            Request::Reload => self.reload().await,
             Request::Written(message) => self.written(message).await,
             Request::Renamed(account) if self.saved.session.people.contains_key(&account) => {
                 self.learn_names().await
@@ -1043,6 +1051,27 @@ impl Live<'_> {
     fn gather(&mut self) {
         let soon = tokio::time::Instant::now() + GATHER;
         self.gathering.get_or_insert(soon);
+    }
+
+    /// Takes the session as it is saved now, with its new files, and keeps
+    /// everyone's connection. Their pages fetch the files when they see their
+    /// new name.
+    async fn reload(&mut self) -> Going {
+        let loaded = async { store::load(&mut *self.web.db.get().await?, self.saved.id).await };
+        match loaded.await {
+            Ok(Some(saved)) => {
+                if saved.version != self.saved.version {
+                    self.saved = saved;
+                }
+                Ok(())
+            }
+            Ok(None) => Err(Stopped(closed::GONE)),
+            // The next look notices that it changed, and starts again.
+            Err(err) => {
+                tracing::warn!("a session could not be read again: {err}");
+                Ok(())
+            }
+        }
     }
 
     /// Looks whether everyone here still may be, and whether the session does.

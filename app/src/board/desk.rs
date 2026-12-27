@@ -374,6 +374,11 @@ impl Desk {
         self.link.state.get() == State::Open
     }
 
+    /// Whether the line broke, and not because the server asked to connect again.
+    pub fn lost(self) -> bool {
+        self.link.state.get() == State::Lost
+    }
+
     /// The newest board. Only used once there is one.
     pub fn board(self) -> Arc<Board> {
         self.link.seen.with(|seen| {

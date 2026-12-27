@@ -77,6 +77,8 @@ test("each picture is asked for once, on entering, and never again", async ({ pa
   await expect(page.getByText(/^Imported/)).toBeVisible();
   await page.getByLabel("Import a script from this device").setInputFiles(file("script.json", JSON.stringify(script)));
   await page.getByRole("button", { name: "Use these files" }).click();
+  // The board is drawn again with them, and a click before that would be lost.
+  await expect(page.locator(".standing")).toContainText("Night at Gull Rock");
   await showTab(page, "Circle");
   await addPlayers(page, SEATS);
 

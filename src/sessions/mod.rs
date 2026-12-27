@@ -399,7 +399,7 @@ async fn choose_files(
             return Err(Error::Internal(format!("session {id} kept changing")));
         }
     }
-    nudge(&web, id, Nudge::Stop(closed::RECONNECT)).await;
+    nudge(&web, id, Nudge::Reload).await;
     store::remember_choice(&mut conn, owner, asked.files).await?;
     store::drop_unused_texts(&mut conn).await?;
     Ok(StatusCode::NO_CONTENT)

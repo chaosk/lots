@@ -173,14 +173,17 @@ async fn other_files_chosen_on_one_server_reach_a_session_on_another_at_once() {
     let other = app.beside().await;
     let ada = app.signed_in("Ada").await;
     let code = ada.start_session().await;
-    let files = ada.import().await;
+    // Another pack, so that the files have another name.
+    let mut pack: serde_json::Value = serde_json::from_str(support::live::PACK).unwrap();
+    pack["name"] = serde_json::json!("Second Lighthouse");
+    let files = ada.import_with(&pack.to_string()).await;
     let path = ada.session(&code).await;
     let mut board = ada.open(&code).await;
     let there = ada.through(&other);
     let content = format!("{path}/content");
     assert_eq!(there.put(&content, &files).await.status(), 204);
-    let ended = tokio::time::timeout(AT_ONCE, board.closes()).await;
-    assert_eq!(ended, Ok(closed::RECONNECT));
+    let seen = tokio::time::timeout(AT_ONCE, board.sees_other_files()).await;
+    assert!(seen.is_ok(), "the new files at once");
 }
 
 #[tokio::test(flavor = "multi_thread")]
