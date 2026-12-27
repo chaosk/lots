@@ -1,5 +1,5 @@
-//! Someone's rules packs and scripts, a tab for each, as in a game's settings.
-//! Sessions offer them too, so nobody has to come here to play.
+//! Someone's rules packs and scripts, and the public ones, a tab for each, as in
+//! a game's settings. Sessions offer them too, so nobody has to come here to play.
 
 use leptos::html::{Input, Textarea};
 use leptos::prelude::*;
@@ -10,7 +10,7 @@ use lots_types::sessions::{Imported, LibraryEntry};
 use uuid::Uuid;
 
 use super::{ForMembers, Task, Trouble};
-use crate::api;
+use crate::{Person, api};
 
 /// How many files one page of a list shows.
 const PAGE: usize = 8;
@@ -160,6 +160,10 @@ fn Library() -> impl IntoView {
                             {crate::site_name()}
                             " comes without any games. You bring the files, and are responsible \
                              for what is in them. Only you can see them."
+                        </p>
+                        <p class="note bring">
+                            "Files marked public are chosen by this server's admins, who are \
+                             responsible for them. Every member can play with them."
                         </p>
                     </nav>
                     <div
@@ -457,9 +461,17 @@ fn Book(
                 .unwrap_or_default()
         })
     };
+    let Person(person) = expect_context();
+    let admin = move || person.with(|me| me.as_ref().is_some_and(|me| me.admin));
+    let public = move || entry.with(|entry| entry.as_ref().is_some_and(|entry| entry.public));
+    let theirs = move || entry.with(|entry| entry.as_ref().is_some_and(|entry| entry.theirs));
     let task = Task::new();
     let updating = RwSignal::new(false);
     let deleting = RwSignal::new(false);
+    let publish = move |_| {
+        let done = move |_: LibraryEntry| refresh.update(|count| *count += 1);
+        task.run(api::make_public(kind.id(), id, !public()), done);
+    };
     let remove = move |_| {
         let done = move |()| refresh.update(|count| *count += 1);
         match kind {
@@ -476,6 +488,9 @@ fn Book(
     let details = move || {
         let entry = entry.get()?;
         let mut parts = Vec::new();
+        if entry.public {
+            parts.push("Public".into());
+        }
         if kind == Kind::Script {
             parts.push(match entry.pack.and_then(pack_name) {
                 Some(pack) => format!("For {pack}"),
@@ -486,14 +501,14 @@ fn Book(
         if let Some(at) = &entry.updated_at {
             parts.push(format!("new version {}", api::date(at)));
         }
-        if entry.link.is_some() {
+        if entry.link.is_some() && !entry.theirs {
             parts.push("from a link".into());
         }
         Some(parts.join(" · "))
     };
     let path = kind.id();
     view! {
-        <li class="book" class:open=move || updating.get() || deleting.get()>
+        <li class="book" class:open=move || updating.get() || deleting.get() class:public=public>
             <span class=move || format!("monogram {} hue-{}", path, hue(&name())) aria-hidden="true">
                 {move || initials(&name())}
             </span>
@@ -504,6 +519,21 @@ fn Book(
                 <span class="note">{details}</span>
             </span>
             <span class="actions">
+                <Show when=move || admin() && (public() || !theirs())>
+                    <button
+                        type="button"
+                        class="quiet"
+                        aria-label=move || {
+                            let now = if public() { "private" } else { "public" };
+                            format!("Make {} {now}", name())
+                        }
+                        disabled=move || task.waits()
+                        on:click=publish
+                    >
+                        {move || if public() { "Make private" } else { "Make public" }}
+                    </button>
+                </Show>
+                <Show when=move || !theirs()>
                 <button
                     type="button"
                     class="quiet"
@@ -516,6 +546,7 @@ fn Book(
                 >
                     "Update"
                 </button>
+                </Show>
                 <a
                     class="button quiet"
                     href=format!("/api/{path}/{id}/file")
@@ -523,6 +554,7 @@ fn Book(
                 >
                     "Download"
                 </a>
+                <Show when=move || !theirs()>
                 <button
                     type="button"
                     class="danger"
@@ -535,13 +567,18 @@ fn Book(
                 >
                     "Delete"
                 </button>
+                </Show>
             </span>
+            <Show when=move || !deleting.get() && !updating.get()>
+                <Trouble task/>
+            </Show>
             <Show when=move || deleting.get()>
                 <div class="confirm">
                     <p>
                         {move || format!("Delete “{}” for good? ", name())}
                         {(kind == Kind::Pack)
                             .then_some("Its scripts stay, but can't be played until they have a pack again. ")}
+                        {move || public().then_some("It leaves the public files too. ")}
                         "Sessions that play with it keep their own copy."
                     </p>
                     <div class="actions">
@@ -879,19 +916,29 @@ pub fn Pick(
             on:change=move |event| pick.run(event_target_value(&event).parse().ok())
         >
             {move || {
-                entries
-                    .get()
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|entry| {
-                        let selected = value.get_untracked() == Some(entry.id);
-                        view! {
-                            <option value=entry.id.to_string() selected=selected>
-                                {entry.name}
-                            </option>
-                        }
-                    })
-                    .collect_view()
+                let option = |entry: LibraryEntry| {
+                    let selected = value.get_untracked() == Some(entry.id);
+                    view! {
+                        <option value=entry.id.to_string() selected=selected>
+                            {entry.name}
+                        </option>
+                    }
+                };
+                let (theirs, yours): (Vec<_>, Vec<_>) =
+                    entries.get().unwrap_or_default().into_iter().partition(|entry| entry.theirs);
+                // Grouped only when there are public files of others.
+                if theirs.is_empty() {
+                    yours.into_iter().map(option).collect_view().into_any()
+                } else {
+                    let yours = (!yours.is_empty()).then(|| {
+                        view! { <optgroup label="Yours">{yours.into_iter().map(option).collect_view()}</optgroup> }
+                    });
+                    view! {
+                        {yours}
+                        <optgroup label="Public">{theirs.into_iter().map(option).collect_view()}</optgroup>
+                    }
+                    .into_any()
+                }
             }}
         </select>
     }

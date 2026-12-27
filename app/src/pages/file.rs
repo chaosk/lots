@@ -85,6 +85,9 @@ fn Details(kind: Kind, details: FileDetails) -> impl IntoView {
         line.extend(filled(about.version).map(|version| format!("version {version}")));
     }
     line.push(format!("added {}", api::date(&entry.added_at)));
+    if entry.public {
+        line.push("public".into());
+    }
     let used_pack = entry.pack.zip(content.as_ref()).map(|(id, content)| {
         let name = content.pack.name.clone();
         view! { <p>"Uses the rules pack " <a href=format!("/library/packs/{id}")>{name}</a></p> }

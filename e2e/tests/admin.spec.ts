@@ -166,3 +166,43 @@ test("there is no Discord button when it isn't set up", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Email me a link" })).toBeEnabled();
   await expect(page.getByText("Discord")).toHaveCount(0);
 });
+
+// specs/008-public-library: an admin's file for every member, which only its owner changes.
+test("an admin makes files public, and every member can play with them", async ({ page, browser, address }) => {
+  await openAdminPage(page);
+  const files = (one: Page, name: string) => one.getByRole("tab", { name: new RegExp(`^${name}`) });
+  await page.goto("/library");
+  await page.getByRole("button", { name: "Add the example" }).click();
+  await files(page, "Scripts").click();
+  await page.getByRole("button", { name: "Make Night at Gull Rock public" }).click();
+  const script = (one: Page) => one.getByRole("list", { name: "Scripts" }).getByRole("listitem");
+  await expect(script(page)).toContainText("Public · For Lighthouse");
+  await expect(page.getByRole("button", { name: "Make Night at Gull Rock private" })).toBeVisible();
+
+  const member = await browser.newPage();
+  await signIn(member, address);
+  await chooseName(member, "Robin");
+  await member.goto("/library#scripts");
+  await expect(script(member)).toContainText("Night at Gull Rock");
+  await expect(script(member)).toContainText("Public · For Lighthouse");
+  await expect(member.getByRole("link", { name: "Download Night at Gull Rock" })).toBeVisible();
+  for (const action of ["Update", "Delete", "Make"]) {
+    await expect(script(member).getByRole("button", { name: new RegExp(`^${action}`) })).toHaveCount(0);
+  }
+  // A session offers it with the member's own files.
+  await member.goto("/");
+  await member.getByRole("button", { name: "Create session" }).click();
+  await member.waitForURL(/\/sessions\//);
+  await expect(member.getByRole("option", { name: "Night at Gull Rock" })).toBeAttached();
+
+  // Taking the pack out takes its script with it.
+  await files(page, "Rules packs").click();
+  await page.getByRole("button", { name: "Make Lighthouse private" }).click();
+  await expect(page.getByRole("button", { name: "Make Lighthouse public" })).toBeVisible();
+  await member.goto("/library#scripts");
+  // With no rules packs left, they are asked for one.
+  await expect(member.getByText("Import a rules pack first.")).toBeVisible();
+  await expect(script(member)).toHaveCount(0);
+  await files(page, "Scripts").click();
+  await expect(script(page)).not.toContainText("Public");
+});
