@@ -1339,7 +1339,7 @@ pub fn Lost() -> impl IntoView {
     let desk: Desk = expect_context();
     view! {
         <span class="trouble" role="status">
-            {move || (!desk.live()).then_some("Connection lost. Reconnecting…")}
+            {move || desk.lost().then_some("Connection lost. Reconnecting…")}
         </span>
     }
 }

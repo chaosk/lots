@@ -35,6 +35,9 @@ const SOON: u32 = 6;
 pub enum State {
     Opening,
     Open,
+    /// The server asked everyone to connect again, as when the files change.
+    /// Nobody is told the line broke, unless coming back fails.
+    Rejoining,
     /// Trying to get back.
     Lost,
     /// They aren't in the session, or no longer. `Link::why` says more.
@@ -358,7 +361,10 @@ impl Link {
         if was == State::Out {
             return;
         }
-        if was == State::Open {
+        if was == State::Open && code == closed::RECONNECT {
+            self.state.set(State::Rejoining);
+            self.after_a_while(Self::connect);
+        } else if matches!(was, State::Open | State::Rejoining) {
             self.state.set(State::Lost);
             self.after_a_while(Self::connect);
         } else {

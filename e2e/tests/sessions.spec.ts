@@ -134,8 +134,17 @@ test("files are imported and changed inside the session", async ({ page, address
   await showTab(page, "Game");
   await expect(page.getByText("They keep their seats and names")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Night 1" })).toBeVisible();
+  // Everyone connects again for the new files, without being told the line broke.
+  await page.evaluate(() => {
+    const seen = window as unknown as { lost: boolean };
+    seen.lost = false;
+    new MutationObserver(() => {
+      seen.lost ||= document.body.textContent?.includes("Connection lost") ?? false;
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
   await page.getByRole("button", { name: "End this game and use these" }).click();
   await expect(page.getByRole("heading", { name: "Between games" })).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { lost: boolean }).lost)).toBe(false);
   await expect(seat(page, "Cy")).toHaveAttribute("aria-label", "Cy, no character");
   expect(page.url()).toContain(`/sessions/${code}`);
 });
