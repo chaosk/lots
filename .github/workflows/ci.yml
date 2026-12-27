@@ -90,7 +90,7 @@ jobs:
           path: test-build.tar
           retention-days: 1
 
-  # A runner has four cores, shared by three workers (below), and the tests
+  # A runner has four cores, which Playwright gives two workers, so the tests
   # are split over several runners.
   browser:
     name: Browser tests (${{ matrix.shard }}/4)
@@ -158,14 +158,11 @@ jobs:
         # all together, the last runner had all of them and took twice as long
         # as the rest, so each runner takes a quarter of both kinds instead.
         # The second run goes on if the first fails, and keeps its own results.
-        #
-        # Three workers on four cores: a test's browsers, the three servers, the
-        # database and LiveKit share them. The voice tests keep their own two.
         run: |
           failed=0
-          npx playwright test --workers=3 --shard=${{ matrix.shard }}/4 --output=test-results/chromium \
+          npx playwright test --shard=${{ matrix.shard }}/4 --output=test-results/chromium \
             --project=desktop --project=phone || failed=1
-          npx playwright test --workers=3 --shard=${{ matrix.shard }}/4 --output=test-results/slower \
+          npx playwright test --shard=${{ matrix.shard }}/4 --output=test-results/slower \
             --project=firefox --project=voice || failed=1
           exit $failed
       - uses: actions/upload-artifact@v7
