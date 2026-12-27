@@ -90,8 +90,8 @@ jobs:
           path: test-build.tar
           retention-days: 1
 
-  # A runner of a private repository has two cores, which Playwright gives one
-  # worker, so the tests are split over several runners.
+  # A runner has four cores, which Playwright gives two workers, so the tests
+  # are split over several runners.
   browser:
     name: Browser tests (${{ matrix.shard }}/4)
     needs: [site]
@@ -152,9 +152,19 @@ jobs:
         timeout-minutes: 35
         # WebKit on Linux isn't Safari, and is too slow on a runner for the
         # tests' timing. It runs on a Mac, with scripts/check.
-        run: >-
-          npx playwright test --shard=${{ matrix.shard }}/4
-          --project=desktop --project=phone --project=voice --project=firefox
+        #
+        # A shard is a run of tests in a row, of the same count, and Firefox's
+        # and the voice tests take about twice as long as the others. Sharded
+        # all together, the last runner had all of them and took twice as long
+        # as the rest, so each runner takes a quarter of both kinds instead.
+        # The second run goes on if the first fails, and keeps its own results.
+        run: |
+          failed=0
+          npx playwright test --shard=${{ matrix.shard }}/4 --output=test-results/chromium \
+            --project=desktop --project=phone || failed=1
+          npx playwright test --shard=${{ matrix.shard }}/4 --output=test-results/slower \
+            --project=firefox --project=voice || failed=1
+          exit $failed
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
