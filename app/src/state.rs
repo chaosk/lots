@@ -15,6 +15,10 @@ pub struct PageState {
     /// reported in it. Only there when the server sends traces.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trace: Option<String>,
+    /// What a session's link shows in chat apps, which read the page signed
+    /// out. Only in the page's head, never in its state.
+    #[serde(skip)]
+    pub preview: Option<lots_types::sessions::LinkPreview>,
 }
 
 /// How people get in here.
@@ -102,6 +106,7 @@ mod tests {
             },
             name: "</script>".into(),
             trace: None,
+            preview: None,
         };
         let (mut parts, ()) = axum::http::Request::new(()).into_parts();
         parts.extensions.insert(state.clone());

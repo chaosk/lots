@@ -39,7 +39,7 @@ test("people come in by link or code, and sit down", async ({ page, address, gue
   await expect(seat(cy, "Seat 1")).toHaveAttribute("aria-label", /empty/);
 });
 
-test("someone new gets to the session after signing up, and learns nothing before", async ({
+test("someone new gets to the session after signing up, and learns only the link's preview before", async ({
   page,
   address,
   browser,
@@ -50,7 +50,10 @@ test("someone new gets to the session after signing up, and learns nothing befor
   const them = await context.newPage();
   await them.goto(`/sessions/${code}`);
   await expect(them.getByRole("heading", { name: "Sign in or sign up" })).toBeVisible();
-  expect(await them.content()).not.toContain("Gull Rock");
+  // Only what chat apps show for the link (FR-069): no names and no board.
+  const before = await them.content();
+  for (const name of EIGHT) expect(before).not.toMatch(new RegExp(`\\b${name}\\b`));
+  await expect(them.locator("[data-seat]")).toHaveCount(0);
   await them.getByLabel("Email address").fill(`new-${address}`);
   await them.getByRole("button", { name: "Email me a link" }).click();
   await expect(them.getByRole("heading", { name: "Check your email" })).toBeVisible();
