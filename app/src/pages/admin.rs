@@ -9,7 +9,7 @@ use lots_types::{
     ErrorCode, MEMBERS_PER_PAGE, Member, MemberDetails, Members, MethodKind, Overview, UpdateMember,
 };
 
-use super::{ForMembers, Task, Trouble, typed};
+use super::{ForMembers, Loading, Task, Trouble, typed};
 use crate::{Person, api};
 
 const MEMBERS: &str = "/admin/members";
@@ -307,6 +307,9 @@ pub fn MembersPage() -> impl IntoView {
                 </tbody>
             </table>
         </div>
+        <Show when=move || found.with(Option::is_none)>
+            <Loading task what="Finding members…"/>
+        </Show>
         <div class="pager">
             <p role="status">{summary}</p>
             <nav aria-label="Pages">
@@ -559,6 +562,9 @@ pub fn MemberPage() -> impl IntoView {
         <Title text=crate::titled("Member · Admin")/>
         <p class="back"><a href=move || last_list.get()>"← Back to members"</a></p>
         <Trouble task=loading/>
+        <Show when=move || shown.with(Option::is_none)>
+            <Loading task=loading what="Loading the member…"/>
+        </Show>
         {move || shown.get().map(page)}
     }
 }
@@ -585,6 +591,9 @@ pub fn SettingsPage() -> impl IntoView {
         <div class="cards">
             <section class="card" aria-labelledby="sign-ups-title">
                 <h2 id="sign-ups-title">"New sign-ups"</h2>
+                <Show when=move || open.get().is_none()>
+                    <Loading task what="Loading the settings…"/>
+                </Show>
                 <p role="status">
                     {move || match open.get() {
                         None => "",

@@ -189,7 +189,7 @@ fn ByEmail(address: RwSignal<String>, sent_to: RwSignal<Option<String>>) -> impl
                 value=address.get_untracked()
                 node_ref=field
             />
-            <button type="submit" disabled=move || task.waits()>
+            <button type="submit" disabled=move || task.waits() aria-busy=move || task.busy.get().then_some("true")>
                 "Email me a link"
             </button>
             <Trouble task/>
@@ -236,7 +236,7 @@ fn AsGuest(
                 maxlength=PRONOUNS_MAX.to_string()
                 node_ref=pronouns
             />
-            <button type="submit" class:quiet=!only disabled=move || task.waits()>
+            <button type="submit" class:quiet=!only disabled=move || task.waits() aria-busy=move || task.busy.get().then_some("true")>
                 "Play as a guest"
             </button>
             <Trouble task/>

@@ -10,7 +10,7 @@ use lots_types::sessions::content::{
 };
 
 use super::library::{Kind, ProblemList};
-use super::{ForMembers, Task, Trouble};
+use super::{ForMembers, Loading, Task, Trouble};
 use crate::api;
 
 #[component]
@@ -58,6 +58,9 @@ fn File(kind: Kind) -> impl IntoView {
                 <a href=format!("/library#{}", kind.id())>"Back to the library"</a>
             </p>
             <Trouble task/>
+            <Show when=move || shown.with(Option::is_none)>
+                <Loading task what="Loading the file…"/>
+            </Show>
             {move || shown.get().map(|details| view! { <Details kind details/> })}
         </div>
     }

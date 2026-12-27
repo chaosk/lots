@@ -161,6 +161,24 @@ impl Task {
     }
 }
 
+/// Said while what `task` asked for is on its way, once that takes a moment,
+/// unless asking went wrong, which `Trouble` says instead.
+#[component]
+pub fn Loading(task: Task, what: &'static str) -> impl IntoView {
+    view! {
+        <Show when=move || task.trouble.with(Option::is_none)>
+            <p class="loading" role="status">
+                <span class="loading-dots" aria-hidden="true">
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                </span>
+                {what}
+            </p>
+        </Show>
+    }
+}
+
 /// What went wrong, read out as soon as it appears.
 #[component]
 pub fn Trouble(task: Task) -> impl IntoView {
