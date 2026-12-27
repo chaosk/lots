@@ -149,3 +149,28 @@ test("everything about voice passes accessibility checks", async ({ page, addres
   await page.setViewportSize({ width: 375, height: 740 });
   await expectAccessible(page);
 });
+
+test("whoever can't hear yet is marked so for the others, until they let the sound in", async ({ page, address, guest }) => {
+  const code = await sessionFor(page, address, EIGHT);
+  const [ann, ben] = await sitDown(page, code, guest, ["Ann", "Ben"], EIGHT);
+  // Ann's browser plays nothing until she lets it.
+  await ann.addInitScript(() => {
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      if ("allowed" in window) return play.call(this);
+      return Promise.reject(new DOMException("held back", "NotAllowedError"));
+    };
+  });
+  await Promise.all([page, ann, ben].map((one) => ready(one)));
+  await startDay(page);
+  for (const one of [ann, ben]) await turn(one, "Microphone", true);
+  await expect(ann.getByText("Your browser is holding back the sound.")).toBeVisible();
+  const mark = (one: typeof page) => seat(one, "Ann").getByRole("img", { name: /Can't hear anyone yet/ });
+  for (const one of [ann, ben, page]) await expect(mark(one)).toHaveCount(1);
+  await expect(seat(ben, "Ben").getByRole("img", { name: /Can't hear/ })).toHaveCount(0);
+
+  await ann.evaluate(() => Object.assign(window, { allowed: true }));
+  await ann.getByRole("button", { name: "Hear the others" }).click();
+  await expect(ann.getByText("Your browser is holding back the sound.")).toHaveCount(0);
+  for (const one of [ann, ben, page]) await expect(mark(one)).toHaveCount(0);
+});

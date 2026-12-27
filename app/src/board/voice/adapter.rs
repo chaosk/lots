@@ -102,6 +102,9 @@ pub struct Status {
     pub camera: bool,
     /// They hear nobody.
     pub deaf: bool,
+    /// Their browser holds back the sound, so they hear nobody yet.
+    #[serde(default)]
+    pub held: bool,
     /// They chose to be muted.
     pub muted: bool,
     /// Their line is bad.
