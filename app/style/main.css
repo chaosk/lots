@@ -252,6 +252,9 @@ main:has(> .home) { padding-top: 0; }
 .home .create input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
 .home .create button { min-height: 3.5rem; padding-inline: 1.5rem; border-radius: 0.8rem; font-size: 1.05rem; transition: filter 0.15s, transform 0.15s; }
 .home .create button:not(:disabled):hover { filter: brightness(1.08); transform: translateY(-1px); }
+.home .create .in-person { min-height: 0; text-transform: none; letter-spacing: normal; font-size: 0.95rem; color: inherit; }
+.home .create .in-person input { width: 1.15rem; height: 1.15rem; min-height: 0; padding: 0; margin: 0; accent-color: var(--accent); }
+.home .door #in-person-help { margin-top: 0.4rem; }
 @container (max-width: 24rem) { .home .create { grid-template-columns: minmax(0, 1fr); } }
 /* Sessions, each on a card of its own. */
 .home .sessions { margin-top: clamp(2rem, 5vh, 3rem); }

@@ -236,6 +236,14 @@ impl Desk {
         matches!(self.kind(), Kind::Storyteller | Kind::Watcher)
     }
 
+    /// A game at a table, which only its storyteller uses: nobody joins, talks or
+    /// votes through the board.
+    pub fn in_person(self) -> bool {
+        self.link
+            .seen
+            .with(|seen| seen.as_ref().is_some_and(|seen| seen.board.in_person))
+    }
+
     pub fn plays(self) -> bool {
         self.kind() == Kind::Player
     }
@@ -329,7 +337,10 @@ impl Desk {
 
     /// Whose nomination the next token selected is for, if any.
     pub fn nominates(self) -> Option<Uuid> {
-        let who = self.chosen.get().filter(|_| self.runs())?;
+        let who = self
+            .chosen
+            .get()
+            .filter(|_| self.runs() && !self.in_person())?;
         let board = self.board();
         let possible =
             matches!(board.phase, Phase::Day { .. }) && !voting(&board) && !self.arranges();

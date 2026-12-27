@@ -219,8 +219,10 @@ pub async fn sessions() -> Answer<Vec<SessionSummary>> {
     send_empty("GET", "/api/sessions").await
 }
 
-pub async fn create_session(code: String) -> Answer<SessionSummary> {
-    send("POST", "/api/sessions", Some(&NewSession { code })).await
+/// `in_person` for a game at a table, which only its storyteller uses.
+pub async fn create_session(code: String, in_person: bool) -> Answer<SessionSummary> {
+    let new = NewSession { code, in_person };
+    send("POST", "/api/sessions", Some(&new)).await
 }
 
 pub async fn delete_session(id: Uuid) -> Answer<()> {
@@ -237,7 +239,11 @@ pub async fn enter_session(code: &str) -> Answer<Entered> {
 /// Gives a session another code.
 #[cfg(feature = "hydrate")]
 pub async fn change_code(id: Uuid, code: String) -> Answer<()> {
-    send("PATCH", &session(id, ""), Some(&NewSession { code })).await
+    let new = NewSession {
+        code,
+        in_person: false,
+    };
+    send("PATCH", &session(id, ""), Some(&new)).await
 }
 
 /// How this person likes the votes they run.

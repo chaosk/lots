@@ -393,7 +393,10 @@ fn Bar(children: Children) -> impl IntoView {
                             .map(|key| view! { <kbd aria-hidden="true">{key}</kbd> })
                     }}
                 </button>
-                {move || (desk.plays() || desk.runs()).then(|| view! { <day::AskToSpeak/> })}
+                {move || {
+                    let asks = (desk.plays() || desk.runs()) && !desk.in_person();
+                    asks.then(|| view! { <day::AskToSpeak/> })
+                }}
                 <voice::Controls/>
                 <SessionButton/>
                 <button
@@ -517,7 +520,8 @@ fn PhaseBar() -> impl IntoView {
                 }}
             </button>
         </Show>
-        <Show when=move || phase.get() != Phase::Setup>{votes()}</Show>
+        // At a table, votes aren't kept.
+        <Show when=move || phase.get() != Phase::Setup && !desk.in_person()>{votes()}</Show>
     }
     .into_any()
 }

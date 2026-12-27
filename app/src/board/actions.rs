@@ -24,8 +24,12 @@ pub fn Abilities(
     #[prop(into)] character: Signal<Option<String>>,
     #[prop(optional, into)] done: Option<Callback<()>>,
 ) -> impl IntoView {
+    let desk: Desk = expect_context();
     view! {
-        <StartPointingFor character done=done.unwrap_or(Callback::new(|()| ()))/>
+        // At a table, nobody points through the board.
+        <Show when=move || !desk.in_person()>
+            <StartPointingFor character done=done.unwrap_or(Callback::new(|()| ()))/>
+        </Show>
         <GiveFinalVotesBack character done=done.unwrap_or(Callback::new(|()| ()))/>
     }
 }

@@ -112,6 +112,7 @@ diesel::table! {
         storyteller_gone_since -> Nullable<Timestamptz>,
         held_until -> Nullable<Timestamptz>,
         votes -> Text,
+        in_person -> Bool,
     }
 }
 

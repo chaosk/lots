@@ -53,6 +53,13 @@ pub fn About() -> impl IntoView {
         <Ask open=desk.about close=move |()| close() label="This session" plain=true>
             <div class="about">
                 <h2>"This session"</h2>
+                <Show when=move || desk.in_person()>
+                    <p class="note">
+                        "In person: the game is at the table, and only you use this session. \
+                         It is kept until you delete it."
+                    </p>
+                </Show>
+                <Show when=move || !desk.in_person()>
                 <div class="code">
                     <span>"Code"</span>
                     <Code/>
@@ -77,6 +84,7 @@ pub fn About() -> impl IntoView {
                             }
                         })}
                 </div>
+                </Show>
                 <Show when=move || changing.get()>
                     <ChangeCode
                         done=move || {
@@ -86,10 +94,14 @@ pub fn About() -> impl IntoView {
                     />
                 </Show>
                 <p class="note" role="status">{move || said.get()}</p>
-                {if desk.runs() {
-                    view! { <Managing/> }.into_any()
-                } else {
-                    view! { <Everyone/> }.into_any()
+                {move || {
+                    if desk.in_person() {
+                        ().into_any()
+                    } else if desk.runs() {
+                        view! { <Managing/> }.into_any()
+                    } else {
+                        view! { <Everyone/> }.into_any()
+                    }
                 }}
                 <Leaving/>
             </div>
