@@ -89,6 +89,8 @@ impl Settings {
 struct Seen {
     /// From sending a move or a chat message to its answer.
     answers: Vec<Duration>,
+    /// The same, for raised hands alone.
+    hands: Vec<Duration>,
     /// From the server showing a change to a spectator reading it, in ms.
     lags: Vec<i64>,
     /// Why moves were refused, and how often.
@@ -241,7 +243,10 @@ async fn play(mut live: Live, mut delays: Delays, pace: u64, seen: Shared) {
                 sign: Default::default(),
             };
             let text = serde_json::to_string(&asking(command)).unwrap();
-            answered(&mut live, text, &seen).await;
+            let sent = Instant::now();
+            if answered(&mut live, text, &seen).await.is_some() {
+                note(&seen, |seen| seen.hands.push(sent.elapsed()));
+            }
         } else if let Some(day) = day.filter(|day| !spoke.contains(day)) {
             spoke.insert(day);
             delays.wait(pace).await;
@@ -690,6 +695,8 @@ async fn many_games_at_once() {
         count as f64 / seconds
     );
     spread("answer to a move", answers.collect(), "ms");
+    let hands = seen.hands.iter().map(|took| took.as_secs_f64() * 1000.0);
+    spread("answer to a raised hand", hands.collect(), "ms");
     spread(
         "change reaching a spectator",
         seen.lags.iter().map(|lag| *lag as f64).collect(),

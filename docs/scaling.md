@@ -110,7 +110,17 @@ With the server on its own, 4 threads:
 
 ## Doing more on one server
 
-Nothing has to change for the target. Tried, and measured to make no difference here:
+Nothing has to change for the target. Done anyway, since it makes answers quicker at any load:
+
+- **Votes are written apart from the rest of a session** (format 6). Raised hands and steps of the
+  pointer are most saves, and they change only the votes, so those saves write a few hundred bytes
+  in one statement instead of the whole session in a transaction. At 10 games, alternating three
+  runs each: a raised hand was answered in 5.5–8.5 ms at the median instead of 7.4–10.7 ms, saves
+  took 3–7 ms instead of 5–9 ms on average, and they wrote 6.4 KB instead of 15.9 KB on average. At
+  200 games with the server on its own, a trial of the same idea brought the median answer from
+  176–207 ms to 67–117 ms, and p99 from 1.8–2.1 s to 1.5 s.
+
+Tried, and measured to make no difference here:
 
 - Saving with one `UPDATE` instead of a transaction when only the session's row changes, which
   saves two round trips: saves took as long, since the round trips are a small part of them.
@@ -119,8 +129,8 @@ Nothing has to change for the target. Tried, and measured to make no difference 
 
 What may help, to be measured on a Linux machine with its own Postgres before it is done:
 
-1. Writing less with each save: only what changed, or the session kept small enough to stay in
-   its row. That is the most work, and the most likely to matter.
+1. Writing even less with each save: the rest of the session only where it changed, or kept small
+   enough to stay in its row. Votes are apart already (above).
 2. A Postgres of its own, with fast disks. Raise `LOTS_DATABASE_CONNECTIONS` only as far as it
    keeps up; past that, saves only get slower.
 3. Fewer database looks while nothing happens. Each running session looks every 3 seconds
