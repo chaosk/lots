@@ -9,6 +9,7 @@ use lots_types::sessions::closed;
 use lots_types::sessions::session::ALONE_MS;
 use uuid::Uuid;
 
+use super::notices::Nudge;
 use super::store;
 use crate::error::Result;
 use crate::schema::sessions;
@@ -72,7 +73,7 @@ pub async fn remove_abandoned(web: &Web) -> Result<()> {
             .get_results(&mut conn)
             .await?;
     for session in &gone {
-        web.sessions.stop(*session, closed::STORYTELLER_GONE);
+        super::notices::nudge(web, *session, Nudge::Stop(closed::STORYTELLER_GONE)).await;
     }
     if !gone.is_empty() {
         store::drop_unused_texts(&mut conn).await?;
