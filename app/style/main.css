@@ -1191,6 +1191,18 @@ dialog:has(.wake.mine .copied) { width: min(60rem, 100vw - 1.5rem); }
 .reverse .final.gone { z-index: 2; }
 @keyframes pop { from { transform: scale(0.4); opacity: 0; } }
 @keyframes appear { from { opacity: 0; } }
+/* Only once a wait is long enough to notice, so a quick answer doesn't flash it. */
+.loading { display: flex; align-items: center; gap: 0.65rem; margin: 0.75rem 0; color: var(--soft); animation: appear 0.3s 0.35s both; }
+.loading-dots { display: inline-flex; gap: 0.3rem; }
+.loading-dots span { width: 0.45rem; height: 0.45rem; border-radius: 50%; background: currentColor; opacity: 0.35; animation: loading-dot 1.2s ease-in-out infinite; }
+.loading-dots span:nth-child(2) { animation-delay: 0.2s; }
+.loading-dots span:nth-child(3) { animation-delay: 0.4s; }
+@keyframes loading-dot { 0%, 60%, 100% { opacity: 0.35; scale: 1; } 30% { opacity: 1; scale: 1.25; } }
+@media (prefers-reduced-motion: reduce) { .loading-dots span { animation: none; opacity: 0.7; } }
+/* A button whose request is on its way says so beside its words. */
+button[aria-busy="true"]::after { content: ""; display: inline-block; width: 0.8em; height: 0.8em; margin-left: 0.5em; vertical-align: -0.1em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: turning 0.8s linear infinite; }
+@keyframes turning { to { rotate: 1turn; } }
+@media (prefers-reduced-motion: reduce) { button[aria-busy="true"]::after { animation-duration: 2.4s; } }
 /* The cloth over the dead. Storytellers see through one that nobody else knows of. */
 .shroud { position: absolute; z-index: 1; top: -4%; left: 34%; width: 32%; opacity: 0; transform: translateY(-14%) scaleY(0.7); transform-origin: 50% 0; transition: opacity 0.2s, transform 0.25s; pointer-events: none; }
 .shroud .cloth { display: block; width: 100%; height: calc(var(--token) * 0.58); filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.35)); }

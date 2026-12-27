@@ -9,7 +9,7 @@ use lots_types::sessions::content::Problem;
 use lots_types::sessions::{Imported, LibraryEntry};
 use uuid::Uuid;
 
-use super::{ForMembers, Task, Trouble};
+use super::{ForMembers, Loading, Task, Trouble};
 use crate::{Person, api};
 
 /// How many files one page of a list shows.
@@ -172,6 +172,9 @@ fn Library() -> impl IntoView {
                         aria-label=move || chosen.get().plural()
                     >
                         <Trouble task/>
+                        <Show when=move || entries(chosen.get()).with(Option::is_none)>
+                            <Loading task what="Loading your library…"/>
+                        </Show>
                         {move || {
                             let kind = chosen.get();
                             let to_packs = Callback::new(move |()| choose(Kind::Pack));
@@ -347,7 +350,7 @@ fn Shelf(
                             <button
                                 type="button"
                                 class="quiet"
-                                disabled=move || example.waits()
+                                disabled=move || example.waits() aria-busy=move || example.busy.get().then_some("true")
                                 on:click=add_example
                             >
                                 "Add the example"
@@ -527,7 +530,7 @@ fn Book(
                             let now = if public() { "private" } else { "public" };
                             format!("Make {} {now}", name())
                         }
-                        disabled=move || task.waits()
+                        disabled=move || task.waits() aria-busy=move || task.busy.get().then_some("true")
                         on:click=publish
                     >
                         {move || if public() { "Make private" } else { "Make public" }}
@@ -586,7 +589,7 @@ fn Book(
                             type="button"
                             class="danger solid"
                             aria-label=move || format!("Delete {} for good", name())
-                            disabled=move || task.waits()
+                            disabled=move || task.waits() aria-busy=move || task.busy.get().then_some("true")
                             on:click=remove
                         >
                             "Delete"
@@ -763,7 +766,7 @@ pub fn Import(
                 <input
                     type="file"
                     accept=".json,application/json"
-                    disabled=move || task.waits()
+                    disabled=move || task.waits() aria-busy=move || task.busy.get().then_some("true")
                     on:change=picked
                 />
             </label>
@@ -783,7 +786,7 @@ pub fn Import(
                                     autocomplete="off"
                                 />
                             </label>
-                            <button type="submit" disabled=move || task.waits()>
+                            <button type="submit" disabled=move || task.waits() aria-busy=move || task.busy.get().then_some("true")>
                                 {link_button}
                             </button>
                         </form>
@@ -807,7 +810,7 @@ pub fn Import(
                         spellcheck="false"
                         aria-label=paste_label
                     ></textarea>
-                    <button type="submit" disabled=move || task.waits()>
+                    <button type="submit" disabled=move || task.waits() aria-busy=move || task.busy.get().then_some("true")>
                         {paste_button}
                     </button>
                 </form>

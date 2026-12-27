@@ -40,7 +40,7 @@ pub fn Welcome() -> impl IntoView {
                     maxlength=DISPLAY_NAME_MAX.to_string()
                     node_ref=field
                 />
-                <button type="submit" disabled=move || task.waits()>
+                <button type="submit" disabled=move || task.waits() aria-busy=move || task.busy.get().then_some("true")>
                     "Continue"
                 </button>
                 <Trouble task/>

@@ -9,7 +9,7 @@ use lots_types::{
     clean_display_name, clean_pronouns,
 };
 
-use super::{ForMembers, ReturnTrouble, Task, Trouble, typed};
+use super::{ForMembers, Loading, ReturnTrouble, Task, Trouble, typed};
 use crate::{Person, WaysIn, api};
 
 /// A part of the account page, each on a tab as in a game's settings.
@@ -357,6 +357,10 @@ fn InGame() -> impl IntoView {
     let each = move || format!("{} s for each player", f64::from(speed()) / 1000.0);
     view! {
         <p class="note">"The same as in a game's settings, kept with your account."</p>
+        // Its switches wait until what the account keeps is here.
+        <Show when=move || chosen.with(Option::is_none) || pace.with(Option::is_none)>
+            <Loading task=voting what="Loading your settings…"/>
+        </Show>
         <h3 class="heading">"Votes that you run"</h3>
         <div class="group">
             <label class="setting speed">
@@ -640,7 +644,7 @@ fn Devices() -> impl IntoView {
         <Show
             when=move || list.with(Option::is_some)
             fallback=move || {
-                view! { <p>{move || task.trouble.with(Option::is_none).then_some("Loading…")}</p> }
+                view! { <Loading task what="Loading your devices…"/> }
             }
         >
             <div class="profile">

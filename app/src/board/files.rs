@@ -13,7 +13,7 @@ use wasm_bindgen::JsCast;
 use super::desk::Desk;
 use crate::api;
 use crate::pages::library::{Import, Kind, Pick, ProblemList};
-use crate::pages::{Task, Trouble};
+use crate::pages::{Loading, Task, Trouble};
 
 fn in_a_field(event: &ClipboardEvent) -> bool {
     let target = event.target();
@@ -225,7 +225,7 @@ pub fn FilesPanel() -> impl IntoView {
             </Show>
             <Show when=move || files().is_some() && asking.get().is_none()>
                 <div class="actions">
-                    <button type="button" disabled=move || choosing.waits() on:click=use_these>
+                    <button type="button" disabled=move || choosing.waits() aria-busy=move || choosing.busy.get().then_some("true") on:click=use_these>
                         {move || {
                             if begun.get() {
                                 "End this game and use these"
@@ -252,6 +252,8 @@ pub fn FilesPanel() -> impl IntoView {
                                     <button
                                         type="button"
                                         class="danger"
+                                        disabled=move || choosing.waits()
+                                        aria-busy=move || choosing.busy.get().then_some("true")
                                         on:click=move |_| choose(files, true)
                                     >
                                         "Clear the game"
@@ -270,6 +272,9 @@ pub fn FilesPanel() -> impl IntoView {
             }}
             <Trouble task=choosing/>
             <ProblemList problems=Signal::derive(problems)/>
+            <Show when=move || !loaded()>
+                <Loading task=lists what="Loading your library…"/>
+            </Show>
             <Show when=loaded>
                 // It stays as it is after an import, whose outcome is inside.
                 <details open=untrack(files).is_none()>
@@ -284,6 +289,7 @@ pub fn FilesPanel() -> impl IntoView {
                         type="button"
                         class="quiet"
                         disabled=move || example.waits() || choosing.waits()
+                        aria-busy=move || (example.busy.get() || choosing.busy.get()).then_some("true")
                         on:click=use_example
                     >
                         "Use the example"

@@ -96,7 +96,7 @@ fn UseLink(
                         address.get().map(|address| view! { <p>{names} " " <strong>{address}</strong> "."</p> })
                     }}
                     {children.as_ref().map(|children| view! { <p>{children()}</p> })}
-                    <button disabled=move || task.waits() on:click=confirm>
+                    <button disabled=move || task.waits() aria-busy=move || task.busy.get().then_some("true") on:click=confirm>
                         {button}
                     </button>
                     <Trouble task/>

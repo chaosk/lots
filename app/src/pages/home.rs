@@ -7,7 +7,7 @@ use lots_types::sessions::game::Phase;
 use lots_types::sessions::part::Part;
 use lots_types::sessions::{SessionSummary, clean_session_code};
 
-use super::{ForMembers, Task, Trouble, typed};
+use super::{ForMembers, Loading, Task, Trouble, typed};
 use crate::{Person, api};
 
 /// The front page: signing in, choosing a name, or home.
@@ -48,6 +48,9 @@ fn Home() -> impl IntoView {
                 <h2>"Your sessions"</h2>
                 <Show when=none>
                     <p class="empty">"You have no sessions at the moment."</p>
+                </Show>
+                <Show when=move || sessions.with(Option::is_none)>
+                    <Loading task what="Loading your sessions…"/>
                 </Show>
                 <ul class="tickets">
                     <For
@@ -135,7 +138,7 @@ fn CreateSession() -> impl IntoView {
                     required
                     aria-describedby="code-help"
                 />
-                <button type="submit" disabled=move || task.waits()>"Create session"</button>
+                <button type="submit" disabled=move || task.waits() aria-busy=move || task.busy.get().then_some("true")>"Create session"</button>
             </form>
             <Trouble task/>
             <p class="note" id="code-help">
@@ -173,7 +176,7 @@ fn EnterSession() -> impl IntoView {
                     spellcheck="false"
                     required
                 />
-                <button type="submit" disabled=move || task.waits()>"Enter"</button>
+                <button type="submit" disabled=move || task.waits() aria-busy=move || task.busy.get().then_some("true")>"Enter"</button>
             </form>
             <Trouble task/>
         </section>
@@ -259,7 +262,7 @@ fn SessionRow(session: SessionSummary, refresh: RwSignal<u32>) -> impl IntoView 
                     <button
                         type="button"
                         class="danger"
-                        disabled=move || task.waits()
+                        disabled=move || task.waits() aria-busy=move || task.busy.get().then_some("true")
                         on:click=remove
                     >
                         "Delete for good"
@@ -328,7 +331,7 @@ pub fn Corner() -> impl IntoView {
                     when=guest
                     fallback=move || {
                         view! {
-                            <button class="quiet" disabled=move || task.waits() on:click=sign_out>
+                            <button class="quiet" disabled=move || task.waits() aria-busy=move || task.busy.get().then_some("true") on:click=sign_out>
                                 "Sign out"
                             </button>
                         }
