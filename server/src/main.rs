@@ -1,3 +1,4 @@
+use axum::RequestExt;
 use axum::Router;
 use axum::extract::{Request, State};
 use axum::http::{HeaderValue, StatusCode, header};
@@ -7,8 +8,8 @@ use leptos::config::LeptosOptions;
 use leptos_axum::{
     LeptosRoutes, generate_route_list, site_pkg_dir_service, site_pkg_dir_service_route_path,
 };
-use lots::accounts;
 use lots::serve::Web;
+use lots::{accounts, sessions};
 use lots_app::{App, PageState, VoiceAddress, WaysIn, shell};
 
 #[tokio::main]
@@ -67,6 +68,18 @@ async fn know_the_visitor(State(web): State<Web>, mut request: Request, next: Ne
         Ok(me) => Ok((me, false)),
         Err(error) => Err(error),
     };
+    // Chat apps read a session's page signed out, when its link is posted.
+    let preview = match (&known, path.strip_prefix("/sessions/")) {
+        (Ok((None, _)), Some(code)) if !code.contains('/') => {
+            let code = code.to_owned();
+            let caller = request
+                .extract_parts_with_state::<accounts::limits::Caller, _>(&web)
+                .await
+                .unwrap_or_else(|never| match never {});
+            sessions::preview(&web, &caller, &code).await.ok().flatten()
+        }
+        _ => None,
+    };
     match known {
         Ok((me, sign_ups_paused)) => {
             request.extensions_mut().insert(PageState {
@@ -79,6 +92,7 @@ async fn know_the_visitor(State(web): State<Web>, mut request: Request, next: Ne
                 },
                 name: web.config.name.clone(),
                 trace: lots::observe::traceparent(),
+                preview,
             });
             let voice = web.voice.as_ref().map(|voice| voice.url());
             request.extensions_mut().insert(VoiceAddress(voice));

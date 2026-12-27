@@ -25,6 +25,7 @@ mod library;
 mod links;
 mod live;
 mod notices;
+mod preview;
 mod settings;
 mod socket;
 mod store;
@@ -39,6 +40,7 @@ use crate::serve::Web;
 use crate::store::Connection;
 
 pub use live::Sessions;
+pub use preview::preview;
 
 /// Sessions go when their storyteller does, so nobody needs many at once.
 const MOST_SESSIONS: i64 = 3;

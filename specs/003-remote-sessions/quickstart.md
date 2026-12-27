@@ -6,7 +6,7 @@ Set up LOTS as in the
 Use separate browser profiles: a storyteller (S), players (P1 to P5) and a spectator (W). P5 starts
 without an account. Use the files in `content/example/`.
 
-1. **Share the session's address.** P5 opens it signed out, learns nothing about the game, signs up
+1. **Share the session's address.** P5 opens it signed out, learns only what the link's preview says (FR-069), signs up
    by email and arrives in the session.
 2. **Sit down.** P1 to P5 take seats. P1 and W choose the same empty seat at once: one gets it.
 3. **Assign characters.** Each player at once sees only their own.

@@ -115,6 +115,13 @@ pub struct SessionSummary {
     pub deleted_at: Option<String>,
 }
 
+/// What a link to a session shows where it is posted, for anyone.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LinkPreview {
+    pub title: String,
+    pub description: String,
+}
+
 /// The session that a code opens.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entered {

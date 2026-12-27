@@ -27,6 +27,7 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
                 <meta charset="utf-8"/>
                 <meta name="viewport" content="width=device-width, initial-scale=1"/>
                 {state::read().trace.map(|trace| view! { <meta name="traceparent" content=trace/> })}
+                {state::read().preview.map(preview_tags)}
                 <script id=state::ELEMENT type="application/json" inner_html=state::written()></script>
                 <AutoReload options=options.clone()/>
                 <HashedStylesheet options=options.clone() id="lots"/>
@@ -38,6 +39,25 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
             </body>
         </html>
     }
+}
+
+/// What chat apps show for a session's link. Their `property` isn't an
+/// attribute that `view!` knows.
+fn preview_tags(preview: lots_types::sessions::LinkPreview) -> impl IntoView {
+    use leptos::attr::custom::custom_attribute;
+    use leptos::html::meta;
+    let open = |property: &'static str, content: String| {
+        meta()
+            .add_any_attr(custom_attribute("property", property))
+            .content(content)
+    };
+    (
+        open("og:site_name", site_name().to_owned()),
+        open("og:title", preview.title),
+        open("og:description", preview.description),
+        open("og:type", "website".to_owned()),
+        meta().name("theme-color").content("#5eead4"),
+    )
 }
 
 /// What this site calls itself, the same for every page and person.
