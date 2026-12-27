@@ -5,7 +5,11 @@ mod support;
 use diesel::QueryableByName;
 use diesel::sql_types::Text;
 use diesel_async::RunQueryDsl;
-use support::TestApp;
+use lots_types::sessions::command::Command;
+use lots_types::sessions::view::View;
+use support::live::Live;
+use support::{Browser, TestApp};
+use uuid::Uuid;
 
 #[derive(QueryableByName)]
 struct Column {
@@ -65,6 +69,7 @@ async fn sessions_from_before_there_were_people_still_open() {
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     let mut db = app.db().await;
     for step in [
+        include_str!("../migrations/20270101090000_votes/down.sql"),
         include_str!("../migrations/20261231090000_character_types/down.sql"),
         include_str!("../migrations/20261227090000_night_messages/down.sql"),
         include_str!("../migrations/20261222090000_texts/down.sql"),
@@ -75,6 +80,7 @@ async fn sessions_from_before_there_were_people_still_open() {
         include_str!("../migrations/20261222090000_texts/up.sql"),
         include_str!("../migrations/20261227090000_night_messages/up.sql"),
         include_str!("../migrations/20261231090000_character_types/up.sql"),
+        include_str!("../migrations/20270101090000_votes/up.sql"),
     ] {
         db.batch_execute(step).await.unwrap();
     }
@@ -87,7 +93,6 @@ async fn sessions_from_before_there_were_people_still_open() {
 #[tokio::test(flavor = "multi_thread")]
 async fn night_messages_from_before_they_were_apart_still_open() {
     use diesel_async::SimpleAsyncConnection;
-    use lots_types::sessions::command::Command;
     use lots_types::sessions::messages::Block;
     let app = TestApp::start().await;
     let ada = app.signed_in("Ada").await;
@@ -124,6 +129,7 @@ async fn night_messages_from_before_they_were_apart_still_open() {
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     let mut db = app.db().await;
     for step in [
+        include_str!("../migrations/20270101090000_votes/down.sql"),
         include_str!("../migrations/20261231090000_character_types/down.sql"),
         include_str!("../migrations/20261227090000_night_messages/down.sql"),
     ] {
@@ -139,6 +145,7 @@ async fn night_messages_from_before_they_were_apart_still_open() {
     for step in [
         include_str!("../migrations/20261227090000_night_messages/up.sql"),
         include_str!("../migrations/20261231090000_character_types/up.sql"),
+        include_str!("../migrations/20270101090000_votes/up.sql"),
     ] {
         db.batch_execute(step).await.unwrap();
     }
@@ -161,22 +168,24 @@ async fn packs_and_sessions_from_before_character_types_still_open() {
     let mut db = app.db().await;
     let saved = "SELECT string_agg(format_version || ' ' || body, ' ') AS described
         FROM sessions JOIN content ON hash = pack_hash";
-    db.batch_execute(include_str!(
-        "../migrations/20261231090000_character_types/down.sql"
-    ))
-    .await
-    .unwrap();
+    for step in [
+        include_str!("../migrations/20270101090000_votes/down.sql"),
+        include_str!("../migrations/20261231090000_character_types/down.sql"),
+    ] {
+        db.batch_execute(step).await.unwrap();
+    }
     let found: Column = diesel::sql_query(saved).get_result(&mut db).await.unwrap();
     assert!(found.described.starts_with("4 "), "{}", found.described);
     assert!(found.described.contains(r#""teams": ["#));
     assert!(!found.described.contains("characterType"));
-    db.batch_execute(include_str!(
-        "../migrations/20261231090000_character_types/up.sql"
-    ))
-    .await
-    .unwrap();
+    for step in [
+        include_str!("../migrations/20261231090000_character_types/up.sql"),
+        include_str!("../migrations/20270101090000_votes/up.sql"),
+    ] {
+        db.batch_execute(step).await.unwrap();
+    }
     let found: Column = diesel::sql_query(saved).get_result(&mut db).await.unwrap();
-    assert!(found.described.starts_with("5 "), "{}", found.described);
+    assert!(found.described.starts_with("6 "), "{}", found.described);
     assert!(
         !found.described.contains(r#""team""#),
         "{}",
@@ -206,7 +215,6 @@ async fn packs_and_sessions_from_before_character_types_still_open() {
 #[tokio::test(flavor = "multi_thread")]
 async fn what_an_older_lots_wrote_after_the_migrations_still_opens() {
     use diesel_async::SimpleAsyncConnection;
-    use lots_types::sessions::command::Command;
     use lots_types::sessions::messages::Block;
     let app = TestApp::start().await;
     let ada = app.signed_in("Ada").await;
@@ -260,10 +268,155 @@ async fn what_an_older_lots_wrote_after_the_migrations_still_opens() {
     .get_result(&mut db)
     .await
     .unwrap();
-    assert!(found.described.starts_with("5 ["), "{}", found.described);
+    assert!(found.described.starts_with("6 ["), "{}", found.described);
     assert!(found.described.contains("Kept apart"));
     let board = ada.open(&session).await;
     assert_eq!(board.board.messages, before.messages);
+}
+
+/// A session with a nomination, and a hand raised for it.
+struct Raised {
+    session: String,
+    ada: Browser,
+    bo: Browser,
+    board: Live,
+    there: Live,
+    /// Whose hand it is.
+    one: Uuid,
+}
+
+async fn hand_raised(app: &TestApp) -> Raised {
+    let (ada, bo) = (app.signed_in("Ada").await, app.signed_in("Bo").await);
+    let session = ada.start_session().await;
+    let mut board = ada.open(&session).await;
+    board.play_to_day().await;
+    let mut there = bo.open(&session).await;
+    there.sit("P1").await;
+    let [one, two] = [0, 1].map(|at| board.board.seats[at].id);
+    let nominate = Command::Nominate {
+        nominator: one,
+        nominee: two,
+    };
+    board.tell(nominate).await;
+    there.tell(raise(true)).await;
+    board
+        .sees(|view| matches!(view, View::Storyteller(board) if board.votes[0].voters == [one]))
+        .await;
+    Raised {
+        session,
+        ada,
+        bo,
+        board,
+        there,
+        one,
+    }
+}
+
+fn raise(raised: bool) -> Command {
+    Command::RaiseHand {
+        raised,
+        hands: None,
+        sign: Default::default(),
+    }
+}
+
+/// Without spaces, which Postgres adds where it writes JSON.
+async fn described(db: &mut lots::store::Connection, query: &str) -> String {
+    let found: Column = diesel::sql_query(query).get_result(db).await.unwrap();
+    found.described.replace(' ', "")
+}
+
+/// Before format 6, votes were in the rest of the state.
+#[tokio::test(flavor = "multi_thread")]
+async fn votes_from_before_they_were_apart_still_open() {
+    use diesel_async::SimpleAsyncConnection;
+    let app = TestApp::start().await;
+    let Raised {
+        session,
+        ada,
+        board,
+        there,
+        one,
+        ..
+    } = hand_raised(&app).await;
+    let before = board.board.votes.clone();
+    board.leave().await;
+    there.leave().await;
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    let mut db = app.db().await;
+    let votes = "SELECT format_version || ' ' || votes AS described FROM sessions";
+    let state = "SELECT format_version || ' ' || state AS described FROM sessions";
+    let voted = format!(r#""voters":["{one}"]"#);
+    assert!(described(&mut db, votes).await.contains(&voted));
+    let down = include_str!("../migrations/20270101090000_votes/down.sql");
+    db.batch_execute(down).await.unwrap();
+    let found = described(&mut db, state).await;
+    assert!(found.starts_with('5'), "{found}");
+    assert!(found.contains(&voted), "{found}");
+    let up = include_str!("../migrations/20270101090000_votes/up.sql");
+    db.batch_execute(up).await.unwrap();
+    let found = described(&mut db, votes).await;
+    assert!(found.starts_with('6'), "{found}");
+    assert!(found.contains(&voted), "{found}");
+    let found = described(&mut db, state).await;
+    assert!(found.contains(r#""nominations":[]"#), "{found}");
+    let board = ada.open(&session).await;
+    assert_eq!(board.board.votes, before);
+}
+
+/// A raised hand writes the votes alone. The rest of the session is written
+/// when it changes, and when an older LOTS wrote the votes in it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_raised_hand_writes_only_the_votes() {
+    use diesel_async::SimpleAsyncConnection;
+    let app = TestApp::start().await;
+    let Raised {
+        session,
+        ada,
+        bo,
+        mut board,
+        mut there,
+        one,
+    } = hand_raised(&app).await;
+    let mut db = app.db().await;
+    // Still the same state, but anything that writes it again loses the mark.
+    db.batch_execute("UPDATE sessions SET state = state || '\n'")
+        .await
+        .unwrap();
+    let state = "SELECT format_version || ' ' || state AS described FROM sessions";
+    let votes = "SELECT format_version || ' ' || votes AS described FROM sessions";
+    there.tell(raise(false)).await;
+    board
+        .sees(|view| matches!(view, View::Storyteller(board) if board.votes[0].voters.is_empty()))
+        .await;
+    assert!(described(&mut db, state).await.ends_with('\n'));
+    assert!(described(&mut db, votes).await.contains(r#""voters":[]"#));
+    board.tell(Command::StartTimer { seconds: 60 }).await;
+    assert!(!described(&mut db, state).await.ends_with('\n'));
+
+    // An older LOTS writes the votes in the state, and leaves the column as it was.
+    there.tell(raise(true)).await;
+    board
+        .sees(|view| matches!(view, View::Storyteller(board) if board.votes[0].voters == [one]))
+        .await;
+    board.leave().await;
+    there.leave().await;
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    let older = r#"UPDATE sessions SET format_version = 5,
+        state = jsonb_set(state::jsonb, '{game}', (state::jsonb -> 'game') || votes::jsonb)::text,
+        votes = '{"nominations":[],"hands":[]}'"#;
+    db.batch_execute(older).await.unwrap();
+    let mut board = ada.open(&session).await;
+    assert_eq!(board.board.votes[0].voters, [one]);
+    let mut there = bo.open(&session).await;
+    there.tell(raise(false)).await;
+    board
+        .sees(|view| matches!(view, View::Storyteller(board) if board.votes[0].voters.is_empty()))
+        .await;
+    let found = described(&mut db, state).await;
+    assert!(found.starts_with('6'), "{found}");
+    assert!(found.contains(r#""nominations":[]"#), "{found}");
+    assert!(described(&mut db, votes).await.contains(r#""voters":[]"#));
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -15,7 +15,7 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use super::chat;
-use super::formats::{self, FORMAT};
+use super::formats::{self, FORMAT, Votes};
 use crate::error::{Error, Result};
 use crate::schema::{
     accounts, content, last_choices, library, pictures, session_members, sessions,
@@ -203,6 +203,7 @@ pub async fn load(conn: &mut Connection, id: Uuid) -> Result<Option<Saved>> {
         i32,
         String,
         String,
+        String,
         Vec<Uuid>,
         Hash,
         Hash,
@@ -216,6 +217,7 @@ pub async fn load(conn: &mut Connection, id: Uuid) -> Result<Option<Saved>> {
             sessions::format_version,
             sessions::state,
             sessions::night_messages,
+            sessions::votes,
             sessions::recent_commands,
             sessions::pack_hash,
             sessions::script_hash,
@@ -224,12 +226,13 @@ pub async fn load(conn: &mut Connection, id: Uuid) -> Result<Option<Saved>> {
         .first(conn)
         .await
         .optional()?;
-    let Some((code, version, format, state, messages, recent, pack, script, gone_since)) = row
+    let Some((code, version, format, state, messages, votes, recent, pack, script, gone_since)) =
+        row
     else {
         return Ok(None);
     };
     let unreadable = |why: String| Error::Internal(format!("session {id} can't be read: {why}"));
-    let session = formats::read(format, &state, &messages).map_err(unreadable)?;
+    let session = formats::read(format, &state, &messages, &votes).map_err(unreadable)?;
     let (content, content_name) = match pack.zip(script) {
         None => (Arc::new(Content::none()), content_name(None)),
         Some((pack, script)) => {
@@ -251,12 +254,31 @@ pub async fn load(conn: &mut Connection, id: Uuid) -> Result<Option<Saved>> {
     }))
 }
 
-/// The state, without the night messages, which are written on their own.
+/// The state, without the night messages and the votes, which are written on
+/// their own.
 fn written(session: &mut Session) -> Result<String> {
     let messages = std::mem::take(&mut session.messages);
+    let votes = Votes::take(&mut session.game);
     let written = serde_json::to_string(session);
     session.messages = messages;
+    votes.put(&mut session.game);
     written.map_err(|err| Error::Internal(err.to_string()))
+}
+
+fn votes_written(session: &mut Session) -> Result<String> {
+    let votes = Votes::take(&mut session.game);
+    let written = serde_json::to_string(&votes);
+    votes.put(&mut session.game);
+    written.map_err(|err| Error::Internal(err.to_string()))
+}
+
+/// Whether nothing but the votes changed.
+fn only_votes_changed(before: &Session, session: &mut Session) -> bool {
+    let votes = Votes::take(&mut session.game);
+    Votes::of(&before.game).put(&mut session.game);
+    let same = *before == *session;
+    votes.put(&mut session.game);
+    same
 }
 
 fn messages_written(messages: &[Message]) -> Result<String> {
@@ -264,8 +286,8 @@ fn messages_written(messages: &[Message]) -> Result<String> {
 }
 
 /// A saved session, whatever format it was written in.
-pub fn read(id: Uuid, format: i32, state: &str, messages: &str) -> Result<Session> {
-    formats::read(format, state, messages)
+pub fn read(id: Uuid, format: i32, state: &str, messages: &str, votes: &str) -> Result<Session> {
+    formats::read(format, state, messages, votes)
         .map_err(|why| Error::Internal(format!("session {id} can't be read: {why}")))
 }
 
@@ -362,6 +384,7 @@ pub async fn create(
             sessions::format_version.eq(FORMAT),
             sessions::state.eq(written(&mut session)?),
             sessions::night_messages.eq(messages_written(&session.messages)?),
+            sessions::votes.eq(votes_written(&mut session)?),
             sessions::recent_commands.eq(Vec::<Uuid>::new()),
             sessions::storyteller_gone_since.eq(now),
         ))
@@ -397,6 +420,7 @@ pub async fn replace(
         sessions::format_version.eq(FORMAT),
         sessions::state.eq(written(session)?),
         sessions::night_messages.eq(messages_written(&session.messages)?),
+        sessions::votes.eq(votes_written(session)?),
         sessions::recent_commands.eq(Vec::<Uuid>::new()),
     ))
     .execute(conn)
@@ -443,6 +467,28 @@ pub async fn save(
     (before, session): (&Session, &mut Session),
     recent: &[Uuid],
 ) -> Result<bool> {
+    let votes = votes_written(session)?;
+    // Most moves while a vote goes on. Nothing else is written, so it takes one
+    // statement. A session that an older LOTS wrote since it was read is written
+    // in full instead.
+    if only_votes_changed(before, session) {
+        let saved = diesel::update(
+            sessions::table
+                .find(id)
+                .filter(sessions::version.eq(version))
+                .filter(sessions::format_version.eq(FORMAT)),
+        )
+        .set((
+            sessions::version.eq(version + 1),
+            sessions::votes.eq(&votes),
+            sessions::recent_commands.eq(recent),
+        ))
+        .execute(conn)
+        .await?;
+        if saved > 0 {
+            return Ok(true);
+        }
+    }
     let state = written(session)?;
     // They are most of a session by the end of a game, and change only at night.
     let changed = before.messages != session.messages;
@@ -458,6 +504,7 @@ pub async fn save(
             sessions::version.eq(version + 1),
             sessions::owner_id.eq(session.owner),
             sessions::state.eq(state),
+            sessions::votes.eq(votes),
             sessions::recent_commands.eq(recent),
         ))
         .returning(sessions::format_version)
@@ -558,7 +605,9 @@ pub async fn leave_every_session(
     let theirs = session_members::table
         .filter(session_members::account_id.eq(account))
         .select(session_members::session_id);
-    let found: Vec<(Uuid, i64, i32, String, String, Vec<Uuid>)> = sessions::table
+    // Its id, version and format, the state, night messages and votes, and recent moves.
+    type Row = (Uuid, i64, i32, String, String, String, Vec<Uuid>);
+    let found: Vec<Row> = sessions::table
         .filter(sessions::id.eq_any(theirs))
         .order(sessions::id)
         .select((
@@ -567,15 +616,16 @@ pub async fn leave_every_session(
             sessions::format_version,
             sessions::state,
             sessions::night_messages,
+            sessions::votes,
             sessions::recent_commands,
         ))
         .for_update()
         .load(conn)
         .await?;
     let mut changed = Vec::new();
-    for (id, version, format, state, messages, recent) in found {
+    for (id, version, format, state, messages, votes, recent) in found {
         // What they wrote at night goes too.
-        let before = read(id, format, &state, &messages)?;
+        let before = read(id, format, &state, &messages, &votes)?;
         if let Some(mut session) = before.without(account, now.as_millisecond()) {
             save(conn, id, version, (&before, &mut session), &recent).await?;
             changed.push(id);
