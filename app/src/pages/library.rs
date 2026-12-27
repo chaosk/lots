@@ -255,6 +255,29 @@ fn Shelf(
             }
         }
     };
+    // Moving one of their own files swaps it with the one before or after it,
+    // at once here, and then for good.
+    let ordering = Task::new();
+    let again = StoredValue::new(false);
+    let move_by = Callback::new(move |(id, by): (Uuid, isize)| {
+        let mut moved = false;
+        entries.update(|all| {
+            let Some(all) = all else { return };
+            let mine: Vec<usize> = (0..all.len()).filter(|at| !all[*at].theirs).collect();
+            let Some(at) = mine.iter().position(|one| all[*one].id == id) else {
+                return;
+            };
+            let Some(to) = at.checked_add_signed(by).filter(|to| *to < mine.len()) else {
+                return;
+            };
+            all.swap(mine[at], mine[to]);
+            moved = true;
+        });
+        if moved {
+            save_order(kind, entries, refresh, ordering, again);
+        }
+    });
+    let movable = Signal::derive(move || query.with(|query| query.trim().is_empty()));
     let pick_pack = RwSignal::new(None::<Uuid>);
     // The newest pack is the likeliest.
     let pack = Memo::new(move |_| {
@@ -368,13 +391,55 @@ fn Shelf(
                 </button>
             </div>
         </Show>
-        <ul class="books" aria-label=kind.plural()>
+        <Trouble task=ordering/>
+        <ul
+            class="books"
+            aria-label=kind.plural()
+            aria-busy=move || ordering.busy.get().then_some("true")
+        >
             <For each=shown key=|id| *id let(id)>
-                <Book kind id entries packs refresh/>
+                <Book kind id entries packs refresh movable move_by/>
             </For>
         </ul>
         <Pager page at pages=Signal::derive(pages) label=kind.pages()/>
     }
+}
+
+/// Saves the order of someone's own files as shown. While one order is on its
+/// way, the newest is sent after it, so that none is lost or comes too late.
+fn save_order(
+    kind: Kind,
+    entries: Entries,
+    refresh: RwSignal<u32>,
+    task: Task,
+    again: StoredValue<bool>,
+) {
+    if task.busy.get_untracked() {
+        again.set_value(true);
+        return;
+    }
+    let ids = entries.with_untracked(|all| {
+        let mine = all.iter().flatten().filter(|one| !one.theirs);
+        mine.map(|one| one.id).collect()
+    });
+    let saved = async move {
+        let saved = api::order_files(kind.id(), ids).await;
+        // What is shown goes back to how it is.
+        if saved.is_err() {
+            again.set_value(false);
+            refresh.update(|count| *count += 1);
+        }
+        saved
+    };
+    task.run(saved, move |()| {
+        if again.get_value() {
+            again.set_value(false);
+            // Once this one is no longer busy.
+            leptos::task::spawn_local(async move {
+                save_order(kind, entries, refresh, task, again);
+            });
+        }
+    });
 }
 
 /// Previous, next, and the pages around this one.
@@ -452,6 +517,9 @@ fn Book(
     entries: Entries,
     packs: Entries,
     refresh: RwSignal<u32>,
+    /// Whether their own files can be moved now: not while searching.
+    movable: Signal<bool>,
+    move_by: Callback<(Uuid, isize)>,
 ) -> impl IntoView {
     let entry = Memo::new(move |_| {
         entries.with(|all| all.as_ref()?.iter().find(|entry| entry.id == id).cloned())
@@ -468,6 +536,20 @@ fn Book(
     let admin = move || person.with(|me| me.as_ref().is_some_and(|me| me.admin));
     let public = move || entry.with(|entry| entry.as_ref().is_some_and(|entry| entry.public));
     let theirs = move || entry.with(|entry| entry.as_ref().is_some_and(|entry| entry.theirs));
+    // Where it is among their own files, and how many there are.
+    let place = Memo::new(move |_| {
+        entries.with(|all| {
+            let mine: Vec<Uuid> = all
+                .iter()
+                .flatten()
+                .filter(|one| !one.theirs)
+                .map(|one| one.id)
+                .collect();
+            Some((mine.iter().position(|one| *one == id)?, mine.len()))
+        })
+    });
+    let first = move || place.get().is_none_or(|(at, _)| at == 0);
+    let last = move || place.get().is_none_or(|(at, all)| at + 1 == all);
     let task = Task::new();
     let updating = RwSignal::new(false);
     let deleting = RwSignal::new(false);
@@ -522,6 +604,30 @@ fn Book(
                 <span class="note">{details}</span>
             </span>
             <span class="actions">
+                <Show when=move || movable.get() && !theirs() && place.with(|place| place.is_some_and(|(_, all)| all > 1))>
+                    <span class="moves">
+                        <button
+                            type="button"
+                            class="quiet"
+                            aria-label=move || format!("Move {} up", name())
+                            title="Move up"
+                            disabled=first
+                            on:click=move |_| move_by.run((id, -1))
+                        >
+                            "↑"
+                        </button>
+                        <button
+                            type="button"
+                            class="quiet"
+                            aria-label=move || format!("Move {} down", name())
+                            title="Move down"
+                            disabled=last
+                            on:click=move |_| move_by.run((id, 1))
+                        >
+                            "↓"
+                        </button>
+                    </span>
+                </Show>
                 <Show when=move || admin() && (public() || !theirs())>
                     <button
                         type="button"

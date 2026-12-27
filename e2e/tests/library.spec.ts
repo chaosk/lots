@@ -230,3 +230,37 @@ test("files are found by name, a page at a time", async ({ page, address }) => {
   await page.getByRole("searchbox", { name: "Search scripts" }).fill("harbour 03");
   await expect(page.getByRole("list", { name: "Scripts" }).getByRole("listitem")).toHaveCount(1);
 });
+
+test("own files are put in order, which stays", async ({ page, address }) => {
+  await member(page, address);
+  await page.goto("/library");
+  await expect(page.getByText("Nothing here yet.")).toBeVisible();
+  const pack = readFileSync(PACK, "utf8");
+  await page.evaluate(async (pack) => {
+    for (const name of ["Ash", "Birch", "Cedar"]) {
+      const text = JSON.stringify({ ...JSON.parse(pack), name });
+      const response = await fetch("/api/packs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) });
+      if (!response.ok) throw new Error(await response.text());
+      await new Promise((done) => setTimeout(done, 20));
+    }
+  }, pack);
+  await page.reload();
+  const packs = page.getByRole("list", { name: "Rules packs" });
+  const titles = packs.getByRole("listitem").locator(".title");
+  // Newest first, until they are moved.
+  await expect(titles).toHaveText(["Cedar", "Birch", "Ash"]);
+  await expect(page.getByRole("button", { name: "Move Cedar up" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Move Ash down" })).toBeDisabled();
+
+  await page.getByRole("button", { name: "Move Ash up" }).click();
+  await expect(titles).toHaveText(["Cedar", "Ash", "Birch"]);
+  await page.getByRole("button", { name: "Move Cedar down" }).click();
+  await expect(titles).toHaveText(["Ash", "Cedar", "Birch"]);
+  await expect(packs).not.toHaveAttribute("aria-busy", "true");
+  await page.reload();
+  await expect(titles).toHaveText(["Ash", "Cedar", "Birch"]);
+
+  // Not while searching, when the ones between aren't shown.
+  await page.getByRole("searchbox", { name: "Search rules packs" }).fill("a");
+  await expect(page.getByRole("button", { name: /^Move / })).toHaveCount(0);
+});

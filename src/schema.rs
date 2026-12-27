@@ -92,6 +92,7 @@ diesel::table! {
         updated_at -> Nullable<Timestamptz>,
         link -> Nullable<Text>,
         public -> Bool,
+        position -> Int4,
     }
 }
 

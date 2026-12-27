@@ -59,6 +59,13 @@ pub struct Publicity {
     pub public: bool,
 }
 
+/// Someone's own files of one kind, in the order they put them. Others they have
+/// come first, as new ones do.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LibraryOrder {
+    pub ids: Vec<Uuid>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Imported {
     pub entry: LibraryEntry,

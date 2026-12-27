@@ -12,7 +12,7 @@ use jiff::Timestamp;
 use lots_core::content::{Content, Pack, Problem, SCRIPT_BYTES};
 use lots_types::ErrorCode;
 use lots_types::sessions::{
-    FileDetails, Files, Imported, LibraryEntry, NewPack, NewScript, Publicity,
+    FileDetails, Files, Imported, LibraryEntry, LibraryOrder, NewPack, NewScript, Publicity,
 };
 use uuid::Uuid;
 
@@ -333,7 +333,8 @@ fn entry(viewer: Uuid, row: Row) -> LibraryEntry {
     }
 }
 
-/// This person's files, newest first, then the public ones of others.
+/// This person's files in their order, then the public ones of others in theirs.
+/// Files never moved are first, newest first.
 async fn list(web: &Web, person: SignedIn, kind: &str) -> Result<Json<Vec<LibraryEntry>>> {
     let viewer = person.account.id;
     let rows: Vec<Row> = library::table
@@ -342,6 +343,8 @@ async fn list(web: &Web, person: SignedIn, kind: &str) -> Result<Json<Vec<Librar
         .filter(content::kind.eq(kind))
         .order((
             library::owner_id.ne(viewer),
+            library::owner_id,
+            library::position,
             library::added_at.desc(),
             library::id,
         ))
@@ -672,4 +675,65 @@ async fn private_scripts_of(conn: &mut Connection, pack: Uuid) -> Result<()> {
     .execute(conn)
     .await?;
     Ok(())
+}
+
+pub async fn order_packs(
+    State(web): State<Web>,
+    person: SignedIn,
+    body: Body<LibraryOrder>,
+) -> Result<StatusCode> {
+    order(&web, person, "pack", body).await
+}
+
+pub async fn order_scripts(
+    State(web): State<Web>,
+    person: SignedIn,
+    body: Body<LibraryOrder>,
+) -> Result<StatusCode> {
+    order(&web, person, "script", body).await
+}
+
+/// Puts someone's own files of one kind in this order. Ids that aren't theirs are
+/// passed over, and their files that aren't listed, such as one added on another
+/// page in the meantime, come first.
+async fn order(
+    web: &Web,
+    person: SignedIn,
+    kind: &str,
+    body: Body<LibraryOrder>,
+) -> Result<StatusCode> {
+    let Json(asked) = body.map_err(|_| ErrorCode::InvalidRequest)?;
+    let owner = person.account.id;
+    let mut conn = web.db.get().await?;
+    conn.transaction(async |conn| {
+        let theirs: Vec<Uuid> = library::table
+            .inner_join(content::table)
+            .filter(library::owner_id.eq(owner))
+            .filter(content::kind.eq(kind))
+            .select(library::id)
+            .for_update()
+            .load(conn)
+            .await?;
+        let listed: Vec<Uuid> = asked
+            .ids
+            .iter()
+            .copied()
+            .filter(|id| theirs.contains(id))
+            .collect();
+        let unlisted = theirs.iter().filter(|id| !listed.contains(id));
+        diesel::update(library::table.filter(library::id.eq_any(unlisted)))
+            .set(library::position.eq(0))
+            .execute(conn)
+            .await?;
+        for (at, id) in listed.iter().enumerate() {
+            let position = i32::try_from(at + 1).unwrap_or(i32::MAX);
+            diesel::update(library::table.find(id))
+                .set(library::position.eq(position))
+                .execute(conn)
+                .await?;
+        }
+        Ok::<_, Error>(())
+    })
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
 }
