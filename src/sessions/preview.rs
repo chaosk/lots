@@ -36,7 +36,7 @@ pub async fn preview(web: &Web, caller: &Caller, code: &str) -> Result<Option<Li
     {
         return Ok(None);
     }
-    type Row = (Uuid, Option<String>, i32, String);
+    type Row = (Uuid, Option<String>, i32, String, String);
     let row: Option<Row> = sessions::table
         .filter(sessions::code.eq(code))
         .select((
@@ -44,15 +44,16 @@ pub async fn preview(web: &Web, caller: &Caller, code: &str) -> Result<Option<Li
             sessions::script_name,
             sessions::format_version,
             sessions::state,
+            sessions::votes,
         ))
         .first(&mut conn)
         .await
         .optional()?;
-    let Some((id, script, format, state)) = row else {
+    let Some((id, script, format, state, votes)) = row else {
         return Ok(None);
     };
     // Without the night messages, which a preview never shows.
-    let session = store::read(id, format, &state, "[]")?;
+    let session = store::read(id, format, &state, "[]", &votes)?;
     Ok(Some(described(
         &web.config.name,
         script.as_deref(),
