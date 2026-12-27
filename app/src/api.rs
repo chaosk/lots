@@ -8,7 +8,7 @@ use lots_types::sessions::{
     random_session_code as clear_session_code,
 };
 use lots_types::sessions::{
-    FileDetails, Imported, LibraryEntry, NewPack, NewScript, NewSession, Preferences,
+    FileDetails, Imported, LibraryEntry, NewPack, NewScript, NewSession, Preferences, Publicity,
     SessionSummary, VoteSettings,
 };
 use lots_types::{
@@ -202,6 +202,17 @@ pub async fn remove_pack(id: Uuid) -> Answer<()> {
 
 pub async fn remove_script(id: Uuid) -> Answer<()> {
     send_empty("DELETE", &format!("/api/scripts/{id}")).await
+}
+
+/// An admin makes a file public, or any public file private. `kind` is `packs`
+/// or `scripts`.
+pub async fn make_public(kind: &str, id: Uuid, public: bool) -> Answer<LibraryEntry> {
+    send(
+        "PUT",
+        &format!("/api/{kind}/{id}/public"),
+        Some(&Publicity { public }),
+    )
+    .await
 }
 
 pub async fn sessions() -> Answer<Vec<SessionSummary>> {

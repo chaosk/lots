@@ -611,6 +611,8 @@ label.setting:has(input:disabled) { cursor: default; color: var(--soft); }
 .book .actions .danger[aria-expanded="true"] { background: color-mix(in srgb, var(--trouble) 12%, transparent); }
 .book .confirm, .book .update { grid-column: 1 / -1; display: grid; gap: 0.75rem; margin-top: 0.4rem; padding-top: 0.85rem; border-top: 1px solid var(--line); }
 .book .confirm p, .book .update > .note { margin: 0; }
+.book > .trouble { grid-column: 1 / -1; margin: 0; }
+.book.public .monogram { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 2px; }
 button.danger.solid { background: var(--trouble); border-color: var(--trouble); color: var(--on-accent); }
 .library .empty { display: grid; justify-items: center; gap: 0.45rem; margin: 0 0 1rem; padding: 2rem 1.25rem; border: 1px dashed var(--line); border-radius: 1rem; text-align: center; }
 .library .empty p { margin: 0; }

@@ -1,5 +1,5 @@
-//! Each member's rules packs and scripts. Other people's answer like ones that
-//! don't exist.
+//! Each member's rules packs and scripts, and those an admin made public. Other
+//! people's private ones answer like ones that don't exist.
 
 use axum::Json;
 use axum::extract::rejection::JsonRejection;
@@ -11,7 +11,9 @@ use diesel_async::{AsyncConnection, RunQueryDsl};
 use jiff::Timestamp;
 use lots_core::content::{Content, Pack, Problem, SCRIPT_BYTES};
 use lots_types::ErrorCode;
-use lots_types::sessions::{FileDetails, Files, Imported, LibraryEntry, NewPack, NewScript};
+use lots_types::sessions::{
+    FileDetails, Files, Imported, LibraryEntry, NewPack, NewScript, Publicity,
+};
 use uuid::Uuid;
 
 use super::links;
@@ -94,11 +96,11 @@ async fn script_text(web: &Web, new: &NewScript) -> Result<(String, Option<Strin
     }
 }
 
-/// A script, read with one of this person's packs.
+/// A script, read with one of this person's packs or a public one.
 async fn read_script(web: &Web, owner: Uuid, pack: Uuid, text: &str) -> Result<Content> {
     let pack = {
         let mut conn = web.db.get().await?;
-        let hash = find(&mut conn, owner, pack, "pack").await?;
+        let hash = readable(&mut conn, owner, pack, "pack").await?;
         store::text(&mut conn, &hash).await?
     };
     Pack::read(&pack)
@@ -147,7 +149,7 @@ async fn add(web: &Web, owner: Uuid, file: File<'_>) -> Result<LibraryEntry> {
                 .returning(ROW)
                 .get_result(conn)
                 .await?;
-            Ok::<_, Error>(entry(row))
+            Ok::<_, Error>(entry(owner, row))
         })
         .await
 }
@@ -269,7 +271,7 @@ async fn replace(web: &Web, owner: Uuid, id: Uuid, file: File<'_>) -> Result<(Li
                     .get_result(conn)
                     .await?
             };
-            Ok::<_, Error>((entry(row), unchanged))
+            Ok::<_, Error>((entry(owner, row), unchanged))
         })
         .await?;
     store::drop_unused_texts(&mut conn).await?;
@@ -292,6 +294,8 @@ type Row = (
     Option<Timestamp>,
     Option<Uuid>,
     Option<String>,
+    bool,
+    Uuid,
 );
 
 const ROW: (
@@ -301,6 +305,8 @@ const ROW: (
     library::updated_at,
     library::pack_id,
     library::link,
+    library::public,
+    library::owner_id,
 ) = (
     library::id,
     library::name,
@@ -308,9 +314,13 @@ const ROW: (
     library::updated_at,
     library::pack_id,
     library::link,
+    library::public,
+    library::owner_id,
 );
 
-fn entry((id, name, added_at, updated_at, pack, link): Row) -> LibraryEntry {
+/// A file as `viewer` sees it, which never says who else owns it.
+fn entry(viewer: Uuid, row: Row) -> LibraryEntry {
+    let (id, name, added_at, updated_at, pack, link, public, owner) = row;
     LibraryEntry {
         id,
         name,
@@ -318,20 +328,28 @@ fn entry((id, name, added_at, updated_at, pack, link): Row) -> LibraryEntry {
         updated_at: updated_at.map(|at| at.to_string()),
         pack,
         link,
+        public,
+        theirs: owner != viewer,
     }
 }
 
-/// The newest first.
+/// This person's files, newest first, then the public ones of others.
 async fn list(web: &Web, person: SignedIn, kind: &str) -> Result<Json<Vec<LibraryEntry>>> {
+    let viewer = person.account.id;
     let rows: Vec<Row> = library::table
         .inner_join(content::table)
-        .filter(library::owner_id.eq(person.account.id))
+        .filter(library::owner_id.eq(viewer).or(library::public))
         .filter(content::kind.eq(kind))
-        .order((library::added_at.desc(), library::id))
+        .order((
+            library::owner_id.ne(viewer),
+            library::added_at.desc(),
+            library::id,
+        ))
         .select(ROW)
         .load(&mut web.db.get().await?)
         .await?;
-    Ok(Json(rows.into_iter().map(entry).collect()))
+    let entries = rows.into_iter().map(|row| entry(viewer, row));
+    Ok(Json(entries.collect()))
 }
 
 pub async fn pack(web: State<Web>, person: SignedIn, id: Path<String>) -> Result<Response> {
@@ -345,11 +363,19 @@ pub async fn script(web: State<Web>, person: SignedIn, id: Path<String>) -> Resu
 /// A file and what LOTS reads in it.
 async fn show(web: &Web, person: SignedIn, id: &str, kind: &str) -> Result<Response> {
     let mut conn = web.db.get().await?;
-    let (entry, text) = open(&mut conn, person.account.id, id, kind).await?;
+    let viewer = person.account.id;
+    let (mut entry, text) = open(&mut conn, viewer, id, kind).await?;
+    // A public pack that is private again is gone, for those who don't own it.
+    let pack = match entry.pack {
+        Some(pack) if kind == "script" => maybe_readable(&mut conn, viewer, pack, "pack").await?,
+        _ => None,
+    };
+    if pack.is_none() {
+        entry.pack = None;
+    }
     let read = if kind == "pack" {
         Some(Pack::read(&text).map(|pack| pack.contents()))
-    } else if let Some(pack) = entry.pack {
-        let hash = find(&mut conn, person.account.id, pack, "pack").await?;
+    } else if let Some(hash) = pack {
         let pack = store::text(&mut conn, &hash).await?;
         Some(Pack::read(&pack).and_then(|pack| Content::read(&pack, &text)))
     } else {
@@ -409,7 +435,7 @@ fn file_name(name: &str, usual: &str) -> String {
     format!("{name}.json")
 }
 
-/// One of this person's files, with its text.
+/// One of this person's files, or a public one, with its text.
 async fn open(
     conn: &mut Connection,
     owner: Uuid,
@@ -420,14 +446,14 @@ async fn open(
     let row: Option<(Row, String)> = library::table
         .inner_join(content::table)
         .filter(library::id.eq(id))
-        .filter(library::owner_id.eq(owner))
+        .filter(library::owner_id.eq(owner).or(library::public))
         .filter(content::kind.eq(kind))
         .select((ROW, content::body))
         .first(conn)
         .await
         .optional()?;
     let (row, text) = row.ok_or(ErrorCode::NotFound)?;
-    let entry = entry(row);
+    let entry = entry(owner, row);
     Ok((entry, text))
 }
 
@@ -451,14 +477,44 @@ async fn remove(web: &Web, person: SignedIn, id: &str, kind: &str) -> Result<Sta
     let id: Uuid = id.parse().map_err(|_| ErrorCode::NotFound)?;
     let mut conn = web.db.get().await?;
     find(&mut conn, person.account.id, id, kind).await?;
-    diesel::delete(library::table.find(id))
-        .execute(&mut conn)
-        .await?;
+    conn.transaction(async |conn| {
+        // No public script is left without its pack.
+        private_scripts_of(conn, id).await?;
+        diesel::delete(library::table.find(id))
+            .execute(conn)
+            .await?;
+        Ok::<_, Error>(())
+    })
+    .await?;
     store::drop_unused_texts(&mut conn).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Which text one of this person's files has.
+/// Which text one of this person's files, or a public one, has.
+async fn readable(conn: &mut Connection, viewer: Uuid, id: Uuid, kind: &str) -> Result<Vec<u8>> {
+    maybe_readable(conn, viewer, id, kind)
+        .await?
+        .ok_or_else(|| ErrorCode::NotFound.into())
+}
+
+async fn maybe_readable(
+    conn: &mut Connection,
+    viewer: Uuid,
+    id: Uuid,
+    kind: &str,
+) -> Result<Option<Vec<u8>>> {
+    Ok(library::table
+        .inner_join(content::table)
+        .filter(library::id.eq(id))
+        .filter(library::owner_id.eq(viewer).or(library::public))
+        .filter(content::kind.eq(kind))
+        .select(library::content_hash)
+        .first(conn)
+        .await
+        .optional()?)
+}
+
+/// Which text one of this person's own files has.
 async fn find(conn: &mut Connection, owner: Uuid, id: Uuid, kind: &str) -> Result<Vec<u8>> {
     library::table
         .inner_join(content::table)
@@ -500,10 +556,10 @@ pub async fn add_example(State(web): State<Web>, person: SignedIn) -> Result<Jso
     Ok(Json(Files { pack, script }))
 }
 
-/// Two of this person's files, if a game can be played with them.
+/// Two files this person may play with, if a game can be played with them.
 pub async fn to_play_with(conn: &mut Connection, owner: Uuid, files: Files) -> Result<Played> {
-    let pack = find(conn, owner, files.pack, "pack").await?;
-    let script = find(conn, owner, files.script, "script").await?;
+    let pack = readable(conn, owner, files.pack, "pack").await?;
+    let script = readable(conn, owner, files.script, "script").await?;
     let content = store::resolve(conn, &pack, &script)
         .await?
         .map_err(Error::File)?;
@@ -513,4 +569,107 @@ pub async fn to_play_with(conn: &mut Connection, owner: Uuid, files: Files) -> R
         script_name: content.script.name.clone(),
         locations: content.locations.clone(),
     })
+}
+
+pub async fn pack_publicity(
+    State(web): State<Web>,
+    person: SignedIn,
+    id: Path<String>,
+    body: Body<Publicity>,
+) -> Result<Json<LibraryEntry>> {
+    publicity(&web, person, &id, "pack", body).await
+}
+
+pub async fn script_publicity(
+    State(web): State<Web>,
+    person: SignedIn,
+    id: Path<String>,
+    body: Body<Publicity>,
+) -> Result<Json<LibraryEntry>> {
+    publicity(&web, person, &id, "script", body).await
+}
+
+/// An admin makes one of their files public, with a script's pack, or any public
+/// file private, with the public scripts read with a pack.
+async fn publicity(
+    web: &Web,
+    person: SignedIn,
+    id: &str,
+    kind: &str,
+    body: Body<Publicity>,
+) -> Result<Json<LibraryEntry>> {
+    let Json(Publicity { public }) = body.map_err(|_| ErrorCode::InvalidRequest)?;
+    let id: Uuid = id.parse().map_err(|_| ErrorCode::NotFound)?;
+    let viewer = person.account.id;
+    let mut conn = web.db.get().await?;
+    let entry = conn
+        .transaction(async |conn| {
+            let (mut entry, _) = open(conn, viewer, &id.to_string(), kind).await?;
+            if !person.account.admin {
+                return Err(ErrorCode::NotAdmin.into());
+            }
+            if public && entry.theirs {
+                // Someone else's is public already, and stays theirs.
+                return Ok(entry);
+            }
+            if public && kind == "script" {
+                let pack = match entry.pack {
+                    Some(pack) => maybe_owned_or_public(conn, viewer, pack).await?,
+                    None => None,
+                };
+                let Some((pack, owned)) = pack else {
+                    return Err(Error::Invalid(
+                        "Its rules pack is gone, so nobody could play with it.",
+                    ));
+                };
+                if owned {
+                    diesel::update(library::table.find(pack))
+                        .set(library::public.eq(true))
+                        .execute(conn)
+                        .await?;
+                }
+            }
+            if !public {
+                private_scripts_of(conn, id).await?;
+            }
+            diesel::update(library::table.find(id))
+                .set(library::public.eq(public))
+                .execute(conn)
+                .await?;
+            // Someone else's that is private again isn't theirs to open any more,
+            // so it is answered as it is now.
+            entry.public = public;
+            Ok::<_, Error>(entry)
+        })
+        .await?;
+    Ok(Json(entry))
+}
+
+/// A pack this person may read a script with, and whether it is their own.
+async fn maybe_owned_or_public(
+    conn: &mut Connection,
+    viewer: Uuid,
+    pack: Uuid,
+) -> Result<Option<(Uuid, bool)>> {
+    let owner: Option<Uuid> = library::table
+        .filter(library::id.eq(pack))
+        .filter(library::owner_id.eq(viewer).or(library::public))
+        .select(library::owner_id)
+        .first(conn)
+        .await
+        .optional()?;
+    Ok(owner.map(|owner| (pack, owner == viewer)))
+}
+
+/// Takes the public scripts read with a pack out of the public list.
+async fn private_scripts_of(conn: &mut Connection, pack: Uuid) -> Result<()> {
+    diesel::update(
+        library::table
+            .filter(library::pack_id.eq(pack))
+            .filter(library::public),
+    )
+    .set(library::public.eq(false))
+    .execute(conn)
+    .await?;
+    Ok(())
 }

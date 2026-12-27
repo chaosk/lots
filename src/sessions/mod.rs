@@ -5,7 +5,7 @@ use axum::extract::rejection::JsonRejection;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use diesel::prelude::*;
 use diesel_async::{AsyncConnection, RunQueryDsl};
@@ -66,6 +66,7 @@ pub fn routes() -> Router<Web> {
                 .delete(library::remove_pack),
         )
         .route("/api/packs/{id}/file", get(library::pack_file))
+        .route("/api/packs/{id}/public", put(library::pack_publicity))
         .route(
             "/api/scripts",
             get(library::scripts).post(library::add_script),
@@ -77,6 +78,7 @@ pub fn routes() -> Router<Web> {
                 .delete(library::remove_script),
         )
         .route("/api/scripts/{id}/file", get(library::script_file))
+        .route("/api/scripts/{id}/public", put(library::script_publicity))
         .layer(DefaultBodyLimit::max(LARGEST_BODY))
         .route("/api/example", post(library::add_example))
         .route(
@@ -302,8 +304,9 @@ async fn create(
             None => None,
             Some(files) => match library::to_play_with(conn, owner, files).await {
                 Ok(files) => Some(files),
-                // This release no longer accepts them, so they can choose again.
-                Err(Error::File(_)) => None,
+                // This release no longer accepts them, or a public one is private
+                // again, so they can choose again.
+                Err(Error::File(_) | Error::Code(ErrorCode::NotFound)) => None,
                 Err(err) => return Err(err),
             },
         };
