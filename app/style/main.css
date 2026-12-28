@@ -962,7 +962,7 @@ dialog:has(.wake.mine .copied) { width: min(60rem, 100vw - 1.5rem); }
 .ring.moves { transition: left 0.25s, top 0.25s, --token 0.25s; }
 /* Over the grid's own columns, so that what opens on the left doesn't push them. */
 .board { position: relative; }
-.tellers { position: absolute; z-index: 3; grid-row: 2; grid-column: 1 / -1; top: 0; left: calc(var(--side) + min(var(--side), 1rem)); transition: left 0.25s ease, --token 0.25s ease; display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 0; padding: 0; list-style: none; pointer-events: auto; }
+.tellers { position: absolute; z-index: 5; grid-row: 2; grid-column: 1 / -1; top: 0; left: calc(var(--side) + min(var(--side), 1rem)); transition: left 0.25s ease, --token 0.25s ease; display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 0; padding: 0; list-style: none; pointer-events: auto; }
 .tellers li { position: relative; display: grid; justify-items: center; width: var(--token); animation: pop 0.25s; }
 /* Tokens are like parchment: pale in the middle and browner towards the edge, and a little dimmer
    by dark. What is on them is dark in both. */

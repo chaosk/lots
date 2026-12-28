@@ -7,7 +7,7 @@ import { expect, expectAccessible, test } from "./support";
 // Eight, for the eight characters that `startNight` deals.
 const SEATS = ["Seat 1", "Bo", "Cy", "Dee", "Eli", "Fen", "Gus", "Hal"];
 
-const robin = (page: Page) => page.getByRole("list", { name: "Storytellers" }).getByRole("listitem");
+const robin = (page: Page) => page.getByRole("list", { name: "Storytellers" }).getByRole("listitem").first();
 
 async function hold(page: Page, character: string) {
   await robin(page).hover();
@@ -52,3 +52,14 @@ test("a storyteller holds a character and reminder tokens, and players note thei
   await expect(page.getByRole("button", { name: "Robin's character: Cook. Change it" })).toBeVisible();
   await expect(tokens(page)).toHaveAccessibleName("Took it");
 });
+
+test("a storyteller's reminder tokens go on past the trays below", async ({ page, address }) => {
+  // Short enough that the trays come up to just below the storyteller.
+  await page.setViewportSize({ width: 1400, height: 560 });
+  await sessionFor(page, address, SEATS);
+  await startNight(page);
+  for (const text of ["One", "Two", "Three", "Four"]) await remind(page, text);
+  const tokens = page.getByRole("list", { name: "Reminder tokens of Robin" }).getByRole("button");
+  await expect(tokens).toHaveCount(4);
+});
+
