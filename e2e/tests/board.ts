@@ -36,6 +36,9 @@ export async function sessionFor(page: Page, address: string, names: string[] = 
   expect(pace).toBe(200);
   const code = await createSession(page);
   await page.getByRole("button", { name: "Use the example" }).click();
+  // The tab stays where they chose them.
+  await expect(page.getByRole("heading", { name: "Rules pack and script" })).toBeVisible();
+  await showTab(page, "Circle");
   await expect(page.getByRole("heading", { name: "The circle" })).toBeVisible();
   if (names.length) await addPlayers(page, names);
   return code;

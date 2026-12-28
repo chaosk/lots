@@ -26,6 +26,8 @@ test("a pack changes how votes go, and names the sides", async ({ page, address,
   await page.getByLabel("Import a script from this device").setInputFiles(SCRIPT);
   await expect(page.getByText("Imported “Night at Gull Rock”")).toBeVisible();
   await page.getByRole("button", { name: "Use these files" }).click();
+  await expect(page.getByRole("heading", { name: "Rules pack and script" })).toBeVisible();
+  await showTab(page, "Characters");
   await expect(page.getByText("0 of 8 characters chosen.")).toBeVisible();
   const [ada] = await sitDown(page, code, guest, ["Ada"], SEATS);
   await startNight(page);

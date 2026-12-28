@@ -127,10 +127,13 @@ pub fn Lid(seat: Uuid) -> impl IntoView {
 pub fn FinalVote(seat: Uuid) -> impl IntoView {
     let desk: Desk = expect_context();
     let life = life(desk, seat);
-    let counts = desk.content().votes.dead == DeadVotes::Once;
+    let counts = move || {
+        let content = desk.link.content.get();
+        content.is_some_and(|content| content.votes.dead == DeadVotes::Once)
+    };
     let said = move || format!("{} has used their final vote", desk.name(seat));
     view! {
-        <Show when=move || counts && life.get().dead && life.get().spent>
+        <Show when=move || counts() && life.get().dead && life.get().spent>
             <span class="final" role="img" aria-label=said title="Final vote used">
                 <NoHand/>
             </span>

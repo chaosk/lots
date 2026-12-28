@@ -124,9 +124,14 @@ test("files are imported and changed inside the session", async ({ page, address
 
   await page.getByLabel("Import a script from this device").setInputFiles(SCRIPT);
   await expect(page.getByText("Imported “Night at Gull Rock”")).toBeVisible();
+  // The circle stays as it is drawn when the files come, and so does the tab.
+  await seat(page, "Ada").evaluate((element) => Object.assign(element, { kept: true }));
   await page.getByRole("button", { name: "Use these files" }).click();
+  await expect(page.getByRole("heading", { name: "Rules pack and script" })).toBeVisible();
+  expect(await seat(page, "Ada").evaluate((element) => "kept" in element)).toBe(true);
+  // Opening the tab opens the new script's characters to choose from.
+  await showTab(page, "Characters");
   await expect(page.getByText("0 of 8 characters chosen.")).toBeVisible();
-  await page.getByRole("button", { name: "Choose characters" }).click();
   await expect(page.getByRole("heading", { name: /^Wreckers/ })).toBeVisible();
 
   // During a game it goes back to setting up, and keeps only the people.
@@ -144,8 +149,13 @@ test("files are imported and changed inside the session", async ({ page, address
       seen.lost ||= document.body.textContent?.includes("Connection lost") ?? false;
     }).observe(document.body, { subtree: true, childList: true, characterData: true });
   });
+  // The circle stays as it is drawn, and so does the tab.
+  await seat(page, "Cy").evaluate((element) => Object.assign(element, { kept: true }));
   await page.getByRole("button", { name: "End this game and use these" }).click();
   await expect(page.getByRole("heading", { name: "Between games" })).toBeVisible();
+  expect(await seat(page, "Cy").evaluate((element) => "kept" in element)).toBe(true);
+  const tabs = page.getByRole("group", { name: "Show" });
+  await expect(tabs.getByRole("button", { name: "Game" })).toHaveAttribute("aria-pressed", "true");
   expect(await page.evaluate(() => (window as unknown as { lost: boolean }).lost)).toBe(false);
   expect(connected).toBe(0);
   await expect(seat(page, "Cy")).toHaveAttribute("aria-label", "Cy, no character");
