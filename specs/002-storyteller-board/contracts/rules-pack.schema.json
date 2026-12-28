@@ -72,6 +72,9 @@
           },
           "seesBluffs": {
             "type": "boolean"
+          },
+          "listed": {
+            "type": "boolean"
           }
         },
         "if": {

@@ -6,7 +6,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use lots_types::sessions::VoteSettings;
 use lots_types::sessions::command::{Command, Sign};
-use lots_types::sessions::content::{Character, Content, Side, Terms, TypeKind};
+use lots_types::sessions::content::{Character, CharacterType, Content, Side, Terms, TypeKind};
 use lots_types::sessions::game::{Before, Held, Nomination, Phase, Reminder, Seat, VoteState};
 use lots_types::sessions::session::SEAT_KEPT_MS;
 use lots_types::sessions::view::{Board, Sitter};
@@ -471,11 +471,31 @@ impl Desk {
 
     /// Characters of a kind, a character type at a time.
     pub fn character_types(self, kind: TypeKind) -> Vec<(String, Vec<Character>)> {
+        self.character_types_where(|character_type| character_type.kind == kind)
+    }
+
+    /// The same for every character type on the Characters sheet, in the pack's order
+    /// of kinds.
+    pub fn listed_types(self) -> Vec<(String, Vec<Character>)> {
+        [TypeKind::Player, TypeKind::Traveller, TypeKind::Mutator]
+            .into_iter()
+            .flat_map(|kind| {
+                self.character_types_where(|character_type| {
+                    character_type.kind == kind && character_type.listed()
+                })
+            })
+            .collect()
+    }
+
+    fn character_types_where(
+        self,
+        keep: impl Fn(&CharacterType) -> bool,
+    ) -> Vec<(String, Vec<Character>)> {
         let content = self.content();
         content
             .character_types
             .iter()
-            .filter(|character_type| character_type.kind == kind)
+            .filter(|character_type| keep(character_type))
             .map(|character_type| {
                 let characters = content
                     .characters

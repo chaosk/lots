@@ -370,6 +370,14 @@ fn character_types(file: &Fields, problems: &mut Problems) -> Vec<CharacterType>
                 false
             }
         };
+        let listed = match character_type.get("listed") {
+            None => None,
+            Some(Value::Bool(listed)) => Some(*listed),
+            Some(_) => {
+                problems.add(character_type.path("listed"), "This must be true or false.");
+                None
+            }
+        };
         if let (Some(id), Some(name), Some(kind)) = (id, name, kind) {
             character_types.push(CharacterType {
                 id,
@@ -378,6 +386,7 @@ fn character_types(file: &Fields, problems: &mut Problems) -> Vec<CharacterType>
                 kind,
                 side,
                 sees_bluffs,
+                listed,
             });
         }
     }
