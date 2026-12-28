@@ -74,12 +74,6 @@ pub fn Session(code: String) -> impl IntoView {
     let voice = Voice::new(link);
     let kind = Memo::new(move |_| link.seen.with(|seen| Some(seen.as_ref()?.you.kind)));
     let ready = Memo::new(move |_| kind.get().is_some());
-    let group = Memo::new(move |_| {
-        kind.get().map(|kind| match kind {
-            Kind::Spectator => Kind::Player,
-            other => other,
-        })
-    });
     let out = Memo::new(move |_| link.state.get() == State::Out);
     move || {
         // Other files keep the board, and what it shows comes from them; see
@@ -92,12 +86,11 @@ pub fn Session(code: String) -> impl IntoView {
                     link.content.track();
                     view! { <Pictures link/> }
                 }}
-                {move || {
-                    // Only seeing everything, or not, makes another board.
-                    let sees = group.get()?;
-                    let kind = Signal::derive(move || kind.get().unwrap_or(sees));
-                    Some(view! { <Board link voice kind/> })
-                }}
+                {
+                    // The same board, whatever part they have; see `with_part`.
+                    let kind = Signal::derive(move || kind.get().unwrap_or(Kind::Spectator));
+                    view! { <Board link voice kind/> }
+                }
             }
             .into_any()
         } else {
@@ -114,6 +107,18 @@ pub fn with_files<V: IntoView + 'static>(
 ) -> impl IntoView {
     move || {
         desk.link.content.track();
+        draw()
+    }
+}
+
+/// Drawn again when someone sees more or less of the board, for what reads that
+/// once: what is around the circle. The circle stays.
+pub fn with_part<V: IntoView + 'static>(
+    desk: Desk,
+    draw: impl Fn() -> V + Send + Sync + 'static,
+) -> impl IntoView {
+    move || {
+        desk.sight.track();
         draw()
     }
 }
@@ -174,6 +179,19 @@ fn Board(link: Link, voice: Voice, kind: Signal<Kind>) -> impl IntoView {
         }
         now
     });
+    // Someone who sees the board otherwise now has nothing open from before, and
+    // reads where they would start.
+    Effect::new(move |before: Option<Kind>| {
+        let now = desk.sight.get();
+        if before.is_some_and(|before| before != now) {
+            desk.picking.set(None);
+            desk.chosen.set(None);
+            desk.changing.set(None);
+            desk.texts.start_over(desk.kind());
+            follow(phase.get_untracked());
+        }
+        now
+    });
     // What was being picked came from the other files.
     Effect::new(move |before: Option<()>| {
         desk.link.content.track();
@@ -214,18 +232,20 @@ fn Board(link: Link, voice: Voice, kind: Signal<Kind>) -> impl IntoView {
             class:naming=move || desk.letters.writing.naming.get().is_some()
         >
             <Table/>
-            <seat::Sheet/>
-            <chat::Passed/>
-            <dialogs::Doubt/>
-            <reminders::Choosing/>
-            <characters::ChangeCharacter/>
-            {desk.sees_all().then(|| view! { <night::Waking/> })}
-            {move || desk.plays().then(|| view! { <received::Reading/> })}
-            <settings::Settings/>
-            <about::About/>
-            <reveal::Ending/>
-            <voice::Check/>
-            <voice::Numbers/>
+            {with_part(desk, move || view! {
+                <seat::Sheet/>
+                <chat::Passed/>
+                <dialogs::Doubt/>
+                <reminders::Choosing/>
+                <characters::ChangeCharacter/>
+                {desk.sees_all().then(|| view! { <night::Waking/> })}
+                {move || desk.plays().then(|| view! { <received::Reading/> })}
+                <settings::Settings/>
+                <about::About/>
+                <reveal::Ending/>
+                <voice::Check/>
+                <voice::Numbers/>
+            })}
         </div>
     }
 }
@@ -279,11 +299,11 @@ fn Table() -> impl IntoView {
     view! {
         <Bar>
             <Show when=move || !revealing.get() fallback=|| view! { <reveal::Steps/> }>
-                {with_files(desk, || view! { <PhaseBar/> })}
-                <timer::Timer/>
+                {with_part(desk, move || with_files(desk, || view! { <PhaseBar/> }))}
+                {with_part(desk, || view! { <timer::Timer/> })}
             </Show>
         </Bar>
-        <Show when=move || shown.get()>
+        {with_part(desk, move || view! { <Show when=move || shown.get()>
             <aside class="side" node_ref=side aria-label="Controls">
                 {slides.away(Panel::Side, side)}
                 <Show
@@ -295,13 +315,15 @@ fn Table() -> impl IntoView {
                     </fieldset>
                 </Show>
             </aside>
-        </Show>
+        </Show> })}
         <faces::Tellers/>
-        {with_files(desk, || view! { <trays::Trays/> })}
+        {with_part(desk, move || with_files(desk, || view! { <trays::Trays/> }))}
         <div class="notices">
             <Refused/>
-            <notices::Notices/>
-            <voice::Asks/>
+            {with_part(desk, || view! {
+                <notices::Notices/>
+                <voice::Asks/>
+            })}
         </div>
         <section
             class="stage"
@@ -326,10 +348,10 @@ fn Table() -> impl IntoView {
                 </div>
             </Show>
             <voice::Gallery/>
-            {with_files(desk, || view! { <faces::Standing/> })}
+            {with_part(desk, move || with_files(desk, || view! { <faces::Standing/> }))}
         </section>
-        {with_files(desk, || view! { <sheets::RightSheets/> })}
-        {desk.sees_all().then(|| view! { <history::History/> })}
+        {with_part(desk, move || with_files(desk, || view! { <sheets::RightSheets/> }))}
+        {with_part(desk, move || desk.sees_all().then(|| view! { <history::History/> }))}
     }
 }
 
