@@ -970,7 +970,7 @@ dialog:has(.wake.mine .copied) { width: min(60rem, 100vw - 1.5rem); }
 .teller-disc { display: grid; place-items: center; width: 100%; aspect-ratio: 1; overflow: hidden; border: max(2px, calc(var(--token) * 0.025)) solid var(--rim); border-radius: 50%; background: var(--paper-fill); box-shadow: 0 1px 4px rgb(0 0 0 / 0.2); }
 .teller-disc svg { width: 68%; overflow: visible; }
 .teller-eye { fill: #2a3440; }
-.tellers .player { margin-top: calc(var(--token) * -0.1); font-size: max(0.72rem, calc(var(--token) * 0.14)); line-height: 1.35; }
+.tellers .player { position: relative; z-index: 3; margin-top: calc(var(--token) * -0.1); font-size: max(0.72rem, calc(var(--token) * 0.14)); line-height: 1.35; }
 .middle { position: absolute; z-index: 4; inset: 0; display: grid; place-items: center; text-align: center; pointer-events: none; }
 /* A player's hand is over the seats, which crowd the middle on a phone. A seat's popover is over it. */
 .middle:has(.hands, .pointing-vote, .state.voting) { z-index: 50; }
