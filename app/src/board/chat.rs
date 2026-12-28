@@ -37,15 +37,25 @@ impl Texts {
     pub fn new(kind: Kind) -> Self {
         Self {
             open: RwSignal::new(false),
-            talk: RwSignal::new(match kind {
-                Kind::Storyteller | Kind::Player => Talk::Everyone,
-                Kind::Watcher | Kind::Spectator => Talk::Spectators,
-            }),
+            talk: RwSignal::new(Self::first(kind)),
             name: RwSignal::new(String::new()),
             choosing: RwSignal::new(false),
             read: RwSignal::new(HashMap::new()),
             writes: RwSignal::new(0),
         }
+    }
+
+    /// Where someone starts to read.
+    fn first(kind: Kind) -> Talk {
+        match kind {
+            Kind::Storyteller | Kind::Player => Talk::Everyone,
+            Kind::Watcher | Kind::Spectator => Talk::Spectators,
+        }
+    }
+
+    /// Back to where they start, for someone who sees the board otherwise now.
+    pub fn start_over(self, kind: Kind) {
+        self.show(Self::first(kind));
     }
 
     fn show(self, talk: Talk) {

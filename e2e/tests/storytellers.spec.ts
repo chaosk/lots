@@ -28,12 +28,18 @@ test("a storyteller invites another, and steps down", async ({ page, address, gu
   await markDead(ada, "Cy");
   await expect(seat(page, "Cy")).toHaveAttribute("aria-label", /death not announced/);
 
+  // The circle isn't drawn again.
+  await seat(page, "Cy").evaluate((element) => Object.assign(element, { kept: true }));
   people = await session(page);
   await people.getByRole("button", { name: "Step down: Robin" }).click();
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Setup", exact: true })).toHaveCount(0);
   // What they saw stays in front of them.
-  await expect(seat(page, "Hal")).toHaveAttribute("aria-label", hal!);
   await expect(seat(page, "Cy")).toHaveAttribute("aria-label", /death not announced/);
+  expect(await seat(page, "Cy").evaluate((element) => "kept" in element)).toBe(true);
+  // A free seat can be taken, though they saw its token.
+  await seat(page, "Seat 2").click();
+  await expect(seat(page, "Robin")).toHaveAttribute("aria-label", /your seat/);
 });
 
 test("the only storyteller steps down, and a player takes it on", async ({ page, address, guest }) => {
@@ -45,20 +51,23 @@ test("the only storyteller steps down, and a player takes it on", async ({ page,
   await tellers.getByRole("button", { name: "Step down" }).click();
   await expect(page.getByRole("button", { name: "Setup", exact: true })).toHaveCount(0);
   // Anyone may take it on, from the outline in their place.
+  const outline = (them: Page) => them.getByRole("button", { name: "Nobody is the storyteller" });
   const become = (them: Page) => them.getByRole("button", { name: "Become the storyteller" });
-  await expect(become(page)).toBeVisible();
+  await expect(outline(page)).toBeVisible();
+  await outline(ada).click();
   await become(ada).click();
   await expect(ada.getByRole("button", { name: "Setup", exact: true })).toBeVisible();
-  await expect(become(page)).toHaveCount(0);
+  await expect(outline(page)).toHaveCount(0);
 });
 
 test("a storyteller who is disconnected doesn't keep others from taking it on", async ({ page, address, guest }) => {
   const code = await sessionFor(page, address, SEATS);
   const [ada] = await sitDown(page, code, guest, ["Ada"], SEATS);
-  const become = ada.getByRole("button", { name: "Become the storyteller" });
-  await expect(become).toHaveCount(0);
+  const outline = ada.getByRole("button", { name: "Nobody is the storyteller" });
+  await expect(outline).toHaveCount(0);
   await page.close();
-  await become.click();
+  await outline.click();
+  await ada.getByRole("button", { name: "Become the storyteller" }).click();
   await expect(ada.getByRole("button", { name: "Setup", exact: true })).toBeVisible();
 });
 

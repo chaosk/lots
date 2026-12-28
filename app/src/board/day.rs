@@ -585,7 +585,7 @@ pub fn Idle() -> impl IntoView {
         let board = desk.board();
         let mut seats = board.seats.iter();
         let free = seats.any(|seat| desk.is_free(seat.id));
-        desk.kind() == Kind::Spectator && free
+        desk.stands() && free
     });
     view! {
         <Winner/>

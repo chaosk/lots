@@ -91,7 +91,7 @@ pub fn Seats() -> impl IntoView {
         let mut class = String::new();
         for (name, is) in [
             ("own", own.get() == Some(id)),
-            ("free", desk.kind() == Kind::Spectator && desk.is_free(id)),
+            ("free", desk.stands() && desk.is_free(id)),
             ("locked", locked),
             ("over", vote.is_some()),
             ("turned", desk.town.get()),
@@ -138,15 +138,15 @@ pub fn Seats() -> impl IntoView {
     let extras = move |id: Uuid| {
         view! {
             <Show when=move || !revealing.get()>
-                <Popover id/>
-                {desk.runs().then(|| view! {
+                {super::with_part(desk, move || view! { <Popover id/> })}
+                {move || desk.runs().then(|| view! {
                     <Lid seat=id/>
                     <TakeAway seat=id/>
                     {super::with_files(desk, move || view! { <Cause seat=id/> })}
                 })}
                 <FinalVote seat=id/>
                 <Waiting seat=id unread asking/>
-                {desk.sees_all().then(|| view! { <NightNumbers seat=id/> })}
+                {move || desk.sees_all().then(|| view! { <NightNumbers seat=id/> })}
                 <Stack seat=id/>
                 <Wakes seat=id/>
                 <TalkTo seat=id/>
@@ -245,24 +245,50 @@ pub fn Tellers() -> impl IntoView {
                     </li>
                 </For>
                 <Show when=move || untold.get()>
-                    <li class="untold">
-                        <button
-                            type="button"
-                            class="become"
-                            title=move || match desk.kind() {
-                                Kind::Player => "Nobody is the storyteller. You would leave your seat and see everything.",
-                                _ => "Nobody is the storyteller. You would see everything.",
-                            }
-                            disabled=move || !desk.live()
-                            on:click=move |_| desk.send(Command::BecomeStoryteller)
-                        >
-                            <span class="outline" aria-hidden="true"></span>
-                            <span class="player">"Become the storyteller"</span>
-                        </button>
-                    </li>
+                    <Untold/>
                 </Show>
             </ul>
         </Show>
+    }
+}
+
+/// In the storytellers' place while none of them is here: pressed, it offers to
+/// take it on.
+#[component]
+fn Untold() -> impl IntoView {
+    let desk: Desk = expect_context();
+    let menu = RwSignal::new(false);
+    let said = move || match desk.kind() {
+        Kind::Player => "Nobody is the storyteller. You would leave your seat and see everything.",
+        _ => "Nobody is the storyteller. You would see everything.",
+    };
+    view! {
+        <li class="untold">
+            <button
+                type="button"
+                class="outline"
+                aria-label="Nobody is the storyteller"
+                title=said
+                aria-expanded=move || menu.get().to_string()
+                on:click=move |_| menu.update(|open| *open = !*open)
+            ></button>
+            <Show when=move || menu.get()>
+                <div class="held-menu" role="group" aria-label="Nobody is the storyteller">
+                    <button
+                        type="button"
+                        class="quiet"
+                        title=said
+                        disabled=move || !desk.live()
+                        on:click=move |_| {
+                            menu.set(false);
+                            desk.send(Command::BecomeStoryteller);
+                        }
+                    >
+                        "Become the storyteller"
+                    </button>
+                </div>
+            </Show>
+        </li>
     }
 }
 
@@ -415,7 +441,7 @@ pub fn pick(desk: Desk, id: Uuid) {
         return;
     }
     match desk.kind() {
-        Kind::Spectator if untrack(|| desk.is_free(id)) => {
+        Kind::Spectator | Kind::Watcher if untrack(|| desk.is_free(id)) => {
             desk.send(Command::Sit { seat: id });
         }
         _ => match untrack(|| desk.nominates()) {
@@ -447,7 +473,7 @@ pub fn pick(desk: Desk, id: Uuid) {
 /// it would. Only where that is certain.
 fn idle(desk: Desk, id: Uuid) -> bool {
     let board = desk.board();
-    let free = desk.kind() == Kind::Spectator && desk.is_free(id);
+    let free = desk.stands() && desk.is_free(id);
     desk.letters.writing.naming.get().is_none()
         && reveal::shown(&board, id).is_none()
         && !desk.town.get()
@@ -614,7 +640,7 @@ const EMPTY: &str = "Empty";
 fn presence(desk: Desk, id: Uuid) -> Option<&'static str> {
     let board = desk.board();
     match board.sitters.get(&id) {
-        _ if desk.kind() == Kind::Spectator && desk.is_free(id) => Some("Sit here"),
+        _ if desk.stands() && desk.is_free(id) => Some("Sit here"),
         Some(Sitter::Away { .. }) => Some(DISCONNECTED),
         Some(Sitter::Here) => None,
         None | Some(Sitter::Nobody) if desk.sees_all() && board.sitters.is_empty() => None,

@@ -47,9 +47,12 @@ pub struct Desk {
     pub offering: RwSignal<std::collections::BTreeSet<Uuid>>,
     pub link: Link,
     pub voice: Voice,
-    /// Who is looking. A storyteller or someone who sees the board gets another
-    /// desk, but a player who leaves their seat stays at this one as a spectator.
+    /// Who is looking. It changes at the same desk, as people sit down, step down
+    /// or take it on.
     kind: Signal<Kind>,
+    /// How much of the board they see, and so what is around the circle: whether
+    /// they run the game, only see the board, or play or watch. See `with_part`.
+    pub sight: Memo<Kind>,
     /// Where the pointer of a running vote is, and where its hand is drawn.
     pub pointing: Memo<Option<Pointing>>,
     pub swept: Memo<Option<f64>>,
@@ -133,6 +136,7 @@ impl Desk {
             link,
             voice,
             kind,
+            sight: sight(kind),
             pointing: hand.pointing,
             swept: hand.swept,
             pace,
@@ -193,6 +197,7 @@ impl Desk {
         Self {
             link: self.link.copy(seen),
             kind: Signal::stored(kind),
+            sight: sight(Signal::stored(kind)),
             pointing: Memo::new(|_| None),
             swept: Memo::new(|_| None),
             tab: RwSignal::new(None),
@@ -238,6 +243,11 @@ impl Desk {
 
     pub fn plays(self) -> bool {
         self.kind() == Kind::Player
+    }
+
+    /// Whether they could sit down: a spectator, also one who sees the board.
+    pub fn stands(self) -> bool {
+        matches!(self.kind(), Kind::Spectator | Kind::Watcher)
     }
 
     /// What only this person has.
@@ -616,4 +626,13 @@ pub fn open_vote(board: &Board) -> Option<&Nomination> {
         .votes
         .iter()
         .find(|vote| vote.state == VoteState::Open)
+}
+
+/// Players and spectators see the same board; storytellers, and those let in on it,
+/// see another.
+fn sight(kind: Signal<Kind>) -> Memo<Kind> {
+    Memo::new(move |_| match kind.get() {
+        Kind::Spectator => Kind::Player,
+        other => other,
+    })
 }

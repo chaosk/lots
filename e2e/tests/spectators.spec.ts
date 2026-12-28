@@ -7,6 +7,7 @@ const SEATS = ["Seat 1", "Seat 2", "Cy", "Dee", "Eli", "Fen", "Gus", "Hal"];
 
 test("a spectator sees the board once a storyteller agrees, and can't change it", async ({ page, address, guest }) => {
   const code = await sessionFor(page, address, SEATS);
+  await sitDown(page, code, guest, ["Ada"], SEATS);
   const wes = await guest("Wes");
   await wes.goto(`/sessions/${code}`);
   await startNight(page);
@@ -18,11 +19,12 @@ test("a spectator sees the board once a storyteller agrees, and can't change it"
   await page.getByRole("button", { name: "Show it" }).click();
 
   const board = await seat(page, "Hal").getAttribute("aria-label");
-  await expect(seat(wes, "Hal")).toHaveAttribute("aria-label", board!);
-  await markDead(page, "Hal");
-  await expect(seat(wes, "Hal")).toHaveAttribute("aria-label", /death not announced/);
+  // The same, but what is empty they can still take.
+  await expect(seat(wes, "Hal")).toHaveAttribute("aria-label", `${board!.replace(/, empty$/, "")}, sit here`);
+  await markDead(page, "Ada");
+  await expect(seat(wes, "Ada")).toHaveAttribute("aria-label", /death not announced/);
   // Whether the token has anything to show depends on the character dealt.
-  await seat(wes, "Hal").click();
+  await seat(wes, "Ada").click();
   await expect(wes.getByRole("button", { name: /^(Setup|Mark dead|Bring back to life|Take the death back|Go to day|Remove|Change character|Add a reminder token)/ })).toHaveCount(0);
   await wes.keyboard.press("Escape");
   await wes.getByRole("group", { name: "This game" }).getByRole("button", { name: /^Text/ }).click();
