@@ -139,7 +139,11 @@ pub fn Seats() -> impl IntoView {
         view! {
             <Show when=move || !revealing.get()>
                 <Popover id/>
-                {desk.runs().then(|| view! { <Lid seat=id/> <TakeAway seat=id/> <Cause seat=id/> })}
+                {desk.runs().then(|| view! {
+                    <Lid seat=id/>
+                    <TakeAway seat=id/>
+                    {super::with_files(desk, move || view! { <Cause seat=id/> })}
+                })}
                 <FinalVote seat=id/>
                 <Waiting seat=id unread asking/>
                 {desk.sees_all().then(|| view! { <NightNumbers seat=id/> })}

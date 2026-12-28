@@ -82,13 +82,16 @@ pub fn Session(code: String) -> impl IntoView {
     });
     let out = Memo::new(move |_| link.state.get() == State::Out);
     move || {
-        // Other files mean another board, with nothing kept from the last one.
-        link.content.track();
+        // Other files keep the board, and what it shows comes from them; see
+        // `with_files`.
         if out.get() {
             view! { <out::Out link/> }.into_any()
         } else if ready.get() {
             view! {
-                <Pictures link/>
+                {move || {
+                    link.content.track();
+                    view! { <Pictures link/> }
+                }}
                 {move || {
                     // Only seeing everything, or not, makes another board.
                     let sees = group.get()?;
@@ -100,6 +103,18 @@ pub fn Session(code: String) -> impl IntoView {
         } else {
             view! { <crate::pages::session::Opening/> }.into_any()
         }
+    }
+}
+
+/// Drawn again when other files are chosen, for what reads them once. The circle
+/// isn't: it stays, and only what is on it changes.
+pub fn with_files<V: IntoView + 'static>(
+    desk: Desk,
+    draw: impl Fn() -> V + Send + Sync + 'static,
+) -> impl IntoView {
+    move || {
+        desk.link.content.track();
+        draw()
     }
 }
 
@@ -149,16 +164,31 @@ fn Board(link: Link, voice: Voice, kind: Signal<Kind>) -> impl IntoView {
     if !desk.kept && !(phase.get_untracked() == Phase::Setup && dealt) {
         follow(phase.get_untracked());
     }
-    Effect::new(move |before: Option<Phase>| {
-        let now = phase.get();
-        if before.is_some_and(|before| before != now) {
-            follow(now);
+    // Other files, or a new game, take it back to setting up, but whoever chose
+    // that stays where they were.
+    let game = desk.part(|board| board.number);
+    Effect::new(move |before: Option<(Phase, u32)>| {
+        let now = (phase.get(), game.get());
+        if before.is_some_and(|before| before.0 != now.0 && before.1 == now.1) {
+            follow(now.0);
         }
         now
     });
+    // What was being picked came from the other files.
+    Effect::new(move |before: Option<()>| {
+        desk.link.content.track();
+        if before.is_some() {
+            desk.picking.set(None);
+        }
+    });
     let revealing = desk.part(desk::revealing);
     let title = move || {
-        let script = desk.content().script.name.clone();
+        let script = desk.link.content.with(|content| {
+            content
+                .as_ref()
+                .map(|content| content.script.name.clone())
+                .unwrap_or_default()
+        });
         if script.is_empty() {
             "Session".into()
         } else {
@@ -249,7 +279,7 @@ fn Table() -> impl IntoView {
     view! {
         <Bar>
             <Show when=move || !revealing.get() fallback=|| view! { <reveal::Steps/> }>
-                <PhaseBar/>
+                {with_files(desk, || view! { <PhaseBar/> })}
                 <timer::Timer/>
             </Show>
         </Bar>
@@ -258,7 +288,7 @@ fn Table() -> impl IntoView {
                 {slides.away(Panel::Side, side)}
                 <Show
                     when=move || arranged.get()
-                    fallback=move || view! { <Tabs/> }
+                    fallback=move || with_files(desk, || view! { <Tabs/> })
                 >
                     <fieldset disabled=locked>
                         <seat::SeatPanel/>
@@ -267,7 +297,7 @@ fn Table() -> impl IntoView {
             </aside>
         </Show>
         <faces::Tellers/>
-        <trays::Trays/>
+        {with_files(desk, || view! { <trays::Trays/> })}
         <div class="notices">
             <Refused/>
             <notices::Notices/>
@@ -296,9 +326,9 @@ fn Table() -> impl IntoView {
                 </div>
             </Show>
             <voice::Gallery/>
-            <faces::Standing/>
+            {with_files(desk, || view! { <faces::Standing/> })}
         </section>
-        <sheets::RightSheets/>
+        {with_files(desk, || view! { <sheets::RightSheets/> })}
         {desk.sees_all().then(|| view! { <history::History/> })}
     }
 }

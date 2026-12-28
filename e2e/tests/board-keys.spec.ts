@@ -215,6 +215,7 @@ test("files are pasted straight into the session", async ({ page, address }) => 
   await expect(page.locator(".standing")).toContainText("Night at Gull Rock · Lighthouse");
 
   // Nothing is lost without asking.
+  await showTab(page, "Circle");
   await page.getByRole("button", { name: "Add a seat" }).click();
   await page.getByRole("button", { name: "Add a seat" }).click();
   await expect.poll(() => circle(page)).toEqual(["Seat 1", "Seat 2"]);

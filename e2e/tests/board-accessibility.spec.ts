@@ -27,6 +27,8 @@ test.describe("at every size", () => {
     await expect(page.getByRole("button", { name: "Use the example" })).toBeVisible();
     await check(page);
     await page.getByRole("button", { name: "Use the example" }).click();
+    await expect(page.getByRole("heading", { name: "Rules pack and script" })).toBeVisible();
+    await showTab(page, "Circle");
     await expect(page.getByRole("button", { name: "Add a seat" })).toBeVisible();
     await addPlayers(page, EIGHT);
     await check(page);
@@ -161,6 +163,9 @@ test("a game is set up with only a keyboard", async ({ page, address, browserNam
   };
   await press("Create session");
   await press("Use the example");
+  // The files stay open, and the circle is the next tab.
+  await expect(page.getByRole("heading", { name: "Rules pack and script" })).toBeVisible();
+  await press("Circle");
   const names = ["Ada", "Bo", "Cy", "Dee", "Eli"];
   await press("Add a seat");
   for (const _ of names.slice(1)) await page.keyboard.press("Enter");
