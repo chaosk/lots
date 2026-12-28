@@ -242,7 +242,11 @@ impl Session {
                 self.invited.insert(*person);
             }
             TakeBackInvitation { person } => drop(self.invited.remove(person)),
-            StepDown => self.put(who, Part::Spectator, now),
+            StepDown => {
+                self.put(who, Part::Spectator, now);
+                // What they saw as a storyteller stays in front of them.
+                self.board_access.insert(who, Access::Granted);
+            }
             AnswerBoardRequest { person, agree } => {
                 if self.board_access.get(person) != Some(&Access::Asked) {
                     return Err(Rejection::NotAsked);
@@ -304,7 +308,9 @@ impl Session {
                 }
             }
             Command::BecomeStoryteller => {
-                if !self.tellers().is_empty() {
+                // One who is only disconnected for now doesn't count.
+                let away = &given.around.away;
+                if self.tellers().iter().any(|one| !away.contains_key(one)) {
                     return Err(Rejection::HasAStoryteller);
                 }
                 self.get_up(who, &given.around.names);

@@ -445,6 +445,23 @@ fn the_last_storyteller_steps_down_and_then_anyone_can_be_one() {
 }
 
 #[test]
+fn a_storyteller_who_is_only_disconnected_doesnt_count() {
+    let mut table = Table::seated(5);
+    let wren = table.join(1, "Wren");
+    table.around.away.insert(TELLER, table.now);
+    table.tell_as(wren, Command::BecomeStoryteller);
+    assert_eq!(table.session.part_of(wren), Some(Part::Storyteller));
+    // Back again, there are two.
+    table.around.away.remove(&TELLER);
+    assert_eq!(table.session.part_of(TELLER), Some(Part::Storyteller));
+    let finch = table.join(2, "Finch");
+    assert_eq!(
+        table.rejected_as(finch, Command::BecomeStoryteller),
+        Rejection::HasAStoryteller
+    );
+}
+
+#[test]
 fn a_session_always_has_an_owner() {
     let mut table = Table::seated(5);
     let wren = table.join(1, "Wren");
@@ -457,7 +474,11 @@ fn a_session_always_has_an_owner() {
     }
     table.tell(Command::StepDown);
     assert_eq!(table.session.part_of(TELLER), Some(Part::Spectator));
-    assert!(matches!(table.see(TELLER), Some(View::Spectator(_))));
+    // They keep seeing the board, but no longer run the game.
+    let Some(View::Storyteller(board)) = table.see(TELLER) else {
+        panic!("the board is kept");
+    };
+    assert!(board.managing.is_none());
     // It passes to whoever has been one for longest.
     assert_eq!(table.session.owner, finch);
     let session = table.session.without(finch, 0).unwrap();

@@ -356,7 +356,6 @@ fn Bar(children: Children) -> impl IntoView {
     one_line::keep(bar);
     view! {
         <div class="bar" node_ref=bar>
-            <notices::Untold/>
             {move || sets_up
                 .get()
                 .then(|| {
