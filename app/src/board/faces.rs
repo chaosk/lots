@@ -194,8 +194,16 @@ pub fn Tellers() -> impl IntoView {
     let hands = desk.part(|board| board.hands.clone());
     let signs = desk.part(|board| board.signs.clone());
     let apart = desk.voice.apart();
+    let me = desk.part(|board| {
+        let managing = board.managing.as_ref()?;
+        managing.people.iter().find(|one| one.you).map(|one| one.id)
+    });
+    // Nobody runs the game who is here: anyone may take it on, in their place.
+    let here = desk.part(|board| board.storytellers.iter().any(|one| !one.away));
+    let invited = Memo::new(move |_| desk.you().invited);
+    let untold = Memo::new(move |_| !desk.runs() && !here.get() && !invited.get());
     view! {
-        <Show when=move || tellers.with(|all| !all.is_empty())>
+        <Show when=move || untold.get() || tellers.with(|all| !all.is_empty())>
             <ul
                 class="tellers"
                 aria-label="Storytellers"
@@ -204,6 +212,9 @@ pub fn Tellers() -> impl IntoView {
                 <For each=each key=Clone::clone let:((id, name, pronouns))>
                     <li class:apart=move || apart.with(|apart| apart.contains(&id))>
                         <TellerCamera teller=id label=Signal::derive(move || describe_teller(desk, id))/>
+                        <Show when=move || me.get() == Some(id)>
+                            <Yourself/>
+                        </Show>
                         <Holding teller=id/>
                         <span class="player" class:away=move || away(id)>
                             <span>{name.clone()}</span>
@@ -233,7 +244,57 @@ pub fn Tellers() -> impl IntoView {
                         <TalkTo teller=id/>
                     </li>
                 </For>
+                <Show when=move || untold.get()>
+                    <li class="untold">
+                        <button
+                            type="button"
+                            class="become"
+                            title=move || match desk.kind() {
+                                Kind::Player => "Nobody is the storyteller. You would leave your seat and see everything.",
+                                _ => "Nobody is the storyteller. You would see everything.",
+                            }
+                            disabled=move || !desk.live()
+                            on:click=move |_| desk.send(Command::BecomeStoryteller)
+                        >
+                            <span class="outline" aria-hidden="true"></span>
+                            <span class="player">"Become the storyteller"</span>
+                        </button>
+                    </li>
+                </Show>
             </ul>
+        </Show>
+    }
+}
+
+/// A storyteller's own token: pressed, it offers to step down. What they saw stays
+/// in front of them.
+#[component]
+fn Yourself() -> impl IntoView {
+    let desk: Desk = expect_context();
+    let menu = RwSignal::new(false);
+    view! {
+        <button
+            type="button"
+            class="yourself"
+            aria-label="You, the storyteller"
+            aria-expanded=move || menu.get().to_string()
+            on:click=move |_| menu.update(|open| *open = !*open)
+        ></button>
+        <Show when=move || menu.get()>
+            <div class="held-menu" role="group" aria-label="You, the storyteller">
+                <button
+                    type="button"
+                    class="quiet"
+                    title="You keep seeing the board, but no longer run the game."
+                    disabled=move || !desk.live()
+                    on:click=move |_| {
+                        menu.set(false);
+                        desk.send(Command::StepDown);
+                    }
+                >
+                    "Step down"
+                </button>
+            </div>
         </Show>
     }
 }

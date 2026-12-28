@@ -1027,6 +1027,15 @@ dialog:has(.wake.mine .copied) { width: min(60rem, 100vw - 1.5rem); }
 .tellers .held.empty:focus-visible { opacity: 1; }
 @media (hover: none) { .tellers .held.empty { opacity: 0.6; pointer-events: auto; } }
 /* Down from under the character a storyteller holds, whose middle is there. */
+.tellers .yourself { position: absolute; z-index: 2; top: 0; left: 0; width: 100%; aspect-ratio: 1; margin: 0; padding: 0; background: none; border: 0; border-radius: 50%; box-shadow: none; cursor: pointer; }
+.tellers:has(.square) .yourself { border-radius: 0.75rem; }
+.tellers .yourself:hover { box-shadow: none; }
+.tellers .yourself:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tellers .untold .become { display: grid; justify-items: center; width: 100%; margin: 0; padding: 0; color: inherit; background: none; border: 0; box-shadow: none; cursor: pointer; }
+.tellers .untold .outline { width: 100%; aspect-ratio: 1; box-sizing: border-box; background: color-mix(in srgb, var(--card) 70%, transparent); border: 2px dashed var(--accent); border-radius: 50%; transition: background 0.15s; }
+.tellers .untold .become:hover .outline { background: color-mix(in srgb, var(--accent) 20%, var(--card)); }
+.tellers .untold .become:disabled { cursor: default; opacity: 0.6; }
+.tellers .untold .player { margin-top: 0.3rem; }
 .tellers .reminders { --inward-x: 0; --inward-y: 1; --room: calc(var(--whole) * 2); --from: calc(var(--whole) * 0.25 + 0.35rem); top: calc(var(--whole) * 0.17); left: calc(100% + var(--whole) * 0.03); }
 @media (hover: hover) { .tellers li:hover > .reminders .add { visibility: visible; opacity: 1; pointer-events: auto; } }
 @media (hover: none) { .tellers .reminders .add { visibility: visible; opacity: 0.6; pointer-events: auto; } }
