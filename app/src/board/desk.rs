@@ -348,7 +348,7 @@ impl Desk {
 
     /// Whether the seats can be moved, named and removed.
     pub fn arranges(self) -> bool {
-        self.tab.get() == Some(Tab::Circle) && !revealing(&self.board())
+        self.runs() && self.tab.get() == Some(Tab::Circle) && !revealing(&self.board())
     }
 
     /// The phase before this one, while the server still lets a storyteller go back
