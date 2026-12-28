@@ -47,6 +47,14 @@ test("the only storyteller steps down, and a player takes it on", async ({ page,
   const [ada] = await sitDown(page, code, guest, ["Ada"], SEATS);
   // A storyteller steps down from their own token.
   const tellers = page.getByRole("list", { name: "Storytellers" });
+  // The token doesn't reach over their name, where its marks are.
+  await tellers.locator(".player").scrollIntoViewIfNeeded();
+  const covered = await tellers.locator(".player").evaluate((plate) => {
+    const box = plate.getBoundingClientRect();
+    const top = document.elementFromPoint(box.left + box.width / 2, box.top + 1);
+    return !plate.contains(top);
+  });
+  expect(covered).toBe(false);
   await tellers.getByRole("button", { name: "You, the storyteller" }).click();
   await tellers.getByRole("button", { name: "Step down" }).click();
   await expect(page.getByRole("button", { name: "Setup", exact: true })).toHaveCount(0);
