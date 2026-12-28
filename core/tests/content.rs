@@ -152,6 +152,26 @@ fn a_pack_says_which_character_types_see_bluffs() {
 }
 
 #[test]
+fn a_pack_says_which_character_types_are_on_the_sheet() {
+    let listed = |pack: &Value| {
+        let content = read(pack, &json!(["magpie"])).unwrap();
+        let types = content.character_types.iter();
+        types
+            .filter(|one| one.listed())
+            .map(|one| one.id.clone())
+            .collect::<Vec<_>>()
+    };
+    // Travellers aren't, unless the pack says.
+    assert_eq!(listed(&pack()), ["picker", "crow", "season"]);
+    let mut with = pack();
+    with["characterTypes"][2]["listed"] = json!(true);
+    with["characterTypes"][3]["listed"] = json!(false);
+    assert_eq!(listed(&with), ["picker", "crow", "guest"]);
+    let problems = pack_problems(|pack| pack["characterTypes"][0]["listed"] = json!("no"));
+    assert_eq!(paths(&problems), ["characterTypes[0].listed"]);
+}
+
+#[test]
 fn night_steps_are_sorted_by_number_with_the_packs_first() {
     let content = read(&pack(), &json!(["magpie", "beekeeper", "grafter"])).unwrap();
     // 1, 1.5, then two at 2: the pack's own step goes first. Zero is no step.

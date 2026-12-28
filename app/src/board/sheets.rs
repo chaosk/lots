@@ -6,7 +6,7 @@ use leptos::ev::MouseEvent;
 use leptos::html::{Div, Section};
 use leptos::prelude::*;
 use leptos::web_sys::Element;
-use lots_types::sessions::content::{Character, Content, NightStep, TypeKind};
+use lots_types::sessions::content::{Character, Content, NightStep};
 use lots_types::sessions::game::{Change, Phase, TakenTurn, turns_taken};
 use lots_types::sessions::view::Board;
 use uuid::Uuid;
@@ -308,11 +308,9 @@ fn CharacterSheet() -> impl IntoView {
     let desk: Desk = expect_context();
     let wide = desk.sheets.wide;
     let footnote = desk.content().footnote.clone();
-    let character_types = [TypeKind::Player, TypeKind::Traveller, TypeKind::Mutator];
-    let character_types = character_types
+    let character_types = desk
+        .listed_types()
         .into_iter()
-        .flat_map(|kind| desk.character_types(kind));
-    let character_types = character_types
         .map(|(character_type, mut characters)| {
             characters.retain(|character| character.on_script);
             view! { <Named character_type characters wide/> }

@@ -197,6 +197,7 @@ fn CharacterTypes<'a>(content: &'a Content) -> impl IntoView {
                     <span class="note">
                         {kind_and_side(content, character_type.kind, character_type.side)}
                         {character_type.sees_bluffs.then_some(". They see bluffs")}
+                        {(!character_type.listed()).then_some(". Not on the Characters sheet")}
                     </span>
                 </span>
                 <span>{format!("{count} {characters}")}</span>

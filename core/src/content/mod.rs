@@ -110,6 +110,18 @@ pub struct CharacterType {
     pub side: Option<Side>,
     /// Whether its players are told bluffs, and so have somewhere to note them.
     pub sees_bluffs: bool,
+    /// Whether its characters are on the Characters sheet, when the pack says.
+    /// See `listed`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub listed: Option<bool>,
+}
+
+impl CharacterType {
+    /// Whether its characters are on the Characters sheet. Unless the pack says
+    /// otherwise, travellers aren't: they come and go, and the storyteller has them.
+    pub fn listed(&self) -> bool {
+        self.listed.unwrap_or(self.kind != TypeKind::Traveller)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

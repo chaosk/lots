@@ -36,6 +36,10 @@ A JSON object describing a game. See the [schema](rules-pack.schema.json) and a 
 
 There can be several character types of each kind.
 
+With the optional `"listed"`, `true` or `false`, a character type's characters are on the
+Characters sheet that everyone can open, or not. Without it, travellers aren't and every other
+kind is.
+
 ## Setup and sizes
 
 - `setup` maps a player count to characters per character type, such as `"5": { "crew": 4, "wrecker": 1 }`. Only
