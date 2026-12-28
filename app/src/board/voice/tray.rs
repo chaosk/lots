@@ -7,7 +7,7 @@ use uuid::Uuid;
 use super::asks::name;
 use super::{Adapter, adapter, may_speak};
 use crate::board::art::{Eye, Icon, Small};
-use crate::board::desk::{Desk, voting};
+use crate::board::desk::Desk;
 use crate::board::dialogs::listed;
 use crate::board::seen::Kind;
 
@@ -113,7 +113,6 @@ fn Places() -> impl IntoView {
         rows.sort_by_key(|row| !row.private);
         rows
     });
-    let voting = desk.part(voting);
     // Away from the circle, a way back to it, in the corner.
     let away = desk.voice.part(|talking| talking.you.at.is_some());
     let row = move |row: Row| {
@@ -197,9 +196,6 @@ fn Places() -> impl IntoView {
         </ul>
         <Show when=move || rows.with(Vec::is_empty)>
             <p class="note">"No rooms yet."</p>
-        </Show>
-        <Show when=move || voting.get()>
-            <p class="note">"A nomination calls everyone back. You may still step out."</p>
         </Show>
     }
 }
