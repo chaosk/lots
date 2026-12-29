@@ -1020,6 +1020,34 @@ impl Voice {
         self.turn_microphone(on);
     }
 
+    /// Whether the microphone is on only while its button or key is held.
+    pub fn pushes_to_talk(self) -> bool {
+        self.kept.with(|kept| kept.push_to_talk)
+    }
+
+    /// With push to talk, holding the button or the key turns the microphone on,
+    /// and letting go turns it off again. Otherwise it does nothing.
+    pub fn hold_microphone(self, held: bool) {
+        if !self.kept.with_untracked(|kept| kept.push_to_talk) {
+            return;
+        }
+        let on = self.current().get_untracked().microphone;
+        if held && !on {
+            self.toggle_microphone();
+        } else if !held && on {
+            self.turn_microphone(false);
+        }
+    }
+
+    /// Turns push to talk on or off. Either way, the microphone starts off.
+    pub fn push_to_talk(self, on: bool) {
+        self.kept.update(|kept| kept.push_to_talk = on);
+        self.kept.with_untracked(Kept::write);
+        if self.current().get_untracked().microphone {
+            self.turn_microphone(false);
+        }
+    }
+
     fn turn_microphone(self, on: bool) {
         self.current().update(|now| now.microphone = on);
         self.say_muted(!on);
@@ -1042,8 +1070,12 @@ impl Voice {
         let kept = self.kept.get_untracked();
         let private = self.private.get_untracked();
         let deaf = kept.deaf;
-        let microphone =
-            kept.microphone_on && kept.checked && kept.use_microphone && !deaf && !private;
+        let microphone = kept.microphone_on
+            && kept.checked
+            && kept.use_microphone
+            && !deaf
+            && !private
+            && !kept.push_to_talk;
         let camera = kept.camera_on && kept.looked && kept.pictures && kept.use_camera;
         self.deaf.set(deaf);
         self.on.set(On { microphone, camera });

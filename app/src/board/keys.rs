@@ -167,7 +167,7 @@ pub const SHORTCUTS: [Shortcut; 18] = [
         action: Action::Microphone,
         id: "microphone",
         key: Some("."),
-        what: "Toggle mic",
+        what: "Toggle mic, or hold it with push to talk",
         group: Group::Voice,
     },
     Shortcut {
@@ -341,9 +341,22 @@ pub fn follow(desk: Desk) {
             press(desk, &event);
         }
     });
+    // With push to talk, letting go of the key turns the microphone off, wherever
+    // the keyboard is by then. So does leaving the page while it is held.
+    let letting_go = window_event_listener(leptos::ev::keyup, move |event| {
+        let microphone = untrack(|| key(desk, Action::Microphone));
+        if name_of(&event).is_some_and(|name| microphone.as_deref() == Some(name.as_str())) {
+            desk.voice.hold_microphone(false);
+        }
+    });
+    let leaving = window_event_listener(leptos::ev::blur, move |_| {
+        desk.voice.hold_microphone(false);
+    });
     on_cleanup(move || {
         pointing.remove();
         listening.remove();
+        letting_go.remove();
+        leaving.remove();
     });
 }
 
@@ -446,7 +459,13 @@ fn press(desk: Desk, event: &KeyboardEvent) {
             );
         }
         Action::Camera if untrack(|| speaks(desk)) => desk.voice.toggle_camera(),
-        Action::Microphone if untrack(|| speaks(desk)) => desk.voice.toggle_microphone(),
+        Action::Microphone if untrack(|| speaks(desk)) => {
+            if untrack(|| desk.voice.pushes_to_talk()) {
+                desk.voice.hold_microphone(true);
+            } else {
+                desk.voice.toggle_microphone();
+            }
+        }
         Action::Deafen if untrack(|| has_voice(desk)) => desk.voice.toggle_deaf(),
         Action::Back if untrack(|| has_voice(desk)) => {
             if !desk.voice.back_to_circle() {

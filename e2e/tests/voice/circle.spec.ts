@@ -53,6 +53,52 @@ test("people in the circle hear and see each other once they want to", async ({ 
   for (const one of [page, ben, wes]) await seesNobodyAt(one, "Ann");
 });
 
+test("with push to talk, the microphone is on only while it is held", async ({ page, address, guest }) => {
+  const { players } = await gather(page, address, guest, ["Ann"]);
+  const [ann] = players;
+  await ann.getByRole("button", { name: "Settings" }).click();
+  const settings = ann.getByRole("dialog", { name: "Settings" });
+  await settings.getByRole("tab", { name: "Audio/Video" }).click();
+  await settings.getByLabel("Push to talk").check();
+  await ann.keyboard.press("Escape");
+  await expect(settings).toBeHidden();
+  await say(ann, true);
+
+  // The button, held down and let go.
+  const microphone = button(ann, "Microphone");
+  await expect(microphone).toHaveAttribute("title", "Hold to talk");
+  await microphone.hover();
+  await ann.mouse.down();
+  await expect(microphone).toHaveAttribute("aria-pressed", "true");
+  await hears(page, ann);
+  await ann.mouse.up();
+  await expect(microphone).toHaveAttribute("aria-pressed", "false");
+  await hearsNothingOf(page, ann);
+  // A click alone leaves it off.
+  await microphone.click();
+  await expect(microphone).toHaveAttribute("aria-pressed", "false");
+
+  // Its key, held down and let go.
+  await ann.locator("main").click({ position: { x: 5, y: 5 } });
+  await ann.keyboard.down(".");
+  await expect(microphone).toHaveAttribute("aria-pressed", "true");
+  await hears(page, ann);
+  await ann.keyboard.up(".");
+  await expect(microphone).toHaveAttribute("aria-pressed", "false");
+  await hearsNothingOf(page, ann);
+
+  // It stays off after a reload, and without push to talk the key turns it on.
+  await ann.reload();
+  await expect(microphone).toHaveAttribute("aria-pressed", "false");
+  await ann.getByRole("button", { name: "Settings" }).click();
+  await settings.getByRole("tab", { name: "Audio/Video" }).click();
+  await expect(settings.getByLabel("Push to talk")).toBeChecked();
+  await settings.getByLabel("Push to talk").uncheck();
+  await ann.keyboard.press("Escape");
+  await ann.keyboard.press(".");
+  await expect(microphone).toHaveAttribute("aria-pressed", "true");
+});
+
 test("a microphone and camera are tried before anyone hears or sees them", async ({ page, address, guest }) => {
   const code = await sessionFor(page, address, EIGHT);
   const [ann] = await sitDown(page, code, guest, ["Ann"], EIGHT);

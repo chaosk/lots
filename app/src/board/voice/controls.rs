@@ -3,6 +3,7 @@
 use leptos::prelude::*;
 use lots_types::sessions::command::Command;
 use uuid::Uuid;
+use wasm_bindgen::JsCast;
 
 use super::may_speak;
 use crate::board::art::{Bubbles, Icon, Small};
@@ -47,6 +48,10 @@ pub fn Controls() -> impl IntoView {
                 title=move || {
                     if !voice.kept.with(|kept| kept.use_microphone) {
                         "Your microphone is off in your settings".to_string()
+                    } else if !works.get() {
+                        words("microphone", false)
+                    } else if voice.pushes_to_talk() {
+                        "Hold to talk".to_string()
                     } else if deaf.get() {
                         "Turn your microphone on, and hear everyone again".to_string()
                     } else {
@@ -54,7 +59,40 @@ pub fn Controls() -> impl IntoView {
                     }
                 }
                 disabled=move || !works.get() || !voice.kept.with(|kept| kept.use_microphone)
-                on:click=move |_| voice.toggle_microphone()
+                // With push to talk, it is on while held, by pointer or by Enter.
+                on:click=move |_| {
+                    if !voice.kept.with_untracked(|kept| kept.push_to_talk) {
+                        voice.toggle_microphone();
+                    }
+                }
+                on:pointerdown=move |event| {
+                    if event.is_primary() && event.button() == 0 {
+                        if let Some(button) = event
+                            .current_target()
+                            .and_then(|target| target.dyn_into::<leptos::web_sys::Element>().ok())
+                        {
+                            let _ = button.set_pointer_capture(event.pointer_id());
+                        }
+                        voice.hold_microphone(true);
+                    }
+                }
+                on:pointerup=move |_| voice.hold_microphone(false)
+                on:pointercancel=move |_| voice.hold_microphone(false)
+                on:lostpointercapture=move |_| voice.hold_microphone(false)
+                on:keydown=move |event| {
+                    if event.key() == "Enter" && voice.kept.with_untracked(|kept| kept.push_to_talk) {
+                        event.prevent_default();
+                        if !event.repeat() {
+                            voice.hold_microphone(true);
+                        }
+                    }
+                }
+                on:keyup=move |event| {
+                    if event.key() == "Enter" {
+                        voice.hold_microphone(false);
+                    }
+                }
+                on:blur=move |_| voice.hold_microphone(false)
             >
                 {move || {
                     let icon = if on.get().microphone { Icon::Microphone } else { Icon::NoMicrophone };

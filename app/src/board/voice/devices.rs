@@ -174,6 +174,20 @@ fn switch(voice: Voice, camera: bool) -> impl IntoView {
     }
 }
 
+/// The switch that has the microphone on only while its button or key is held.
+fn push_to_talk(voice: Voice) -> impl IntoView {
+    view! {
+        <label class="setting">
+            <span>"Push to talk"</span>
+            <input
+                type="checkbox"
+                prop:checked=move || voice.pushes_to_talk()
+                on:change=move |event| voice.push_to_talk(event_target_checked(&event))
+            />
+        </label>
+    }
+}
+
 #[component]
 fn Microphone(voice: Voice, switch: bool) -> impl IntoView {
     let part = move || {
@@ -187,6 +201,7 @@ fn Microphone(voice: Voice, switch: bool) -> impl IntoView {
             <div class="group">
                 {switch.then(|| self::switch(voice, false))}
                 <Show when=move || !switch || allowed(voice, false)>
+                    {switch.then(|| push_to_talk(voice))}
                     <Choose voice camera=false/>
                     <div class="setting">
                         <span>"Level"</span>
@@ -201,7 +216,15 @@ fn Microphone(voice: Voice, switch: bool) -> impl IntoView {
                 fallback=|| view! { <p class="note">"Nobody hears you, and the button for it is off."</p> }
             >
                 <Show when=move || !voice.is_on().microphone>
-                    <p class="note">"Your microphone is off: nobody hears you."</p>
+                    <p class="note">
+                        {move || {
+                            if switch && voice.pushes_to_talk() {
+                                "Others hear you only while you hold the microphone button or its key."
+                            } else {
+                                "Your microphone is off: nobody hears you."
+                            }
+                        }}
+                    </p>
                 </Show>
             </Show>
         </section>
@@ -418,7 +441,8 @@ impl Voice {
             kept.checked |= microphone;
             kept.looked |= camera;
         });
-        if microphone {
+        // With push to talk, it is on only while held, and nobody holds it now.
+        if microphone && !self.kept.with_untracked(|kept| kept.push_to_talk) {
             self.turn_microphone(true);
         }
         if camera {
