@@ -38,6 +38,8 @@ pub struct Kept {
     pub microphone_on: bool,
     pub camera_on: bool,
     pub deaf: bool,
+    /// Whether the microphone is on only while its button or key is held.
+    pub push_to_talk: bool,
 }
 
 /// The sizes and rates of pictures to choose from.
@@ -70,6 +72,7 @@ impl Default for Kept {
             microphone_on: false,
             camera_on: false,
             deaf: false,
+            push_to_talk: false,
         }
     }
 }
