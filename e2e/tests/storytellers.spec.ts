@@ -55,9 +55,14 @@ test("the only storyteller steps down, and a player takes it on", async ({ page,
     return !plate.contains(top);
   });
   expect(covered).toBe(false);
+  // Setting up, the seats can be moved around.
+  await expect(page.locator(".ring.editing")).toHaveCount(1);
   await tellers.getByRole("button", { name: "You, the storyteller" }).click();
   await tellers.getByRole("button", { name: "Step down" }).click();
   await expect(page.getByRole("button", { name: "Setup", exact: true })).toHaveCount(0);
+  // The controls close with it, and the seats stay where they are.
+  await expect(page.getByRole("group", { name: "Show" }).locator('[aria-pressed="true"]')).toHaveCount(0);
+  await expect(page.locator(".ring.editing")).toHaveCount(0);
   // Anyone may take it on, from the outline in their place.
   const outline = (them: Page) => them.getByRole("button", { name: "Nobody is the storyteller" });
   const become = (them: Page) => them.getByRole("button", { name: "Become the storyteller" });

@@ -188,7 +188,13 @@ fn Board(link: Link, voice: Voice, kind: Signal<Kind>) -> impl IntoView {
             desk.chosen.set(None);
             desk.changing.set(None);
             desk.texts.start_over(desk.kind());
-            follow(phase.get_untracked());
+            // The controls are for running the game, so they close for whoever
+            // stepped down.
+            if desk.runs() {
+                follow(phase.get_untracked());
+            } else {
+                desk.hide();
+            }
         }
         now
     });
