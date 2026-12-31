@@ -799,11 +799,7 @@ impl Voice {
             // Only a call that just happened: not the last one, when the page opens.
             let fresh = now.is_some_and(|at| self.link.now.get_untracked() - at < 5_000);
             if fresh && before.is_some_and(|before| before < now) {
-                if self.adapter.get_untracked() == Adapter::Ready {
-                    spawn_local(async {
-                        let _ = adapter::ring().await;
-                    });
-                }
+                crate::board::sounds::play(crate::board::sounds::Sound::CalledBack);
                 // Everyone sees it, and whoever is elsewhere can go straight back.
                 self.say(Note::CalledBack);
             }

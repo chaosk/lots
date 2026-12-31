@@ -1,5 +1,6 @@
 //! Short sounds, made here from plain tones: a chime when the timer runs out,
-//! and the vote's countdown, its pointer, and each hand it counts.
+//! the vote's countdown, its pointer, and each hand it counts, a call back to the
+//! circle, and going into a chat and out again.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -29,13 +30,15 @@ pub enum Sound {
     Asked,
     Enter,
     Leave,
+    CalledBack,
 }
 
 impl Sound {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Enter,
         Self::Leave,
         Self::Asked,
+        Self::CalledBack,
         Self::Countdown,
         Self::Start,
         Self::Tick,
@@ -48,6 +51,7 @@ impl Sound {
             Self::Enter => "Joining a chat",
             Self::Leave => "Leaving a chat",
             Self::Asked => "Asked to talk",
+            Self::CalledBack => "Everyone called back",
             Self::Countdown => "Vote countdown",
             Self::Start => "Vote pointer sets off",
             Self::Tick => "Vote pointer moves on",
@@ -61,6 +65,7 @@ impl Sound {
             Self::Enter => "enter",
             Self::Leave => "leave",
             Self::Asked => "asked",
+            Self::CalledBack => "called-back",
             Self::Countdown => "countdown",
             Self::Start => "start",
             Self::Tick => "tick",
@@ -143,6 +148,7 @@ pub fn play(effect: Sound) {
         Sound::Asked => asked(level),
         Sound::Enter => entered(level),
         Sound::Leave => left(level),
+        Sound::CalledBack => called_back(level),
     }
 }
 
@@ -168,6 +174,19 @@ fn context() -> Option<AudioContext> {
 
 /// One tone that fades out, `after` seconds from now.
 fn tone(hertz: f32, after: f64, seconds: f64, loudness: f32, kind: OscillatorType) {
+    shaped(hertz, after, seconds, loudness, kind, Rise::Quick);
+}
+
+/// How a tone gets to its loudness.
+#[derive(Clone, Copy)]
+enum Rise {
+    /// In 8 ms, as a bell is struck.
+    Quick,
+    /// Evenly, in 20 ms.
+    Soft,
+}
+
+fn shaped(hertz: f32, after: f64, seconds: f64, loudness: f32, kind: OscillatorType, rise: Rise) {
     let Some(context) = context() else {
         return;
     };
@@ -178,8 +197,16 @@ fn tone(hertz: f32, after: f64, seconds: f64, loudness: f32, kind: OscillatorTyp
     oscillator.set_type(kind);
     oscillator.frequency().set_value(hertz);
     let level = gain.gain();
-    let _ = level.set_value_at_time(0.0001, start);
-    let _ = level.exponential_ramp_to_value_at_time(loudness, start + 0.008);
+    match rise {
+        Rise::Quick => {
+            let _ = level.set_value_at_time(0.0001, start);
+            let _ = level.exponential_ramp_to_value_at_time(loudness, start + 0.008);
+        }
+        Rise::Soft => {
+            let _ = level.set_value_at_time(0.0, start);
+            let _ = level.linear_ramp_to_value_at_time(loudness, start + 0.02);
+        }
+    }
     let _ = level.exponential_ramp_to_value_at_time(0.0001, start + seconds);
     let wired = oscillator
         .connect_with_audio_node(&gain)
@@ -232,6 +259,20 @@ fn asked(level: f32) {
 fn entered(level: f32) {
     tone(523.3, 0.0, 0.25, 0.15 * level, OscillatorType::Sine);
     tone(784.0, 0.1, 0.35, 0.15 * level, OscillatorType::Sine);
+}
+
+/// The storyteller calls everyone back to the circle: two soft notes, falling.
+fn called_back(level: f32) {
+    for (after, hertz) in [(0.0, 523.25), (0.35, 392.0)] {
+        shaped(
+            hertz,
+            after,
+            1.2,
+            0.35 * level,
+            OscillatorType::Triangle,
+            Rise::Soft,
+        );
+    }
 }
 
 /// Out of one: down again.

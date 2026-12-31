@@ -201,16 +201,12 @@ mod js {
         pub fn volume(who: String, level: f64);
         #[wasm_bindgen(js_namespace = lotsVoice, js_name = allowSound, catch)]
         pub async fn allow_sound() -> Result<(), JsValue>;
-        #[wasm_bindgen(js_namespace = lotsVoice, catch)]
-        pub async fn ring() -> Result<(), JsValue>;
         #[wasm_bindgen(js_namespace = lotsVoice)]
         pub fn stop();
     }
 }
 
-pub use js::{
-    allow_sound, close_camera, close_microphone, deaf, gate, measure, numbers, ring, stop,
-};
+pub use js::{allow_sound, close_camera, close_microphone, deaf, gate, measure, numbers, stop};
 
 /// Why a microphone or camera didn't open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
