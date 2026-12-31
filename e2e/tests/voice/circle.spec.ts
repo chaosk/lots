@@ -60,6 +60,8 @@ test("with push to talk, the microphone is on only while it is held", async ({ p
   const settings = ann.getByRole("dialog", { name: "Settings" });
   await settings.getByRole("tab", { name: "Audio/Video" }).click();
   await settings.getByLabel("Push to talk").check();
+  // The call back is one of the sounds, with its own volume.
+  await expect(settings.getByRole("slider", { name: /^Everyone called back/ })).toBeVisible();
   await ann.keyboard.press("Escape");
   await expect(settings).toBeHidden();
   await say(ann, true);

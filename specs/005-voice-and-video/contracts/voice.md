@@ -80,7 +80,7 @@ The only JavaScript. Rust calls it, and it reports events back.
 | `connect(place, conversation, url, pass)`, `leave(place)` | Enters a conversation and leaves the last one. There are two places: `here` and `aside` |
 | `show(place, on)` | Sends the camera there |
 | `speak(place, on)`, `hear(place, on)`, `gate(on, level)` | On this device only. LiveKit is not told |
-| `volume(person, level)`, `allowSound`, `ring` | On this device only |
+| `volume(person, level)`, `allowSound` | On this device only |
 | `numbers(on)` | Connection statistics, once a second: each person's level in dB and bitrates of sound and pictures, and what this browser sends and receives. On this device only |
 
 ## The server's voice interface

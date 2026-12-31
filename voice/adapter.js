@@ -748,25 +748,6 @@ window.lotsVoice = {
     sayHeldBack();
   },
 
-  /** Calls people back: two soft notes of our own. */
-  async ring() {
-    const ctx = sounds();
-    const late = new Promise((then) => setTimeout(then, 500));
-    await Promise.race([ctx.resume(), late]);
-    if (ctx.state !== "running") return;
-    for (const [at, pitch] of [[0, 523.25], [0.35, 392]]) {
-      const start = ctx.currentTime + at;
-      const note = new OscillatorNode(ctx, { type: "triangle", frequency: pitch });
-      const loud = new GainNode(ctx, { gain: 0 });
-      loud.gain.setValueAtTime(0, start);
-      loud.gain.linearRampToValueAtTime(0.35, start + 0.02);
-      loud.gain.exponentialRampToValueAtTime(0.001, start + 1.2);
-      note.connect(loud).connect(ctx.destination);
-      note.start(start);
-      note.stop(start + 1.3);
-    }
-  },
-
   stop() {
     for (const slot of ["here", "aside", "watch"]) {
       turns[slot]++;
