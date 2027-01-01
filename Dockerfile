@@ -5,7 +5,7 @@ RUN npm ci --no-audit --no-fund
 COPY voice/ ./
 RUN npm run build
 
-FROM rust:1.100.1-trixie AS build
+FROM rust:1.101.0-trixie AS build
 WORKDIR /src
 # rust-toolchain.toml picks the compiler and adds the wasm target.
 COPY rust-toolchain.toml .
